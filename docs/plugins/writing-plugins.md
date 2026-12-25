@@ -97,6 +97,34 @@ starts itself, `ctx.workspace` and `cad_for_ai.call` do not know which call they
 op that acts on the outside world or reads something that changes without a sign, such as the clock or a network
 service.
 
+An op without `produces` checks, measures or reports, so it changes no part of the user. Its calls (`ctx.call`,
+`cad_for_ai.call`) go on from each other as on the command line: after `part.fillet` on the model `plate`, the next call
+finds the rounded plate under that name. The copy belongs to this run of the op, and the project keeps its plate. What
+the op saves under a name it has chosen, with `save_as`, or lets a recipe save, is kept. Declare `produces` for an op
+that returns a model.
+
+When a stored case, a requirement or a rule runs an op, the calls of the op write nothing into the project. A file that it
+exports through one of them lies below `.cadforai/out/` then. Open it at the path in the answer
+(`ctx.workspace.root / result.files["out"]`) or ask `ctx.workspace.path_in(name)` after the export: both are right in
+every run. An op that goes to the file by its name in the project would find the user's file there, or none, so it is
+stopped with `E_FILE_APART`. Nobody notices that in a program, a thread or a job that the op starts itself, after
+`ctx.submit` before the op has read the answer, or in a library such as VTK that opens files outside of Python. On
+Windows a question through a function that the op has imported by its name (`from os.path import exists`) is not noticed
+either. Take the path from the answer and hand it on there.
+
+The folder of that path stands for the folder in the project. A file that the op puts there itself, also through a
+program, is found under its name by the calls and steps after it. When the op asks for another file there, it finds a copy
+of the one that the project has. A list of that folder can lack files, so an op that lists it while the project has more
+files there is stopped too. List the folder in the project before the export.
+
+Do not delete an old export or move it away before you write a new one: an export replaces the file by itself. In such a
+run the old one is the user's, and the op is stopped with `E_FILE_APART` before anything is gone. Files that the op has
+made itself, and files of other kinds such as logs, are left to it.
+
+Declare every file that the op writes itself as `FileOut`. The parameter holds a path below `.cadforai/out/` in such a
+run, with a copy of the file that the project has under that name, so an op that adds a line to a list goes on from it.
+Write to the path that you are given and name it in `files`. A place from `ctx.out_path` is the op's own in every run.
+
 ## Testing
 
 `cad_for_ai.testing`: `call(op, **params)` (in-process), `envelope`, `approx`, `fixture_model`, `polygon(n)`,

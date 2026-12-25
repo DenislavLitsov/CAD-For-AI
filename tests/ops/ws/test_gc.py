@@ -8,6 +8,7 @@ period to zero.
 
 from __future__ import annotations
 
+import json
 import os
 import textwrap
 import time
@@ -100,6 +101,32 @@ def test_gc_counts_what_eviction_frees(ws: Any, monkeypatch: pytest.MonkeyPatch)
     assert not produced.exists()
     assert data["freed_mb"] == pytest.approx(5000 / 1e6, abs=1e-9)
     assert data["objects_removed"] == 0
+
+
+def test_gc_clears_away_the_files_of_checks(ws: Any) -> None:
+    """A stored case exports the plate: at every new version check.regress leaves a file of its own. ws.gc removes those
+    that no check has used in the last minute and counts them; the newest one and the user's own export stay."""
+    root = Path(ws.root)
+    case = {"id": "R-1", "op": "io.write", "with": {"model": "plate", "path": "plate.stl"}, "assert": ["tris == 12"]}
+    (root / "checks.cadforai.json").write_text(json.dumps({"cadforai": 1, "cases": [case]}), encoding="utf-8")
+    old = time.time() - 120.0
+    size = 0
+    for i in range(3):
+        cad.save(_box(10.0 + i), "plate")
+        if not i:
+            call("io.write", model="plate", path="plate.stl")
+            own = (root / "plate.stl").read_bytes()
+        assert call("check.regress").verdict == "pass"
+        folders = sorted((root / ".cadforai" / "out").glob("check-*"), key=os.path.getmtime)
+        assert len(folders) == i + 1
+        if i < 2:
+            size += sum(f.stat().st_size for f in folders[-1].rglob("*") if f.is_file())
+            os.utime(folders[-1], (old + i, old + i))
+    data = call("ws.gc").data
+    assert size > 2 * 684 and data["freed_mb"] == pytest.approx(size / 1e6, abs=1e-9)
+    assert [*(root / ".cadforai" / "out").glob("check-*")] == folders[-1:]
+    assert (root / "plate.stl").read_bytes() == own
+    assert (data["objects_removed"], data["versions_removed"]) == (0, 0)
 
 
 def test_gc_rejects_keeping_nothing() -> None:

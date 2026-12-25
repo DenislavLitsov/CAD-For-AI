@@ -131,7 +131,7 @@ def _target(model: Any, target: str) -> str:
     },
     cost="fast",
     stability="stable",
-    errors=("E_PARAM_MISSING", "E_PARAM_CONFLICT", "E_PARAM_RANGE", "E_REF_NOT_FOUND"),
+    errors=("E_PARAM_MISSING", "E_PARAM_CONFLICT", "E_PARAM_RANGE", "E_REF_NOT_FOUND", "E_EXPR_INVALID"),
     keywords=("intent", "requirement", "design intent", "clearance", "load", "min wall", "solid zone", "spec"),
     validated_by=(
         "tests/ops/model/test_intent.py::test_required_params",
@@ -240,7 +240,7 @@ def intent(
             f"fix the intent (kind {kind} takes {info.targets} targets and params {', '.join(sorted(info.params))})",
             param="params" if "params" in " ".join(problems) else "targets",
         )
-    from cad_for_ai.lib.intent.compile import missing_params
+    from cad_for_ai.lib.intent.compile import check_metrics, missing_params
 
     lacking = missing_params(kind, values)
     if lacking:
@@ -251,6 +251,12 @@ def intent(
             param="params",
             allowed=sorted(info.params),
         )
+    if kind == "assert":
+        try:
+            check_metrics(str(values["op"]), values["assert"])
+        except CadError as err:
+            err.param = "params"
+            raise
     for target in record.targets:
         ctx.entities(target, loaded)  # E_REF_NOT_FOUND / E_REF_SYNTAX naming the target
     record = dataclasses.replace(record, targets=tuple(stored_target(loaded, t) for t in record.targets))

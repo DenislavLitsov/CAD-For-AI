@@ -151,7 +151,7 @@ def script_intents(
                 "design script intent: " + "; ".join(problems),
                 "fix the intent(...) call of the script (cadforai describe model.intent lists the kinds)",
             )
-        from cad_for_ai.lib.intent.compile import missing_params
+        from cad_for_ai.lib.intent.compile import check_metrics, missing_params
 
         lacking = missing_params(kind, intent.params)
         if lacking:
@@ -160,19 +160,25 @@ def script_intents(
                 f"design script intent {iid} ({kind}) needs {', '.join(lacking)}",
                 "pass them to the intent(...) call of the script",
             )
+        if kind == "assert":
+            check_metrics(str(intent.params["op"]), intent.params["assert"], f"design script intent {iid}: ")
         out.append(intent)
     return tuple(out)
 
 
 def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, single: str) -> Mapping[str, Any]:
     """Run the script in a child process within the call's remaining time and record what it read as dependencies of
-    the call; returns the worker's result record (raises the script's CadError, E_TIMEOUT when it runs out of time)."""
-    from cad_for_ai.core import execute
+    the call; returns the worker's result record (raises the script's CadError, E_TIMEOUT when it runs out of time).
+    Inside a check the script gets the names that the check has saved, and hands over those it saved itself. One that the
+    check has written runs under its name in the project, where the files beside it are."""
+    from cad_for_ai.core import check_files, execute
     from cad_for_ai.core.tools import run_tool
+    from cad_for_ai.core.workspace import visible_copies
     from cad_for_ai.pipeline.script_reads import record_reads
 
     job = {
-        "script": str(script),
+        "script": str(check_files.in_project(ctx.workspace, script)),
+        "source": str(script),
         "entry": entry,
         "params": dict(params),
         "root": str(ctx.workspace.root),
@@ -180,6 +186,10 @@ def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, si
         # the default parameters that only this process knows: of the session, and of the recipes around this call
         "session": execute._jsonable(execute.session_state()[1]),
         "recipes": [execute._jsonable(layer) for layer in execute.pipeline_layers()],
+        # what the script is a part of: the calls around this one, and what a check among them has saved
+        "around": execute.calls_around()[:-1],
+        "names": dict(ctx.private),
+        "copies": visible_copies(),
     }
     remaining = ctx.remaining_s()
     timeout = remaining if remaining is not None else 600.0
@@ -196,6 +206,7 @@ def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, si
             log=_log_ref(ctx, result.get("_log")),
         )
     record_reads(ctx, result["read"])
+    execute.take_names(ctx.workspace, result["read"]["names"])
     return result
 
 

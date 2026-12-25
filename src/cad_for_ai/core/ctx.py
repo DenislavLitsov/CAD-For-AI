@@ -31,6 +31,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
+from cad_for_ai.core import check_files
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.reads import UNSURE, Deps, note, recorder, recording
 
@@ -281,6 +282,10 @@ class Ctx:
         self.opts = opts
         self.depth = depth
         self.intermediate = False  # generator construction step, never inferred from a user's name alone
+        # what the check around this call has saved, which only the check sees (workspace.private_names)
+        self.private: Mapping[str, dict[str, str]] = {}
+        self.copies: tuple[dict[tuple[str, str], str], ...] = ()  # workspace.copies, with its own when it makes some
+        self.around: tuple[str, ...] = ()  # the calls that this one is a part of and itself (execute.calls_around)
         self.warnings: list[dict[str, Any]] = []
         self.notices: list[dict[str, str]] = []  # hints about this one call: shown in its reply, never stored
         self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save
@@ -346,10 +351,12 @@ class Ctx:
         """Load a model ref. brep -> mesh when want="mesh": tessellate (2.4) with W_AUTO_TESSELLATED; mesh ->
         surface: lossless; surface -> mesh when the triangles form a closed manifold; mesh -> brep:
         E_KERNEL_MISMATCH (fix: model.convert to=brep)."""
+        from cad_for_ai.core.workspace import with_names
+
         self.check_cancel()
         deps = recorder()  # None on a thread that the op has started itself
         try:
-            with recording(self.deps if deps is None else deps):
+            with recording(self.deps if deps is None else deps), with_names(self.private, self.copies):
                 model = self._load_ref(ref) if isinstance(ref, str) else ref
             if not any(m is model for m in self._loaded):
                 self._loaded.append(model)
@@ -556,9 +563,11 @@ class Ctx:
     def file_dep(self, path: str | os.PathLike[str]) -> str:
         """Record a file this call read besides its file parameters (a sidecar, a texture, an include), or looked for
         and did not find, as a cache dependency (4.12): a hit is served only while the file keeps its digest, or
-        stays missing. Returns the digest (cache.ABSENT for a missing file)."""
+        stays missing. Returns the digest (cache.ABSENT for a missing file). Inside a check, E_FILE_APART for a file that
+        the check has written elsewhere (check_files)."""
         from cad_for_ai.core.cache import file_dep
 
+        check_files.refuse(self._workspace, path)
         key, digest = file_dep(path)
         note(self.deps, key, digest)
         return digest
@@ -748,6 +757,16 @@ class Ctx:
         return store  # type: ignore[no-any-return]
 
     # -- runtime -------------------------------------------------------------------------------------------------
+    def inside(self, *ops: str) -> bool:
+        """Whether this call is a part of a call of one of `ops`, however deep and in whichever process (report.card
+        leaves the regression cases out when it is one of them)."""
+        return any(call.split(" ")[0] in ops for call in self.around[:-1])
+
+    @property
+    def repeated(self) -> bool:
+        """Whether this very call, the same op with the same question, is a part of itself."""
+        return self.around.count(f"{self.op} {self.key}") > 1
+
     def remaining_s(self) -> float | None:
         """Seconds left before the deadline (None without one)."""
         if self.deadline is None:

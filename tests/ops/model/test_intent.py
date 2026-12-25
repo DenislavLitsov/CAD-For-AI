@@ -98,6 +98,24 @@ def test_intent_survives_a_later_op(ws: Any) -> None:
     assert "model.intent" in model.provenance.lineage
 
 
+def test_a_misspelt_metric_is_refused(ws: Any) -> None:
+    """An assert requirement on a metric that its op does not return could never be judged: the error names the right
+    one. An op that is not installed here is left to the check."""
+    rule = {"op": "measure.summary", "assert": ["volume_mm3 >= 1", "volum_mm3 >= 900"]}
+    for given in (rule, {**rule, "assert": "volum_mm3 >= 900"}):
+        env = envelope("model.intent", model="fixture:cube", kind="assert", targets=[], params=given)
+        assert not env["ok"] and env["error"]["code"] == "E_EXPR_INVALID" and env["error"]["param"] == "params", env
+        assert "measure.summary returns no 'volum_mm3'" in env["error"]["msg"]
+        assert env["error"]["did_you_mean"] == ["volume_mm3"]
+    broken = {**rule, "assert": ["volume_mm3 >="]}
+    env = envelope("model.intent", model="fixture:cube", kind="assert", targets=[], params=broken)
+    assert not env["ok"] and env["error"]["code"] == "E_EXPR_INVALID", env
+    later = {"op": "x.later.look", "assert": ["score >= 2"]}
+    assert envelope("model.intent", model="fixture:cube", kind="assert", targets=[], params=later)["ok"]
+    good = {**rule, "assert": ["volume_mm3 >= 1", "verdict != 'fail'", "len(checks) == 0", "data.volume_mm3 > pi"]}
+    assert envelope("model.intent", model="fixture:cube", kind="assert", targets=[], params=good)["ok"]
+
+
 def test_required_params(ws: Any) -> None:
     """A kind's required params are E_PARAM_MISSING at creation (an intent without them could never be checked and
     is carried for good): min_wall needs min_mm, load needs force_n or pressure_mpa. A dimension without nominal_mm
@@ -467,7 +485,7 @@ def test_selectors_in_free_form_values_lose_the_name_of_the_model(ws: Any) -> No
         "out"
     ]
     heat = {"material": "material:pla", "temps": {"beam::primitive1.side[-x]": 90, hook: "20 degC"}}
-    model = _assert(model, "fe.thermal", heat, "max_c <= 90", id="heat", save_as="beam")["models"]["out"]
+    model = _assert(model, "fe.thermal", heat, "max_temp_degc <= 90", id="heat", save_as="beam")["models"]["out"]
     drilled = envelope("mesh.boolean", a=model, b=pins[-35], op="cut", save_as="beam")["models"]["out"]
     for ref, k in ((model, 1), (drilled, 2)):
         now = {i.id: i.params["with"] for i in _model(ws, ref).intents}

@@ -145,6 +145,7 @@ def card(
     from cad_for_ai.lib.intent.card import MISSING_CODES, Missing, card_verdict, group_verdict, plan_card
     from cad_for_ai.lib.intent.compile import least_exact, pinned_ref
     from cad_for_ai.pipeline.calls import available_workers, call_op, run_parallel
+    from cad_for_ai.pipeline.regress import DEFAULT_FILE, default_files
 
     loaded = ctx.load(model)
     ref = pinned_ref(ctx, model)
@@ -154,12 +155,8 @@ def card(
         parts = {str(name): _part_ref(loaded, str(name)) for name in sorted(getattr(loaded, "parts", {}) or {})}
     asm_ref = pinned_ref(ctx, asm) if asm is not None else None
     asm_model = ctx.load(asm, "asm") if asm is not None else None
-    ws = ctx.workspace
-    checks_file = None
-    for candidate in ("checks.cadforai.json", "checks.cadforai.yaml"):
-        if (ws.root / candidate).is_file():
-            checks_file = candidate
-            break
+    # check.regress(file=default) runs every default file; a card that is a case itself does not run the cases again
+    checks_file = DEFAULT_FILE if not ctx.inside("check.regress") and default_files(ctx.workspace) else None
     plan = plan_card(
         model=loaded,
         model_ref=model_arg,

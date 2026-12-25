@@ -140,6 +140,7 @@ def regression_schema() -> dict[str, Any]:
             "assert": {"type": "array", "items": {"type": "string"}, "minItems": 1},
             "near_policy": {"enum": ["warn", "fail"], "description": "default fail"},
             "source": {"type": "string"},
+            "pinned": {"type": "boolean", "description": "name@vN in with is meant: newer versions do not matter"},
         },
     }
     return {

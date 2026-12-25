@@ -420,7 +420,8 @@ def run_case(case: Mapping[str, Any], *, workspace: Path | None = None) -> CaseO
     skipped with the reason; near_policy "warn" turns a near miss into a warning (default "fail")."""
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.execute import CallOptions, execute, in_process
-    from cad_for_ai.core.expr import compile_expr, evaluate
+    from cad_for_ai.core.expr import compile_expr, evaluate, reads
+    from cad_for_ai.lib.intent.compile import judge
     from cad_for_ai.plugins.contract import _missing_requirement, spec_of
     from cad_for_ai.testing import case_context
 
@@ -444,9 +445,11 @@ def run_case(case: Mapping[str, Any], *, workspace: Path | None = None) -> CaseO
     names = case_names(env)
     policy = str(case.get("near_policy", "fail"))
     outcome = CaseOutcome(cid, "pass")
+    expected = env.ok  # an error answer has no findings and no verdict: nothing is wrong with it but `ok` and `error`
     for text in case.get("assert") or ():
         try:
             expr = compile_expr(str(text))
+            expected = expected or any(re.match(r"(ok|error)\b", path) for path in reads(expr, names))
             ok = bool(evaluate(expr, names))
         except CadError as exc:
             outcome.failures.append(f"{text}: {exc.msg}")
@@ -458,6 +461,13 @@ def run_case(case: Mapping[str, Any], *, workspace: Path | None = None) -> CaseO
             continue
         detail = _explain(expr, names)
         outcome.failures.append(f"{text}: false{detail}")
+    if not expected and not outcome.failures:
+        outcome.failures.append("no assertion says that an error is expected")
+    if env.ok and not outcome.failures:
+        judged, failure = judge(list(case.get("assert") or ()), env.result)
+        # a step of a recipe has not run, and nothing says that this is expected
+        if failure is not None and any(out.error for out in judged):
+            outcome.failures.append(failure[1])
     if outcome.failures:
         outcome.status = "fail"
         if not env.ok and env.error is not None:

@@ -125,6 +125,22 @@ def density(ctx: Ctx, material: ProfileRef = "material:pla", scale: float = 1.0)
     return {"answer": f"{ctx.profile(material)['density_g_cm3'] * scale:.3f}"}
 
 
+@op("x.fakedeps.keep", version="1.0.0", returns=SAID, produces="mesh")
+def keep(ctx: Ctx, model: MeshIn, name: str = "copy") -> Result:
+    """Keep a copy under a second name, and go on without it when that is refused.
+
+    Args:
+        model: the part.
+        name: the second name.
+    """
+    part = ctx.load(model, "mesh")
+    try:
+        said = ctx.save(part, "copy", name=name)
+    except CadError as err:
+        said = err.code
+    return Result(data={"answer": said}, models={"out": part})
+
+
 @op("x.fakedeps.outer", version="1.0.0", returns=SAID)
 def outer(ctx: Ctx, op: str, params: dict = {}) -> dict:  # noqa: B006
     """What an inner call answers, or the code of its error.
@@ -248,6 +264,20 @@ def test_what_an_op_reads_by_itself(
         "printer": lambda: _config(ws, defaults={"printer": "printer:fdm_generic_0.6"}),
     }
     assert _follows(ws, op, params, changes[change], depth) == answers
+
+
+def test_an_op_that_went_on_without_a_name_in_the_trash(plugins: Any, ws: Workspace) -> None:
+    """The second name lies in the Trash, so the op answers without the copy. That answer is not used again: once the
+    user has restored the name, the same call saves the copy."""
+    _save(ws, "lid", 10)
+    _save(ws, "copy", 20)
+    entry = ws.models("copy")[0]
+    assert ws.set_trashed("copy", v=1, expected=entry["hash"], trashed=True)
+    for _ in range(2):
+        env = call("x.fakedeps.keep", model="lid")
+        assert _answer(env) == "E_PARAM_CONFLICT" and env.meta["cached"] is False
+    assert ws.set_trashed("copy", v=1, expected=entry["hash"], trashed=False)
+    assert _answer(call("x.fakedeps.keep", model="lid")) == "copy@v2"
 
 
 @pytest.mark.parametrize("stored_first", [False, True], ids=["inner-ran", "inner-from-store"])
@@ -563,6 +593,53 @@ def build(ctx: Ctx, size_mm: PosLength = 10.0) -> Result:
     assert _answer(call("x.fakeown.build", size_mm=20, save_as="large")) == "8000 mm3"
     again = call("x.fakeown.build", size_mm=10, save_as="small")
     assert again.meta["cached"] is True and again.id == first.id and _answer(again) == "1000 mm3"
+
+
+def test_an_edit_without_effect_still_depends_on_the_part(plugins: Any, ws: Workspace) -> None:
+    """An op repairs the part "lid", which no parameter names, by an inner call. There is nothing to repair, so the call
+    saves the very content that it has read. When the lid changes, the answer does, and so does that of an op that asks
+    the first one."""
+    plugins(
+        "fakemend",
+        HEADER
+        + '''
+
+@op("x.fakemend.repair", version="1.0.0", produces="mesh", returns=SAID)
+def repair(ctx: Ctx, model: MeshIn) -> Result:
+    """Repair a part that is sound.
+
+    Args:
+        model: the part.
+    """
+    return Result(data={"answer": "0 repairs"}, models={"out": ctx.load(model)})
+
+
+@op("x.fakemend.mend", version="1.0.0", produces="mesh", returns=SAID)
+def mend(ctx: Ctx) -> Result:
+    """Repair the lid.
+
+    Args:
+    """
+    out = ctx.call("x.fakemend.repair", model="lid").models["out"]
+    return Result(data={"answer": f"{out.volume_mm3():.0f} mm3"}, models={"out": out})
+
+
+@op("x.fakemend.ask", version="1.0.0", produces="mesh", returns=SAID)
+def ask(ctx: Ctx) -> Result:
+    """Have the lid repaired.
+
+    Args:
+    """
+    done = ctx.call("x.fakemend.mend")
+    return Result(data={"answer": done.data["answer"]}, models={"out": done.models["out"]})
+''',
+    )
+    for op in ("x.fakemend.mend", "x.fakemend.ask"):
+        _save(ws, "lid", 10)
+        assert _answer(call(op, save_as="mended")) == "1000 mm3"
+        assert call(op, save_as="mended").meta["cached"] is True
+        _save(ws, "lid", 20)
+        assert _answer(call(op, save_as="mended")) == "8000 mm3"
 
 
 def test_two_states_in_one_run_are_never_repeated(plugins: Any, ws: Workspace) -> None:

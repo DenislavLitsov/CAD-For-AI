@@ -161,9 +161,9 @@ def _data_entry(entry: str, base: Path | None) -> Path | None:
 
 
 def search_dirs(area: str, workspace: Any = None) -> list[tuple[str, Path]]:
-    """(source, directory) in search order for `area`: workspace, user config dir, plugin data, package data
-    (profiles directories hold one folder per kind)."""
-    from cad_for_ai.core import paths
+    """(source, directory) in search order for `area`: workspace (what the running check has written there first), user
+    config dir, plugin data, package data (profiles directories hold one folder per kind)."""
+    from cad_for_ai.core import check_files, paths
     from cad_for_ai.core.workspace import PROFILES_DIR, current_or_find
 
     _check_area(area)
@@ -171,15 +171,16 @@ def search_dirs(area: str, workspace: Any = None) -> list[tuple[str, Path]]:
     if area == "index":
         return [("user", paths.cache_dir()), ("package", pkg)]
     ws = workspace if workspace is not None else current_or_find()
+    own = [*check_files.folders(ws, PROFILES_DIR), ws.root / PROFILES_DIR]
     if area == "profiles":
         return [
-            ("workspace", ws.root / PROFILES_DIR),
+            *[("workspace", folder) for folder in own],
             ("user", paths.config_dir() / "profiles"),
             *[(name, d / "profiles") for name, d in plugin_data_dirs()],
             ("package", pkg / "profiles"),
         ]
     return [
-        ("workspace", ws.root / PROFILES_DIR / area),
+        *[("workspace", folder / area) for folder in own],
         ("user", paths.config_dir() / "profiles" / area),
         *[(name, d / area) for name, d in plugin_data_dirs()],
         ("package", pkg / area),

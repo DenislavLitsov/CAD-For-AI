@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.expr import MAX_DEPTH, MAX_NODES, compile_expr, evaluate, explain, names
+from cad_for_ai.core.expr import MAX_DEPTH, MAX_NODES, compile_expr, evaluate, explain, names, reads
 
 ENV: dict[str, Any] = {
     "data": {"min_gap_mm": 0.344, "mass_g": 50.069, "thin": {"top": [{"size": 2.5}, {"size": 1.0}]}},
@@ -198,6 +198,16 @@ def test_explain_and_names() -> None:
     assert explain(compile_expr("within(mass_g, 1, 2)"), ENV)["lhs"] is None
     expr = compile_expr("steps.mass.data.mass_g > baseline.mass.data.mass_g and steps['cnc'].ok and vars.x")
     assert names(expr) == {"steps.mass", "baseline.mass", "steps.cnc"}
+
+
+def test_reads() -> None:
+    """Every path an expression reads with its value, also behind an `or` that is not reached; functions, numbers and
+    what is not there are left out."""
+    env = {"data": {"outputs": {"wall": None, "size": [3, 4]}}, "ok": True, "findings": []}
+    text = "ok or abs(outputs.size[1]) > 2 and data.outputs.wall != 1mm or len(findings) == 0 or not nothing"
+    assert reads(compile_expr(text), env) == {
+        "ok": True, "outputs.size[1]": 4, "data.outputs.wall": None, "findings": [],
+    }  # fmt: skip
 
 
 def test_no_eval_anywhere() -> None:

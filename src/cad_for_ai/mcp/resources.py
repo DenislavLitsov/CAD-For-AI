@@ -193,7 +193,8 @@ def read_out(root: Path, path: str) -> str | bytes:
     return data
 
 
-_RESULT_BOOKKEEPING = ("key", "deps", "metrics", "size_mm")  # cache and rendering records of the stored file
+# What the stored file holds for the cache, the checks and the renderer.
+_RESULT_BOOKKEEPING = ("key", "deps", "names", "defaulted", "metrics", "size_mm")
 
 
 def read_result(root: Path, rid: str) -> str:

@@ -98,7 +98,7 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
         Points run in parallel on the pool's workers. Unknown vars or metric names are errors. W_RUNS_ERRORED names
         metrics a run cannot read (null: its step errored) and assertions that cannot be judged (the run fails).
     """
-    from cad_for_ai.lib.intent.compile import least_exact
+    from cad_for_ai.lib.intent.compile import failed_step, least_exact
     from cad_for_ai.pipeline.calls import available_workers, run_parallel
     from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
     from cad_for_ai.pipeline.explore import grid_points, reject_unknown_names
@@ -125,6 +125,7 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
     states: list[Any] = []
     unread: list[str] = []
     unjudged: list[str] = []
+    lost: list[Any] = []  # the step of each run that has no result
 
     def one(point: dict[str, Any]) -> list[Any]:
         outcome = run_pipeline(ctx, spec, vars_override=point, baseline="none", workers=1, record=False)
@@ -132,6 +133,7 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
         states.extend(outcome.states)
         failed = [f for f in outcome.failed if "error" in f]
         where = ", ".join(f"{k}={point[k]}" for k in grid)
+        lost.extend([step for step in [failed_step({"data": {"failed": outcome.failed}})] if step is not None])
         if errors:
             unread.append(
                 f"{where} ({failed[0]['step']}: {failed[0]['error']})" if failed else f"{where} ({errors[0]})"
@@ -163,4 +165,5 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
         data={"rows": {"cols": [*grid.keys(), *metrics, "verdict"], "rows": rows}, "evaluations": len(rows)},
         summary=summary,
         method=least_exact([s.method for s in states]),
+        raw={"failed": lost[:1] if len(lost) == len(points) else []},  # some that fail are what a sweep is for
     )

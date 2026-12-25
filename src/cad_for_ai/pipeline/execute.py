@@ -57,11 +57,15 @@ class NodeState:
     node: Node
     status: str = "pending"  # pending running ok warn fail incomplete error skipped planned
     env: dict[str, Any] | None = None
+    # `env` for what is judged and shown: inside a check a file has the name that the step gave it (check_files.as_judged)
+    said: dict[str, Any] | None = None
     primary: Any = None
     rid: str | None = None
     cached: bool | None = None
     summary: str = ""
     failed: list[dict[str, Any]] = field(default_factory=list)
+    # as `failed`, for a step whose op has answered although a step inside it could not run
+    hidden: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[dict[str, Any]] = field(default_factory=list)
     notes: list[dict[str, Any]] = field(default_factory=list)  # trust-critical warnings of the step's envelope
     method: str | None = None  # the method of the step's result
@@ -119,6 +123,7 @@ class RunOutcome:
     dry_run: bool = False
     warnings: list[dict[str, Any]] = field(default_factory=list)
     record_path: str | None = None
+    hidden: list[dict[str, Any]] = field(default_factory=list)  # NodeState.hidden, for who judges the answer
 
     @property
     def judged(self) -> int:
@@ -325,7 +330,7 @@ class _Engine:
         return nodes
 
     # -- environments ---------------------------------------------------------------------------------------------
-    def steps_view(self, k: int | None) -> dict[str, Any]:
+    def steps_view(self, k: int | None, judged: bool = False) -> dict[str, Any]:
         view: dict[str, Any] = {}
         grouped: dict[str, list[NodeState]] = {}
         for st in self.states.values():
@@ -336,9 +341,9 @@ class _Engine:
             step = self.p.steps[base]
             if step.foreach:
                 items.sort(key=lambda s: s.node.index or 0)
-                view[base] = [s.env for s in items]
+                view[base] = [s.said if judged else s.env for s in items]
             else:
-                view[base] = items[0].env
+                view[base] = items[0].said if judged else items[0].env
         return view
 
     def baseline_record(self, step: str, k: int | None) -> Mapping[str, Any] | None:
@@ -369,11 +374,11 @@ class _Engine:
                 out[sid] = _record_env(rec)
         return out
 
-    def expr_env(self, node: Node) -> dict[str, Any]:
+    def expr_env(self, node: Node, judged: bool = False) -> dict[str, Any]:
         return {
             "vars": dict(node.vars),
             "item": dict(node.item),
-            "steps": self.steps_view(node.k),
+            "steps": self.steps_view(node.k, judged),
             "baseline": self.baseline_view(node.k),
             "inputs": dict(self.inputs),
             "has_baseline": self.baseline_run is not None,
@@ -474,6 +479,7 @@ class _Engine:
             lambda src, unit: self._evaluate(src, env, unit),
             declared=True,
         )
+        _need_results(node.step, params)
         if node.step.save:
             name = node.step.save
             if node.index is not None:
@@ -576,9 +582,11 @@ class _Engine:
         st.failed.append(entry)
 
     def _run_node_inner(self, node: Node, st: NodeState) -> None:
+        from cad_for_ai.lib.intent.compile import failed_step
+
         step = node.step
         if step.when:
-            env = self.expr_env(node)
+            env = self.expr_env(node, judged=True)
             if not self._evaluate(step.when, env):
                 st.status, st.summary = "skipped", f"skipped: when {step.when} is false"
                 return
@@ -619,8 +627,14 @@ class _Engine:
         own = full.get("verdict")
         st.status = {"fail": "fail", "incomplete": "incomplete", "warn": "warn"}.get(str(own), "ok")
         st.judged, st.held = int(own in ("pass", "warn", "fail")), int(own == "pass")
+        entry = {"step": node.id, "verdict": own, "summary": st.summary}
+        inner = failed_step(full) or failed_step(envelope.result)
+        if inner is not None:
+            entry["inner"] = inner
         if full.get("verdict") == "fail":
-            st.failed.append({"step": node.id, "verdict": "fail", "summary": _one_line(full.get("summary"))})
+            st.failed.append(entry)
+        elif inner is not None:
+            st.hidden.append(entry)
         self._assert(node, st, full)
 
     def _keep_critical(self, st: NodeState, warnings: Sequence[Any]) -> None:
@@ -632,27 +646,29 @@ class _Engine:
                 st.notes.append({"code": info.code, "msg": str(w.get("msg") or "")})
 
     def _absorb(self, st: NodeState, full: Mapping[str, Any]) -> None:
+        from cad_for_ai.core.check_files import as_judged
         from cad_for_ai.lib.intent.compile import result_env
 
         self._keep_critical(st, full.get("warn") or ())
         st.method = str(full.get("method") or "") or None
         st.env = result_env(full)
         st.env["id"] = full.get("id")
+        st.said = as_judged(st.env)
         st.rid = str(full.get("id") or "") or None
         models = full.get("models") or {}
         st.primary = models.get("out") if isinstance(models, Mapping) and models.get("out") else st.rid
         meta = full.get("meta") or {}
         if st.cached is None:
             st.cached = bool(meta.get("cached")) if isinstance(meta, Mapping) else False
-        st.summary = _one_line(full.get("summary"))
+        st.summary = _one_line(st.said["summary"])
 
     def _assert(self, node: Node, st: NodeState, full: Mapping[str, Any]) -> None:
         if not node.step.asserts:
             return
         from cad_for_ai.lib.intent.compile import assess, worst_status
 
-        env = dict(st.env or {})
-        env.update(self.expr_env(node))
+        env = dict(st.said or {})
+        env.update(self.expr_env(node, judged=True))
         env["deterministic"] = True if st.deterministic is None else st.deterministic
         statuses = []
         for src in node.step.asserts:
@@ -697,6 +713,7 @@ class _Engine:
             baseline=self.baseline_id,
             dry_run=self.dry_run,
             warnings=warnings,
+            hidden=[f for s in states for f in s.hidden],
         )
 
     def _resolve_out(self, key: str, value: Any, k: int | None) -> Any:
@@ -723,6 +740,30 @@ class _Engine:
             values = [self._resolve_out(str(key), value, k) for k in ks]
             out[key] = values[0] if len(values) == 1 else values
         return out
+
+
+def _need_results(step: Step, params: Mapping[str, Any]) -> None:
+    """null in a call means "not given". A step result that is null is a missing measurement: where the parameter
+    takes no null, going on with the default would hide that."""
+    from cad_for_ai.core.registry import active
+    from cad_for_ai.core.schema import _typed_params
+
+    def measured(text: Any) -> bool:
+        if not isinstance(text, str) or not text.startswith(("$", "=")):
+            return False
+        return text.startswith("=") or refs.parse_dollar(text).step is not None
+
+    null = [name for name, text in step.params.items() if params.get(name) is None and measured(text)]
+    if not null:
+        return
+    for p in _typed_params(active().get(step.op))[0] or ():
+        if p.name in null and not p.node.allows_none():
+            raise CadError(
+                "E_PARAM_TYPE",
+                f"{p.name}: {step.params[p.name]} is null, there is no such measurement",
+                f"check the step it comes from, or pass a value for {p.name}",
+                param=p.name,
+            )
 
 
 def _record_env(rec: Mapping[str, Any]) -> dict[str, Any]:

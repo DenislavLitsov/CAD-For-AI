@@ -28,6 +28,19 @@ CODES = {
         "fix": "fix the $ reference of the output named in msg",
         "doc": "a pipeline output could not be resolved and is null",
     },
+    "W_CASE_PINNED": {
+        "exit": 0,
+        "fix": "write the model without @vN in the case, its recipe or its script, or add pinned: true to the case when "
+        "it is meant",
+        "doc": "a regression case checks an old version of a model, not the newest one",
+        "critical": True,
+        "marker": "fixed version",
+    },
+    "W_CASE_FILES": {
+        "exit": 0,
+        "fix": "move all cases into one file and delete the other",
+        "doc": "a project keeps regression cases in a JSON and in a YAML file",
+    },
 }
 
 for _code, _info in CODES.items():

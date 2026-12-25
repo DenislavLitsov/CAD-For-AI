@@ -108,6 +108,7 @@ Reopen the export and confirm a single watertight solid, one through hole and th
    For long operations the compact text can list required and optional names without defaults
    to keep the runnable example visible. Request the schema before choosing values.
 4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
+   Leave out what you do not need. A parameter that is `null` counts as left out and gets its default.
    Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
 5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`
    or `cadforai show` to recover exact fields, findings or truncated lists. For long work, wait on
@@ -3036,7 +3037,7 @@ print.support_blocker(model, region) -> zones volume_mm3 [stable]
 print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer=printer:fdm_generic_0.4) -> zones [stable]
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
 report.diff(a, b) -> changed unchanged n_changed [stable]
-report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]
+report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn, ...) -> id file holds guards [stable]
 route.pipe(points_mm, od_mm, bend_r_mm, wall_mm=None, tol_mm=0.03) -> length_mm bends [stable]
 scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=0.001, trim_ratio=0, max_rms_mm=None) -> rms_mm [stable]
 sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [stable]
@@ -3755,6 +3756,31 @@ faces move by 1 mm. Reversing the inputs reverses the signed differences.
 `models.out` in a measurement request and keep it in the report. A history record also
 points to the result that saved the model. Saving identical content to the current
 name can reuse a version number. Count history rows when you need revisions.
+
+## Check a part without changing it
+
+Operations that check, measure or report leave the names and versions of a project as they
+are, whatever they call inside. `check.intent` turns a copy of a part that has to lie on one
+of its faces, and [check.regress](../ops/check.regress.md) may round an edge or run a whole
+recipe. What such an inner call saves is kept without a version. The steps after it find it
+under its name, the project does not. A reference with a hash, such as `blank@3f9a12bc`,
+loads it until `ws.gc` clears it away.
+
+Your files stay as well. A stored case that exports a part, draws it or posts a machine
+program writes to `.cadforai/out/` in place of the file it names. The steps after it read the
+new file under that name, and an assertion on `path` or `files` sees the name too.
+[ws.gc](../ops/ws.gc.md) clears away the files that checks have written.
+
+A design script and an operation of a plugin open files by themselves. They find the new file
+at the path that the export returns in `files.out`, and a recipe hands it on as
+`$export.files.out`. That works in every run. One that goes to the file by its name in the
+project would find your file there, or none. Inside a check it stops with `E_FILE_APART`, and
+the check says that it could not judge the case. The same happens when it deletes or moves
+away an export that was there before, and when an OpenSCAD source names a file which the
+check has written.
+
+Operations that return a model save it as described above, and so do the steps of a recipe
+that you run yourself.
 
 ## Interpret repeated calls
 
@@ -5056,6 +5082,25 @@ or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
   read. After a change, or when an inner call failed for a temporary reason (a locked file), the call runs again under a
   new id; the earlier id keeps the earlier answer. Ops of your own script or notebook run at every call; a different
   answer gets a new id.
+- An op that returns no model (a check, a measurement, a report) leaves names and versions alone. Models that its inner
+  calls save become objects without a version (`bracket@<hash8>`), and only that inner call finds them under their name.
+  Recipes (`design.*`, `opt.parameters`, composite ops) save what their steps save, unless a check runs them. An op of a
+  plugin or of your own script keeps what it saves with `save_as`. A copy that it makes of a part without that is found
+  by its own next calls only.
+- The ops that run calls somebody has given them (`check.regress`, `check.intent`, `check.rules`, `report.regress`) change
+  no file either. A file named in such a call is written to `.cadforai/out/check-*/`, for each case, requirement or rule
+  to a folder of its own. The steps after it find it under that name, and assertions see that name. The answer of the
+  call itself tells a script, an op of a plugin or the next step where the file is. `ws.gc` clears these files away, and
+  so does a later check once they have not been used for a day.
+- Inside such a check, a design script or an op of a plugin is stopped with `E_FILE_APART` when it goes to such a file by
+  its name in the project: when it asks for the file, opens, moves or deletes it, or lists its folder while the project
+  has no file of that name. It is stopped as well before it deletes or moves away a model, drawing, machine program or
+  sidecar that the project had when the case began. What was asked is not judged then (status `error`), also when the
+  code catches the error. An OpenSCAD source that names such a file is refused, and so is a step that writes
+  `cadforai.json` or a plugin, which the toolkit reads from the project alone.
+- At the path that the answer tells, such code finds what the folder in the project would hold in the user's own run. A
+  file that it puts beside the export is found under its name afterwards. One that it asks for there is a copy of the
+  project's. A list of that folder is refused while the project has more files in it.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 
@@ -7917,8 +7962,10 @@ measure.radius: the model that is checked is meant, and the selector stays on it
 `faces(type=cyl)` takes in faces that are added later where the check looks at all of them; `W_INTENT_PARTIAL` says
 where it does not ([more](../concepts/model-references.md#what-a-tag-means-after-the-next-step)).
 
-A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
-missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
+A dimension without `nominal_mm` stores the value measured now. An `assert` on a metric that its op does not return is
+refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `gcode`, no assembly, an op not
+installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
+code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
 
 ### Distinguish a measurement from a passing requirement
 
@@ -7949,7 +7996,8 @@ tolerance from 0.02 cm to 0.2 mm. Review the converted value and keep the return
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None)
   -> groups(group op verdict summary) incomplete(missing op)
 check.rules(model, pack, profile=None) -> rules(id status value limit) failed
-report.regress(from_result, asserts, title, file="checks.cadforai.json", source="", near_policy="fail") -> id holds
+report.regress(from_result, asserts, title, file="checks.cadforai.json", source="", near_policy="fail", pinned=False)
+  -> id holds guards
 check.regress(file="checks.cadforai.json", ids=None) -> cases failed                cadforai verify
 report.diff(a, b) -> changed(path a b delta delta_pct) unchanged
 ```
@@ -7959,8 +8007,25 @@ report.diff(a, b) -> changed(path a b delta delta_pct) unchanged
   `incomplete` and an op error `error`, never `fail`.
 - Rule pack `<pack>.json` (`data/rules/`, `cadforai_profiles/rules/`): `{"rules": "<name>", "checks": [{"id", "op",
   "with", "assert", "sev", "why"}]}`.
-- Regression cases `{"id", "title", "op", "with", "assert", "near_policy", "source"}` default to `near_policy:
-  fail` and re-run every time.
+- Regression cases `{"id", "title", "op", "with", "assert", "near_policy", "source", "pinned"}` default to `near_policy:
+  fail` and re-run every time. They change no model and no file: a case that rounds an edge rounds a copy, and one that
+  exports a part writes to `.cadforai/out/`. The steps after it find the file under the name from the case, and `path` and
+  `files` in an assertion hold that name. A script or an op of a plugin takes the path from the answer of the export.
+- `report.regress` runs the case once before it adds it. `holds` says how that went. A case that cannot run is refused with
+  the reason, and so is a metric that the op does not return.
+- A case checks the newest version of a part, also when `part@v1` was measured; `guards` names what it checks. `pinned=true`
+  keeps the version. A call that compares two versions of one part keeps the older one, and a recipe or a script keeps
+  every version that it names. When a case checks an old version without `pinned: true`, `W_CASE_PINNED` says so.
+- A case that could not be judged (the model is gone, a parameter or metric does not exist, the time is up) is `error`
+  with the reason in the column `why`. It counts as failed, and `verdict != 'fail'` or `len(findings) == 0` do not help
+  it to pass. A case that expects an error says so with `ok` or `error.code`. The cases that need attention come first in
+  the table. When a case fails because of the verdict of its op, `why` holds what the op says.
+- For a recipe `why` names the step that could not run: what the other steps have measured is still judged, and a case
+  that expects the failure reads `verdict` or `failed`. The same goes for an op made of steps, for a recipe that is a
+  step of another one (`inner` in `failed`) and for a sweep in which no run was complete. Requirements and rule packs
+  judge such answers in the same way.
+- Cases go into `checks.cadforai.yaml` when only that exists; its comments stay. With a JSON file beside it both are run
+  (`W_CASE_FILES`). `report.card` and `check.regress` run all cases and cannot be cases themselves.
 
 ## Scripts and composite ops
 
@@ -7975,7 +8040,16 @@ defaults of the recipe around it, then those of the session. What the script set
 both and replaces the session's. A repeated call runs the script again when a file it opened, asked about or listed, a
 module or installed package it imported or a model it loaded has changed, or a file it wrote is gone. A script that
 starts another program, opens a network connection, calls an op that is never stored (`io.write`) or changes what it
-looked at (a counter in a file) runs every time. A composite op is a pipeline file in
+looked at (a counter in a file) runs every time.
+
+A script that opens an export by itself takes the path from the answer, `cad.call("io.write", ...).files["out"]`, or gets
+it from the step before as a parameter, `params: {file: $export.files.out}`. Inside a check the file does not lie under
+its name in the project, and a script that looks for it there stops with `E_FILE_APART`. So does one that deletes or
+moves away an old export first: leave that out, because an export replaces the file by itself. Beside the export the
+script finds the other files of the project's folder one by one, but it cannot list them there. A file that the script
+writes without the toolkit goes where the script says, inside a check as well.
+
+A composite op is a pipeline file in
 `cadforai_plugins/` with `op: {name: x.<plugin>.<op>, version}`, `inputs` (read as `$inputs.<name>`) and
 `returns: {key: {from: "$step.data.key"}}`. A pipeline's `plugins:` list is refused (`E_SCRIPTS_DISABLED`)
 where plugin files are off (`allow_plugins` false, `CADFORAI_ALLOW_PLUGINS=0`).
@@ -9903,6 +9977,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_FE_DISCONNECTED` | 3 | the voxel model's bodies do not match the fixtures: a body can move freely, or bodies a voxel apart fused | hold every body with a fixture (print-in-place parts are separate bodies), or join the bodies |
 | `E_FE_EQUILIBRIUM` | 3 | the relative force or moment imbalance exceeds 1e-6 | report it with the model; try another voxel_mm |
 | `E_FE_NOT_CONVERGED` | 3 | the conjugate-gradient solve did not reach its tolerance within its iteration cap | use a coarser voxel_mm (fewer DOFs converge faster), or check that the fixtures hold every body |
+| `E_FILE_APART` | 2 | inside a check, own code looked for a file where it does not lie in this run, or was to delete an export | open the path that the export returns (files.out, $<step>.files.out), or ask ctx.workspace.path_in after it |
 | `E_GCODE_PARSE` | 3 | a G-code line could not be read (bad number, arc without centre, binary file) | check the G-code line named in the message (an FDM G-code from a slicer) |
 | `E_GEOM_BODIES` | 3 | unexpected body count | check that the operands touch or overlap as intended |
 | `E_GEOM_EMPTY` | 3 | empty result | check outline orientation, operand overlap and cutter size |
@@ -9970,6 +10045,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_BODIES_CHANGED` | 0 | body count changed | check that the result has the intended bodies |
 | `W_BREP_REORIENTED` | 0 | an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward) | check the source of the shape; the geometry is unchanged |
 | `W_CACHED_NONDETERMINISTIC` | 0 | cached result of a nondeterministic op | pass cache=false for a fresh run |
+| `W_CASE_FILES` | 0 | a project keeps regression cases in a JSON and in a YAML file | move all cases into one file and delete the other |
+| `W_CASE_PINNED` | 0 | a regression case checks an old version of a model, not the newest one | write the model without @vN in the case, its recipe or its script, or add pinned: true to the case when it is meant |
 | `W_CHECK_DEFAULT_PRINTER` | 0 | the configured default printer is for another process; the op used its own default printer profile | pass printer= explicitly (a profile of the op's process) |
 | `W_CHECK_NO_FEATURES` | 0 | measure.features is not available: deep_holes and nonstandard_drills are null | install the package that provides measure.features, or check holes by hand |
 | `W_CROSSCHECK_MISMATCH` | 0 | B-rep and mesh results disagree | inspect the model; report it if it is valid |
@@ -10176,7 +10253,8 @@ directories (the workspace `cadforai_plugins/`, a distribution's data directorie
   when every assertion and every step with a verdict of its own holds: `design.checks_passed` counts them. An op that
   checks nothing has no verdict.
   A reference to a missing metric or a step with no result gives `null` and a `W_OUTPUT_UNRESOLVED` warning
-  naming the return. Other resolved metrics stay available in `data`.
+  naming the return. Other resolved metrics stay available in `data`. A stored case, a requirement or a rule on the op
+  notices such a step and says what was wrong with it.
 - Independent steps can run in parallel. Each step uses its own cache policy.
 - Every problem of the file is reported at once in E_PIPELINE_INVALID.
 
@@ -10611,6 +10689,34 @@ Report a file you open another way with `ctx.file_dep(path)`. Work in parallel w
 starts itself, `ctx.workspace` and `cad_for_ai.call` do not know which call they belong to. Set `cacheable=False` for an
 op that acts on the outside world or reads something that changes without a sign, such as the clock or a network
 service.
+
+An op without `produces` checks, measures or reports, so it changes no part of the user. Its calls (`ctx.call`,
+`cad_for_ai.call`) go on from each other as on the command line: after `part.fillet` on the model `plate`, the next call
+finds the rounded plate under that name. The copy belongs to this run of the op, and the project keeps its plate. What
+the op saves under a name it has chosen, with `save_as`, or lets a recipe save, is kept. Declare `produces` for an op
+that returns a model.
+
+When a stored case, a requirement or a rule runs an op, the calls of the op write nothing into the project. A file that it
+exports through one of them lies below `.cadforai/out/` then. Open it at the path in the answer
+(`ctx.workspace.root / result.files["out"]`) or ask `ctx.workspace.path_in(name)` after the export: both are right in
+every run. An op that goes to the file by its name in the project would find the user's file there, or none, so it is
+stopped with `E_FILE_APART`. Nobody notices that in a program, a thread or a job that the op starts itself, after
+`ctx.submit` before the op has read the answer, or in a library such as VTK that opens files outside of Python. On
+Windows a question through a function that the op has imported by its name (`from os.path import exists`) is not noticed
+either. Take the path from the answer and hand it on there.
+
+The folder of that path stands for the folder in the project. A file that the op puts there itself, also through a
+program, is found under its name by the calls and steps after it. When the op asks for another file there, it finds a copy
+of the one that the project has. A list of that folder can lack files, so an op that lists it while the project has more
+files there is stopped too. List the folder in the project before the export.
+
+Do not delete an old export or move it away before you write a new one: an export replaces the file by itself. In such a
+run the old one is the user's, and the op is stopped with `E_FILE_APART` before anything is gone. Files that the op has
+made itself, and files of other kinds such as logs, are left to it.
+
+Declare every file that the op writes itself as `FileOut`. The parameter holds a path below `.cadforai/out/` in such a
+run, with a copy of the file that the project has under that name, so an op that adds a line to a list goes on from it.
+Write to the path that you are given and name it in `files`. A place from `ctx.out_path` is the op's own in every run.
 
 ## Testing
 
@@ -11553,7 +11659,8 @@ cadforai check.regress file=coupon.cadforai.json
 
 The first revision of `review_coupon` has a 0.6 mm wall. `measure.thickness` returns the minimum
 and an envelope ID. `report.regress` takes that ID and the assertion `min_mm >= 0.8mm`, then writes
-the rule to `coupon.cadforai.json`. The rule is useful even though it fails on the source revision.
+the rule to `coupon.cadforai.json`. It runs the new case once: `holds` is false here, because the source revision
+fails. The rule is useful all the same.
 
 ## Replay against the right revision
 
@@ -11561,8 +11668,14 @@ the rule to `coupon.cadforai.json`. The rule is useful even though it fails on t
 returns `pass`. The script returns the case ID and both verdicts. The separate CLI command rechecks
 all cases in the demo file.
 
-Use a floating workspace name to track future revisions. A pinned reference such as
-`review_coupon@v1` intentionally keeps targeting the original model. Preserve the editable pipeline
+The case follows the part. It stores the name `review_coupon`, also when you measured the reference
+`review_coupon@v1` that every reply returns, and checks the newest revision. `guards` in the reply
+names it. Pass `pinned=true` to keep targeting the revision you measured. A comparison such as
+`measure.deviation a=review_coupon@v1 b=review_coupon` keeps the older revision by itself.
+
+When a case cannot be judged, its status is `error` and the column `why` holds the reason, for
+example a model that no longer exists. Repair the case then, not the part. The checks work on
+copies and leave your models and files as they are. Preserve the editable pipeline
 or script that creates that model alongside your regression file. See [design checks](../domains/pipelines-and-intent.md).
 
 ---
@@ -19658,7 +19771,7 @@ Source document [ops/check.regress.md](https://raw.githubusercontent.com/Denisla
 
 Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
@@ -19671,16 +19784,16 @@ Re-run the regression cases of checks.cadforai.json; near the limit fails by def
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `cases` | table | table | per case: id status value limit (its worst assertion) |
-| `failed` | count | scalar | cases that fail |
+| `cases` | table | table | per case, worst first: id status value limit (its worst assertion); why, if the values do not tell |
+| `failed` | count | scalar | cases that fail or could not be judged (error) |
 
 ## Interpretation
 
-A case is {"id", "title", "op", "with", "assert": [expr], "near_policy", "source"}; its assertions read
-its envelope (data, checks, verdict, ok, error, ...; bare names read data). near_policy defaults to fail,
-so a value inside the accuracy band on the failing side fails. Without the default file: 0 cases.
+A case is {id, title, op, with, assert: [expr], near_policy, source, pinned}; assertions read its envelope
+(data, checks, verdict, ok, error, warn; bare names: data). near_policy defaults to fail: a value inside the
+accuracy band on the failing side fails. Status error: not judged, see why. Models and files stay.
 
-[Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`, `W_CASE_PINNED`.
 
 ## Example 1
 
@@ -19771,7 +19884,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "ok": true,
-  "op": "check.regress@1.0.0",
+  "op": "check.regress@1.1.0",
   "summary": "1 cases: 1 pass",
   "verdict": "pass"
 }
@@ -19808,6 +19921,10 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json 
 - [`tests/ops/check/test_regress.py::test_error_envelope_cases_and_ids`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
 - [`tests/ops/check/test_regress.py::test_missing_default_file_is_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
 - [`tests/ops/check/test_regress.py::test_reverify_after_the_model_changed`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_regress.py::test_a_case_that_cannot_be_judged_tells_why`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_regress.py::test_a_case_that_did_not_run_does_not_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_checks_change_nothing.py::test_a_checked_requirement_leaves_the_names_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_checks_change_nothing.py)
+- [`tests/ops/check/test_checks_change_nothing.py::test_a_case_leaves_the_file_that_it_writes_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_checks_change_nothing.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.regress --format json`
 
@@ -22084,7 +22201,7 @@ Choose at most one of `pipeline`, `steps`.
 | --- | --- | --- | --- |
 | `run` | ref | scalar | run id: .cadforai/runs/<fs id>/run.json |
 | `steps` | table | table | per step: step status summary cached |
-| `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict |
+| `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict (inner: the failure in a recipe inside) |
 | `vs_baseline` | table | table | largest changes vs the baseline run: path a b delta_pct |
 | `baseline` | ref | scalar | the baseline run compared with |
 | `outputs` | ref | map | the pipeline outputs, references resolved |
@@ -34804,7 +34921,7 @@ takes in faces that are added later, for kinds that look at every face (min_wall
 region or select of an assert; else W_INTENT_PARTIAL names them. A dimension without nominal_mm stores the
 value measured now. Intents are never replaced.
 
-[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_EXPR_INVALID`.
 
 ## Example 1
 
@@ -40034,7 +40151,7 @@ Source document [ops/report.regress.md](https://raw.githubusercontent.com/Denisl
 
 Turn a stored result and assertions into a regression case in a checks file.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
@@ -40046,6 +40163,7 @@ Turn a stored result and assertions into a regression case in a checks file.
 | `file` | `FileOut` | `"checks.cadforai.json"` | the regression file (created when missing). |
 | `source` | `str` | `""` | where the case comes from. |
 | `near_policy` | `warn\|fail` | `"fail"` | inside the accuracy band: fail or warn. |
+| `pinned` | `bool` | `false` | check the measured version, not the newest. |
 
 ## Results
 
@@ -40054,11 +40172,12 @@ Turn a stored result and assertions into a regression case in a checks file.
 | `id` | str | scalar | the new case id |
 | `file` | path | scalar | the regression file |
 | `cases` | count | scalar | cases in the file now |
-| `holds` | bool | scalar | the assertions hold on the source result now |
+| `holds` | bool | scalar | the assertions hold when the case is run, which was done once |
+| `guards` | ref | list | models the case checks: a name is its newest version, name@vN a fixed one |
 
 ## Interpretation
 
-check.regress (cadforai verify) re-runs the file; holds: the assertions hold on the source result.
+cadforai verify re-runs the file. holds: the case was run now, once.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_EXPR_INVALID`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`.
 
@@ -40104,6 +40223,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "cases": 1,
     "file": "checks.cadforai.json",
+    "guards": [
+      "fixture:asm_hinge"
+    ],
     "holds": false,
     "id": "R-0001"
   },
@@ -40112,8 +40234,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "ok": true,
-  "op": "report.regress@1.0.0",
-  "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
+  "op": "report.regress@1.1.0",
+  "summary": "case R-0001 (asm.interference of fixture:asm_hinge) added to checks.cadforai.json; does not hold now"
 }
 ```
 
@@ -40127,6 +40249,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/report/test_regress.py::test_writes_a_case_that_check_regress_reruns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
 - [`tests/ops/report/test_regress.py::test_ids_append_and_near_policy_default`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
 - [`tests/ops/report/test_regress.py::test_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
+- [`tests/ops/report/test_regress_guards.py::test_the_part_that_was_asked_about_is_guarded`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
+- [`tests/ops/report/test_regress_guards.py::test_a_case_that_holds_passes_at_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
+- [`tests/ops/report/test_regress_guards.py::test_a_recipe_that_checks_a_fixed_version_says_so`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
 
 [Related operations](../capabilities.md#report) · [Agent guide](../agent-guide.md) · `cadforai describe report.regress --format json`
 
@@ -46375,7 +46500,7 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `freed_mb` | mb | scalar | disk space freed: evicted cache outputs and removed objects |
+| `freed_mb` | mb | scalar | disk space freed: evicted cache outputs, objects, files of checks |
 | `objects_removed` | count | scalar | model objects removed (by eviction and by the object GC) |
 | `versions_removed` | count | scalar | model versions whose objects were removed |
 | `cache_entries_evicted` | count | scalar | result-cache entries evicted (least recently used) |
@@ -46384,12 +46509,12 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 
 Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
 baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
-produced files and unnamed models; freed_mb counts both steps.
+produced files and unnamed models. The files that checks have exported go too; freed_mb counts all of it.
 What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
 or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
 refused.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`, `E_PARAM_CONFLICT`.
 
 ## Example 1
 

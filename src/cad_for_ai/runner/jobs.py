@@ -328,12 +328,16 @@ def _final_envelope(jid: str, st: JobStatus, workspace: Path | None = None) -> E
 def wait(jid: str, timeout_s: float, *, workspace: Path | None = None) -> JobStatus | Envelope:
     """The final envelope when the job ends within timeout_s (an ok=False envelope for a failed or cancelled job),
     else its status (e.g. running, done 4 of 9)."""
+    from cad_for_ai.core import execute
+
     deadline = time.monotonic() + max(0.0, float(timeout_s))
     delay = 0.05
     while True:
         st = status(jid, workspace=workspace)
         if st.state in _FINAL:
-            return _final_envelope(jid, st, workspace)
+            env = _final_envelope(jid, st, workspace)
+            execute.go_on_from(env)
+            return env
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return st

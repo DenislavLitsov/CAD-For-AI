@@ -25,6 +25,7 @@ MAX_ROUND_DIGITS, and '%' never formats strings; each excess raises E_EXPR_INVAL
 from __future__ import annotations
 
 import ast
+import contextlib
 import dataclasses
 import difflib
 import keyword
@@ -57,6 +58,7 @@ __all__ = [
     "explain",
     "judge",
     "names",
+    "reads",
 ]
 
 FUNCTIONS: tuple[str, ...] = (
@@ -1083,6 +1085,22 @@ def explain(expr: Expr, env: Mapping[str, Any]) -> dict[str, Any]:
     result, sides, _ = judge(expr, env)
     lhs, *values = sides or [None, None]
     return {"expr": expr.src, "lhs": lhs, "rhs": values[0] if len(values) == 1 else values, "result": result}
+
+
+def reads(expr: Expr, env: Mapping[str, Any]) -> dict[str, Any]:
+    """What an expression reads from `env`: {"verdict": "pass", "outputs.wall": None, ...}, each path as it is written.
+    A path that leads nowhere is left out."""
+    ev = _Evaluator(expr, env)
+    found: dict[str, Any] = {}
+    todo: list[ast.AST] = [ev.expr.tree.body]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.Name, ast.Attribute, ast.Subscript)):
+            with contextlib.suppress(CadError):
+                found[ast.unparse(node)] = ev.path(node).value
+        else:
+            todo.extend(node.args if isinstance(node, ast.Call) else ast.iter_child_nodes(node))
+    return found
 
 
 def names(expr: Expr) -> set[str]:

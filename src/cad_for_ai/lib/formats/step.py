@@ -814,6 +814,8 @@ def write_step(
     from OCP.TopLoc import TopLoc_Location
     from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
+    from cad_for_ai.core.workspace import read_bytes
+
     path = Path(path)
     sheet = str(opts.get("sheet", "solid"))
     doc = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
@@ -853,7 +855,7 @@ def write_step(
             raise CadError("E_GEOM_OP_FAILED", "STEP transfer failed", "check the model with model.info")
         if wr.Write(str(path)) != IFSelect_RetDone:
             raise CadError("E_MODEL_LOAD", f"cannot write {path.name}", "check that the folder is writable")
-    text = path.read_bytes()
+    text = read_bytes(path)
     side = None
     if bool(opts.get("sidecar", True)):
         side = sidecar.write_record_file(path, _record(model, path, units))

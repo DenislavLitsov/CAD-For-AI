@@ -39,7 +39,7 @@ takes in faces that are added later, for kinds that look at every face (min_wall
 region or select of an assert; else W_INTENT_PARTIAL names them. A dimension without nominal_mm stores the
 value measured now. Intents are never replaced.
 
-[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_EXPR_INVALID`.
 
 ## Example 1
 

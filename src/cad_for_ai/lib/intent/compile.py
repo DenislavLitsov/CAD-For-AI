@@ -28,18 +28,22 @@ from __future__ import annotations
 import ast
 import json
 import math
+import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from cad_for_ai.core.check_files import APART, as_judged
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.expr import Expr, compile_expr, evaluate, judge
+from cad_for_ai.core.expr import Expr, compile_expr, evaluate, reads
+from cad_for_ai.core.expr import judge as judge_sides
 from cad_for_ai.core.result import Check, check_status, check_tol
 
 __all__ = [
     "INTENT_EMITTERS",
     "MISSING_CODES",
+    "NOT_ASKED",
     "REQUIRED",
     "STATUS_ORDER",
     "Call",
@@ -49,7 +53,10 @@ __all__ = [
     "Plan",
     "Subject",
     "assess",
+    "check_metrics",
     "compile_intents",
+    "failed_step",
+    "judge",
     "least_exact",
     "lineage_emitters",
     "metric_key",
@@ -59,6 +66,7 @@ __all__ = [
     "result_env",
     "run_plans",
     "unknown_names",
+    "what_failed",
     "worst_status",
 ]
 
@@ -157,13 +165,13 @@ def _is_number(x: Any) -> bool:
 # assertions
 
 
-_UNREADABLE = "E_EXPR_INVALID"
+_UNREADABLE = "E_EXPR_INVALID"  # an assertion on a metric that is not there, or one that gives no verdict
 
 
 @dataclass(frozen=True)
 class Outcome:
     """The verdict on one assertion: status pass, near, warn or fail; the two sides of a comparison (value is the
-    metric side); the unit of the metric; the margin of the check rule; an evaluation error message."""
+    metric side); the unit of the metric; the margin of the check rule; why it could not be judged, with a code."""
 
     expr: str
     status: str
@@ -175,11 +183,12 @@ class Outcome:
     margin: float | None = None
     error: str | None = None
     metric: str | None = None
+    code: str | None = None
 
     def shown(self) -> tuple[Any, Any]:
         """(value, limit) of a check without two numbers. An assertion that could not be evaluated says nothing about
         the part, so its value is the code of the error."""
-        return (_UNREADABLE, "ok") if self.error else (bool(self.result), True)
+        return (self.code or _UNREADABLE, "ok") if self.error else (bool(self.result), True)
 
     def record(self) -> dict[str, Any]:
         """A compact JSON-safe record: {"assert", "status", "lhs", "rhs"} (+ "error")."""
@@ -243,11 +252,11 @@ def assess(
     try:
         expr = src if isinstance(src, Expr) else compile_expr(text)
     except CadError as err:
-        return Outcome(text, "fail", False, error=err.msg)
+        return Outcome(text, "fail", False, error=err.msg, code=err.code)
     body = expr.tree.body
     try:
         if isinstance(body, ast.Compare) and len(body.ops) == 1 and type(body.ops[0]) in _CMP:
-            found, (lhs, rhs), counted = judge(expr, env)
+            found, (lhs, rhs), counted = judge_sides(expr, env)
             result, cmp = bool(found), _CMP[type(body.ops[0])]
             left, right = metric_key(body.left), metric_key(body.comparators[0])
             value, limit, key = lhs, rhs, left or right
@@ -279,7 +288,89 @@ def assess(
             raise CadError(_UNREADABLE, f"{text!r} gives a number, not a verdict: compare it with a limit")
         return Outcome(text, "pass" if value else sev, bool(value))
     except CadError as err:
-        return Outcome(text, "fail", False, error=err.msg)
+        return Outcome(text, "fail", False, error=err.msg, code=err.code)
+
+
+# What an answer says about a run as a whole: an empty answer, without findings and warnings, looks as good as a clean one.
+_ABOUT_THE_RUN = frozenset({"ok", "error", "summary", "verdict", "findings", "warn", "checks", "models", "files"})
+# Errors that tell about this moment, this computer or the code of an op: it was not asked, or could not answer.
+NOT_ASKED = ("E_TIMEOUT", "E_CANCELLED", "E_DEP_MISSING", "E_TOOL_MISSING", APART)
+
+
+def judge(
+    asserts: Sequence[str],
+    answer: Any,
+    *,
+    accuracy: Mapping[str, Any] | None = None,
+    near_policy: str = "warn",
+    sev: str = "fail",
+) -> tuple[list[Outcome], tuple[str, str] | None]:
+    """Judge the assertions of a case, a requirement or a rule on one answer (as `result_env` takes it), and what has
+    failed there (`what_failed`). When the call, or a step of its recipe, has failed, `verdict != 'fail'` and
+    `len(findings) == 0` are true of an answer that is not there. They pass only when the assertions show that the
+    failure is expected, by one on `ok` or `error` (of a recipe: on `failed` or on the verdict fail). What a recipe has
+    measured in its other steps is judged. An answer without a file that somebody's own code was refused says nothing,
+    whatever is expected. Files have the names that the call gave them, as in the user's own run."""
+    env, failure = as_judged(result_env(answer)), what_failed(answer)
+    outcomes = [assess(str(src), env, accuracy=accuracy, near_policy=near_policy, sev=sev) for src in asserts]
+    if failure is None:
+        return outcomes, None
+
+    def asked(src: str) -> dict[str, Any]:
+        try:
+            found = reads(compile_expr(src), env)
+        except CadError:  # not an expression, which the outcome says already
+            return {}
+        return {path.removeprefix("data."): value for path, value in found.items()}
+
+    read = [asked(out.expr) for out in outcomes]
+    roots = [{re.split(r"[.\[]", path)[0] for path in paths} for paths in read]
+    code, text = failure
+    ran = bool(env["ok"])
+    if ran:
+        expects = {"failed", "verdict"} if env["verdict"] == "fail" else {"failed"}
+    elif code == APART:
+        expects = set()
+    else:
+        expects = {"error"} if code in NOT_ASKED else {"ok", "error"}
+    if any(names & expects for names in roots):
+        return outcomes, failure
+    judged = [
+        out
+        if out.error or (ran and not names <= _ABOUT_THE_RUN and None not in paths.values())
+        else Outcome(out.expr, "fail", False, error=text, code=code, metric=out.metric)
+        for out, names, paths in zip(outcomes, roots, read)
+    ]
+    return judged, failure
+
+
+def what_failed(answer: Any) -> tuple[str, str] | None:
+    """(code, text) of the error of a call, else of the first step that a recipe, or one inside it, could not run or
+    judge: it answers all the same (`failed_step`)."""
+    if isinstance(answer, Mapping) and not answer.get("ok", True):
+        err = answer.get("error") or {}
+        code = str(err.get("code") or "E_INTERNAL")
+        return code, f"{code}: {err.get('msg')}" + (f" ({err['fix']})" if err.get("fix") else "")
+    step = failed_step(answer)
+    if step is None:
+        return None
+    code = str(step["error"])
+    if step.get("assert"):
+        return "E_EXPR_INVALID", f"step {step['step']}: {step['assert']}: {code}"
+    return code, f"step {step['step']}: {code}: {step.get('msg')}"
+
+
+def failed_step(answer: Any) -> dict[str, Any] | None:
+    """The first step without a result, as design.run lists it in `failed`. That of a recipe inside a step (its `inner`)
+    is named "<step> > <inner step>". An op made of steps and a sweep in which every run has failed hand theirs over in
+    Result.raw."""
+    get = answer.get if isinstance(answer, Mapping) else lambda key: getattr(answer, key, None)
+    for steps in ((get(part) or {}).get("failed") for part in ("data", "raw")):
+        for step in steps if isinstance(steps, list) else ():
+            if isinstance(step, Mapping) and "step" in step and (step.get("error") or step.get("inner")):
+                inner = step.get("inner")
+                return {**inner, "step": f"{step['step']} > {inner['step']}"} if inner else dict(step)
+    return None
 
 
 def unknown_names(src: str | Expr, returns: Sequence[str]) -> list[tuple[str, list[str]]]:
@@ -307,6 +398,28 @@ def unknown_names(src: str | Expr, returns: Sequence[str]) -> list[tuple[str, li
         if name is not None and name not in known and name not in [n for n, _ in out]:
             out.append((name, difflib.get_close_matches(name, sorted(known), n=3, cutoff=0.6)))
     return out
+
+
+def check_metrics(op: str, asserts: str | Sequence[str], where: str = "") -> None:
+    """E_EXPR_INVALID for an assertion on a metric that `op` does not return: it could never be judged. Nothing for an
+    op that is not installed here."""
+    from cad_for_ai.core.registry import active
+
+    asserts = [asserts] if isinstance(asserts, str) else asserts
+    for src in asserts:
+        compile_expr(str(src))  # E_EXPR_INVALID with the column
+    try:
+        returns = list(active().get(op).returns or {})
+    except CadError:
+        return
+    for src in asserts:
+        for name, close in unknown_names(str(src), returns):
+            raise CadError(
+                "E_EXPR_INVALID",
+                f"{where}{op} returns no {name!r} ({str(src)!r})",
+                f"use a metric that cadforai describe {op} lists",
+                did_you_mean=close,
+            )
 
 
 def result_env(result: Any, extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -1338,8 +1451,9 @@ def run_plans(
 ) -> list[IntentRow]:
     """Run every plan (its calls in order; identical calls once) and judge its checks; `call(op, params)` returns a
     Result or raises CadError; `mapper(fn, plans)` runs plans in parallel (ctx.map), default in order. An op that
-    cannot run here leaves the intent unchecked (naming the op); any other op error is status error with a failing
-    check. The row's value and limit are those of its worst check."""
+    cannot run here leaves the intent unchecked (naming the op); any other op error, and a check on a metric the op did
+    not return, is status error with a failing check and the reason. The row's value and limit are those of its worst
+    check."""
     calls = _Calls(call)
 
     def one(plan: Plan) -> IntentRow:
@@ -1349,6 +1463,7 @@ def run_plans(
             return IntentRow(plan.intent, "unchecked", op=plan.missing, why=plan.why or "nothing to check")
         prev: Any = None
         checks: list[Check] = []
+        unread: Outcome | None = None  # the first check that could not be judged
         measured: tuple[Any, str] | None = None
         accuracy: dict[str, Any] = {}
         method: str | None = None
@@ -1375,21 +1490,27 @@ def run_plans(
             env = result_env(result)
             accuracy = dict(getattr(result, "accuracy", {}) or {})
             method = getattr(result, "method", None) or method
+            asked = [spec.metric for spec in specs if spec.assertion]
+            judged = iter(judge(asked, result, accuracy=accuracy, near_policy=plan.near_policy, sev=plan.sev)[0])
             for spec in specs:
                 if spec.measure_only:
                     value, error = _evaluate_spec(spec, env, accuracy, plan)
                     measured = (None if error else value, spec.unit)
                     continue
-                checks.append(_judge(spec, plan, env, accuracy))
+                out = next(judged) if spec.assertion else _compared(spec, plan, env, accuracy)
+                checks.append(_check(spec, plan, out, accuracy))
+                unread = unread or (out if out.error else None)
         if not checks:
             if measured is None:  # nothing to compare (an assert intent without expressions): never a pass
                 why = f"{plan.intent.kind} intent has nothing to compare"
                 return IntentRow(plan.intent, "unchecked", op="model.intent", why=why)
             return IntentRow(plan.intent, "measured", measured[0], None, used, "", [], accuracy, method=method)
+        if unread:
+            code, why = unread.shown()[0], str(unread.error)[:120]
+            return IntentRow(plan.intent, "error", code, None, used, why, checks, accuracy, method=method)
         worst = min(checks, key=lambda c: STATUS_ORDER.get(str(c.status), 99))
         status = str(worst.status)
-        why = str(worst.why) if worst.value == _UNREADABLE else ""
-        return IntentRow(plan.intent, status, worst.value, worst.limit, used, why, checks, accuracy, method=method)
+        return IntentRow(plan.intent, status, worst.value, worst.limit, used, "", checks, accuracy, method=method)
 
     plans = list(plans)
     if mapper is None:
@@ -1397,20 +1518,19 @@ def run_plans(
     return mapper(one, plans)
 
 
-def _judge(spec: CheckSpec, plan: Plan, env: Mapping[str, Any], accuracy: Mapping[str, Any]) -> Check:
-    """The Check of one CheckSpec over a call's result, its status and margin set by the rule of 4.6 (an expression
-    that cannot be read fails whatever the intent's sev, so the runtime derives the same status)."""
-    if spec.assertion:
-        out = assess(spec.metric, env, accuracy=accuracy, near_policy=plan.near_policy, sev=plan.sev)
-        value, limit, cmp, unit = out.value, out.limit, out.cmp or "==", out.unit
-        if out.cmp is None or not (_is_number(value) and _is_number(limit)):
-            value, limit = out.shown()
-            cmp, unit = "==", ""
-        error = out.error
-    else:
-        value, error_text = _evaluate_spec(spec, env, accuracy, plan)
-        limit, cmp, unit = spec.limit, spec.cmp, spec.unit
-        error = error_text or None
+def _compared(spec: CheckSpec, plan: Plan, env: Mapping[str, Any], accuracy: Mapping[str, Any]) -> Outcome:
+    """What a check that is no assertion compares."""
+    value, error = _evaluate_spec(spec, env, accuracy, plan)
+    return Outcome(spec.metric, "", False, value, spec.limit, spec.cmp, spec.unit, error=error or None)
+
+
+def _check(spec: CheckSpec, plan: Plan, out: Outcome, accuracy: Mapping[str, Any]) -> Check:
+    """The Check of one CheckSpec, its status and margin set by the rule of 4.6. One that could not be judged fails
+    whatever the intent's sev, so the runtime derives the same status, and holds the error code instead of a value."""
+    value, limit, cmp, unit = out.value, out.limit, out.cmp or "==", out.unit
+    numbers = out.cmp is not None and _is_number(value) and _is_number(limit)
+    if out.error or (spec.assertion and not numbers):
+        (value, limit), cmp, unit = out.shown(), "==", ""
     check = Check(
         id=_check_id(plan, spec.label),
         value=_check_value(value),
@@ -1425,10 +1545,10 @@ def _judge(spec: CheckSpec, plan: Plan, env: Mapping[str, Any], accuracy: Mappin
         check.tol = float(spec.band(accuracy))
     else:
         check.tol = check_tol(check, dict(accuracy)) if check.unit else None
-    if error:
-        check.sev = "fail"
+    if out.error:
+        check.sev, check.tol = "fail", None
         check.status, check.margin = "fail", None
-        check.why = str(error)[:200]
+        check.why = str(out.error)[:200]
     else:
         check.status, check.margin = check_status(check, dict(accuracy))  # type: ignore[assignment]
     return check

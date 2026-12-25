@@ -7,6 +7,7 @@ import os
 from typing import Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Range, Unit
@@ -16,7 +17,7 @@ from cad_for_ai.core.types import Range, Unit
     "ws.gc",
     version="1.0.0",
     returns={
-        "freed_mb": Metric("mb", "disk space freed: evicted cache outputs and removed objects", priority=0),
+        "freed_mb": Metric("mb", "disk space freed: evicted cache outputs, objects, files of checks", priority=0),
         "objects_removed": Metric("count", "model objects removed (by eviction and by the object GC)", priority=0),
         "versions_removed": Metric("count", "model versions whose objects were removed"),
         "cache_entries_evicted": Metric("count", "result-cache entries evicted (least recently used)"),
@@ -24,7 +25,7 @@ from cad_for_ai.core.types import Range, Unit
     cost="fast",
     cacheable=False,
     stability="stable",
-    errors=("E_PARAM_RANGE", "E_WS_NOT_NAMED"),
+    errors=("E_PARAM_RANGE", "E_WS_NOT_NAMED", "E_PARAM_CONFLICT"),
     keywords=("garbage", "clean", "cleanup", "disk", "space", "delete", "prune", "cache", "free"),
     validated_by=(
         "tests/ops/ws/test_gc.py::test_gc_keeps_the_newest_versions",
@@ -54,13 +55,20 @@ def gc(
     Notes:
         Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
         baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
-        produced files and unnamed models; freed_mb counts both steps.
+        produced files and unnamed models. The files that checks have exported go too; freed_mb counts all of it.
         What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
         or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
         refused.
     """
+    from cad_for_ai.core.execute import JUDGES
     from cad_for_ai.core.workspace import GC_GRACE_S, need_named_folder
 
+    if ctx.inside(*JUDGES):
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            "ws.gc deletes versions for good, and a check leaves the project as it is",
+            "run ws.gc by itself",
+        )
     ws = ctx.workspace
     need_named_folder(ws, "ws.gc")
     limit = float(max_cache_gb) if max_cache_gb is not None else float(getattr(ctx.settings, "cache_gb", 2.0))

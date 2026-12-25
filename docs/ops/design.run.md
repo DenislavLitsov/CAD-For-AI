@@ -26,7 +26,7 @@ Choose at most one of `pipeline`, `steps`.
 | --- | --- | --- | --- |
 | `run` | ref | scalar | run id: .cadforai/runs/<fs id>/run.json |
 | `steps` | table | table | per step: step status summary cached |
-| `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict |
+| `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict (inner: the failure in a recipe inside) |
 | `vs_baseline` | table | table | largest changes vs the baseline run: path a b delta_pct |
 | `baseline` | ref | scalar | the baseline run compared with |
 | `outputs` | ref | map | the pipeline outputs, references resolved |

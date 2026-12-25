@@ -299,8 +299,10 @@ def rle_decode(runs: Sequence[int], n: int) -> np.ndarray | None:
 
 def file_sha256(path: Path) -> str:
     """sha256 of a file's bytes (the digest of STEP, IGES and BREP records)."""
+    from cad_for_ai.core.workspace import _retry
+
     h = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with _retry(open, path, "rb") as fh:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()

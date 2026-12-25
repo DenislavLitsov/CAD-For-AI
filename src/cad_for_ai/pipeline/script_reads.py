@@ -44,9 +44,19 @@ from typing import Any
 from urllib.parse import unquote
 
 from cad_for_ai.core import paths
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.reads import ABSENT, FOLDER, UNSURE, Deps, folder_names, note, recording
 
-__all__ = ["BLIND_LIBRARIES", "NATIVE_FILES", "ScriptReads", "record_reads"]
+__all__ = [
+    "BLIND_LIBRARIES",
+    "COPIES",
+    "FILE_EVENTS",
+    "NATIVE_FILES",
+    "REMOVALS",
+    "ScriptReads",
+    "record_reads",
+    "writes",
+]
 
 # Module -> (class, method) of the functions that take the name of a file and read or write it outside Python ("" for a
 # function of the module). Those that write have "Write" or "Save" in their name.
@@ -102,7 +112,7 @@ _QUESTIONS: tuple[tuple[Any, str, str | None], ...] = (
     (os, "lstat", None),
     (os, "stat", None),
 )
-_COPIES = ("_winapi.CopyFile2", "os.link", "shutil.copyfile")
+COPIES = ("_winapi.CopyFile2", "os.link", "shutil.copyfile")
 _FOLDERS = ("os.mkdir", "os.rmdir", "shutil.rmtree")
 _LISTING = ("os.listdir", "os.scandir")
 _ELSEWHERE = (
@@ -116,10 +126,10 @@ _ELSEWHERE = (
     "socket.__new__",
     "subprocess.Popen",
 )
-_EVENTS = frozenset(
-    ("open", "os.remove", "os.rename", "os.symlink", "os.truncate", "sqlite3.connect")
-    + (*_COPIES, *_FOLDERS, *_LISTING, *_ELSEWHERE)
-)
+# The arguments of these begin with the names of files.
+FILE_EVENTS = frozenset(("open", "os.remove", "os.rename", "os.symlink", "os.truncate", "sqlite3.connect", *COPIES))
+REMOVALS = ("os.remove", "os.rename", "shutil.rmtree")  # what the first one names is gone afterwards
+_EVENTS = FILE_EVENTS | {*_FOLDERS, *_LISTING, *_ELSEWHERE}
 _FILE_TEXT = re.compile(r"[^\x00-\x1f<>|?*\"]{1,200}\.(?:[A-Za-z][A-Za-z0-9]{0,7}|3mf)")
 _PACKAGES = re.compile(r"(.*[\\/](?:site|dist)-packages)[\\/]", re.IGNORECASE)
 # The parts of Python that look for modules and load them. (importlib.resources is not among them: it reads the data of a
@@ -171,6 +181,11 @@ def _database(address: str) -> str:
     return re.sub(r"^/+(?=[A-Za-z]:)", "", unquote(address[5:].partition("?")[0]))
 
 
+def writes(mode: Any, flags: Any) -> bool:
+    """Whether a file that Python opens so can be written: the arguments of the event `open` behind the path."""
+    return any(c in mode for c in "wax+") if isinstance(mode, str) and mode else bool(int(flags or 0) & _WRITING)
+
+
 def _is_compiled(path: str) -> bool:
     """Whether Python keeps a compiled module at `path`."""
     return os.path.basename(os.path.dirname(path)) == "__pycache__"
@@ -204,7 +219,10 @@ def _swap(stack: contextlib.ExitStack, owner: Any, name: str, new: Any) -> None:
 
 class ScriptReads:
     """What the code run inside `watching()` reads; `report()` lists it (JSON-safe). `root` is the workspace, `folder`
-    the script's own, `work` the folder of the job (its results are no files of the design)."""
+    the script's own, `work` the folder of the job (its results are no files of the design). `check` is the workspace
+    when the script runs inside a check, where core.check_files has the say on the files that it goes to."""
+
+    check: Any = None
 
     def __init__(self, root: Path, folder: Path, work: Path) -> None:
         self.root = root
@@ -219,6 +237,7 @@ class ScriptReads:
         self.listed: dict[str, tuple[list[str], list[str]]] = {}  # folder -> names in it, and its own among them
         self.passed: set[str] = set()  # folders of the toolkit's records that a search has come to (_is_record)
         self.imports: set[str] = set()  # modules the design asked for, also in vain
+        self.itself: set[str] = set()  # files of the project that the design went to without the toolkit
         self.unseen: set[str] = set()  # why the reads cannot be complete
         self.deps = Deps(str(root))
         self._own = _below([root, folder])
@@ -282,6 +301,8 @@ class ScriptReads:
         self._busy.on = True
         try:
             yield
+        except CadError:  # _stop
+            raise
         except Exception as exc:  # noqa: BLE001 - what could not be noted is missing in the list
             self.unseen.add(f"{what}: {type(exc).__name__}")
         finally:
@@ -296,6 +317,9 @@ class ScriptReads:
             if self._quiet() or not isinstance(path, (str, bytes, os.PathLike)) or kwargs.get("dir_fd") is not None:
                 return fn(*args, **kwargs)
             answer = None
+            if self.check is not None:
+                with self._noting(fn.__name__):  # before it has an answer
+                    self._stop(_absolute(path))
             if question is not None:
                 self._busy.on = True  # the function asks os.stat itself
                 try:
@@ -357,7 +381,7 @@ class ScriptReads:
                 self._opened(paths[0], args[1], args[2])
             elif event == "sqlite3.connect":
                 self._opened(_absolute(_database(os.fsdecode(args[0]))), "r+")
-            elif event in _COPIES:
+            elif event in COPIES:
                 self.look(paths[0])
                 self._change(paths[1])
             elif event == "os.truncate":
@@ -367,17 +391,16 @@ class ScriptReads:
 
     def _opened(self, path: str, mode: Any, flags: Any = 0) -> None:
         text, flags = mode if isinstance(mode, str) else "", int(flags or 0)
-        writes = any(c in text for c in "wax+") if text else bool(flags & _WRITING)
         empty = ("w" in text or "x" in text) if text else bool(flags & _EMPTYING)
         if _is_compiled(path):  # the module it was compiled from counts
-            if not writes and path.endswith(".pyc") and not self._installed(path):
+            if not writes(mode, flags) and path.endswith(".pyc") and not self._installed(path):
                 import importlib.util
 
                 self.look(importlib.util.source_from_cache(path))
             return
         if not empty:
             self.look(path)
-        if writes:
+        if writes(mode, flags):
             self._change(path)
 
     def _moved(self, event: str, paths: list[str]) -> None:
@@ -385,6 +408,13 @@ class ScriptReads:
         path = paths[0]
         if _is_compiled(path):  # Python puts it in place
             return
+        if self.check is not None and event in REMOVALS:
+            from cad_for_ai.core import check_files
+
+            self._stop(path)
+            check_files.keep(self.check, path, who="the script")
+            if event == "shutil.rmtree":
+                check_files.forget(self.check, path, who="the script")
         if event == "os.rename":  # also the usual way to write a file at once
             if _state(path) != FOLDER:
                 self.look(path)
@@ -398,7 +428,7 @@ class ScriptReads:
                 self.folders.update(paths)
         elif event == "os.remove":
             if not self._is_cleared(path):
-                self._change(path)
+                self._change(path, deletes=True)
         elif event == "os.symlink":
             self._change(paths[1])
         elif event == "os.mkdir":
@@ -422,6 +452,7 @@ class ScriptReads:
 
     def _list(self, folder: Any, *, entries: bool) -> None:
         path = _absolute(folder)
+        self._stop(path, listed=True)
         if path in self.listed and not entries:
             return
         if self._is_record(path):
@@ -459,6 +490,8 @@ class ScriptReads:
         """Note what the design finds at `path`: what a file holds, or only the `answer` to a `question`. With `named`
         a text of the design names the file."""
         full = _absolute(path)
+        if not named:
+            self._stop(full)
         if full in self.changed or full in self.folders or self._is_cleared(full):
             return  # its own work
         if full not in self.found:
@@ -471,9 +504,30 @@ class ScriptReads:
             self.read.add(full)
         else:
             self.answers.setdefault(full, {}).setdefault(question, answer)
+        own = not named and full not in self.itself and os.path.normcase(full).startswith(self._own)
+        if own and self._caller() == "design":
+            self.itself.add(full)
 
-    def _change(self, path: str) -> None:
+    def _stop(self, path: str, *, listed: bool = False) -> None:
+        """Inside a check: the script is about to use or to list `path`. It is stopped, or finds what the project has."""
+        if self.check is None:
+            return
+        from cad_for_ai.core import check_files
+
+        if listed:
+            check_files.refuse_list(self.check, path, who="the script")
+            return
+        check_files.refuse(self.check, path, who="the script")
+        if self._caller() == "design":
+            check_files.bring(self.check, path)
+
+    def _change(self, path: str, *, deletes: bool = False) -> None:
         """The script writes, replaces or deletes the file `path` now."""
+        self._stop(path)
+        if self.check is not None and self._caller() == "design":
+            from cad_for_ai.core import check_files
+
+            check_files.goes_to(self.check, path, deletes=deletes)
         if path in self.changed or os.path.normcase(path).startswith(self._state) or self._foreign(path):
             return
         if _state(path) != FOLDER:  # tempfile opens the folder before it has a name for its file
@@ -602,14 +656,14 @@ class ScriptReads:
             setattr(cls, method, wrapped)
 
     # -- the report ------------------------------------------------------------------------------------------------
-    def report(self, script: Path, params: Mapping[str, Any]) -> dict[str, Any]:
+    def report(self, script: Path, params: Mapping[str, Any], place: str) -> dict[str, Any]:
         """What was found, changed and listed, the installed packages, the toolkit's own dependencies, and why the
-        list cannot be complete (empty when it is)."""
+        list cannot be complete (empty when it is). `place` is where the text of the script lies."""
         files = [f for m in list(sys.modules.values()) if isinstance(f := getattr(m, "__file__", None), str)]
         asked, texts = set(self.imports), set(_strings(params))
         for source in sorted({str(script), *(f for f in files if self.is_design(f))}):
             self.look(source, named=True)
-            for node in _nodes(source) if self.is_own(source) else ():
+            for node in _nodes(place if source == str(script) else source) if self.is_own(source) else ():
                 if isinstance(node, ast.Import):
                     asked.update(alias.name for alias in node.names)
                 elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
@@ -631,8 +685,10 @@ class ScriptReads:
             "found": [[p, state, None if p in self.read else self.answers.get(p)] for p, state in self.found.items()],
             "changed": [[path, before] for path, before in self.changed.items()],
             "listed": [[path, names, own] for path, (names, own) in self.listed.items()],
+            "itself": sorted(self.itself & self.found.keys()),
             "packages": sorted({m[1] for place in places if (m := _PACKAGES.match(place))}),
             "deps": dict(self.deps),
+            "names": self.deps.names,
             "unseen": sorted(self.unseen),
         }
 
@@ -680,6 +736,12 @@ def record_reads(ctx: Any, read: Mapping[str, Any]) -> None:
             keep(path)
         else:
             differs(path)
+    for path in read[
+        "itself"
+    ]:  # where it lies counts too: a check can keep a file of that name elsewhere (check_files)
+        if _state(path) != FOLDER:
+            key = f"path:{ws.rel(path)}"
+            note(ctx.deps, key, dep_digest(key, ws) or UNSURE)
     for path, before in read["changed"]:
         now = keep(path)
         if before is not None and not (same(path, before) if isinstance(before, Mapping) else before == now):

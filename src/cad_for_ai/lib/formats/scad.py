@@ -113,7 +113,9 @@ def read_scad(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
     params = _check_params(dict(opts.get("params") or {}))
     run_ctx = ctx if ctx is not None else _Ctx(op="io.read")
     run_ctx.require("tool:openscad")
-    record_files(ctx, source_files(path))  # include/use/import files: editing one re-runs io.read (4.12)
+    sources = source_files(path)
+    _refuse_a_source_apart(path, sources)
+    record_files(ctx, sources)  # include/use/import files: editing one re-runs io.read (4.12)
     adapter = OpenScad()
     remaining = run_ctx.remaining_s() if hasattr(run_ctx, "remaining_s") else None
     timeout = float(remaining) if remaining else _DEFAULT_TIMEOUT_S
@@ -140,6 +142,21 @@ def read_scad(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
     return threemf.model_from_package(
         pkg, name=name, units=units, ctx=ctx, opts={**_pass(opts), "units_source": "native"}, fmt="scad"
     )
+
+
+def _refuse_a_source_apart(path: Path, sources: list[Path]) -> None:
+    """OpenSCAD looks for the files that a source names beside the source. One that a check has written lies in a place
+    apart, where the files of the project are not. (That a source of the project names a file which the check has
+    written, Ctx.file_dep notices.)"""
+    from cad_for_ai.core import check_files, workspace
+
+    ws = workspace.current()
+    for file in sources if ws is not None and ws.private else ():
+        named = check_files.in_project(ws, file)
+        there = check_files.seen(ws, named)
+        if file not in (named, there) and there.is_file():
+            did = f"looks there for {ws.rel(named)}, which it names"
+            check_files.refuse(ws, check_files.in_project(ws, path), did, "OpenSCAD")
 
 
 def _pass(opts: Mapping[str, Any]) -> dict[str, Any]:

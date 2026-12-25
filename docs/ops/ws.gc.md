@@ -15,7 +15,7 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `freed_mb` | mb | scalar | disk space freed: evicted cache outputs and removed objects |
+| `freed_mb` | mb | scalar | disk space freed: evicted cache outputs, objects, files of checks |
 | `objects_removed` | count | scalar | model objects removed (by eviction and by the object GC) |
 | `versions_removed` | count | scalar | model versions whose objects were removed |
 | `cache_entries_evicted` | count | scalar | result-cache entries evicted (least recently used) |
@@ -24,12 +24,12 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 
 Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
 baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
-produced files and unnamed models; freed_mb counts both steps.
+produced files and unnamed models. The files that checks have exported go too; freed_mb counts all of it.
 What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
 or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
 refused.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`, `E_PARAM_CONFLICT`.
 
 ## Example 1
 

@@ -232,18 +232,18 @@ def test_requirements_follow_the_default_printer(ws: Workspace) -> None:
     assert (first.verdict, after.verdict) == ("pass", "fail")
 
 
-def test_a_requirement_that_met_a_name_in_the_trash(ws: Workspace) -> None:
-    """measure.section saves the cut it measured as "<part>-section". While that name lies in the Trash the requirement
-    cannot be checked; once the user has restored it, the same call checks it."""
+def test_a_requirement_does_not_mind_a_name_in_the_trash(ws: Workspace) -> None:
+    """measure.section saves the cut it measured as "<part>-section" when somebody calls it. A requirement that measures
+    the same cut saves nothing, so it is checked although that name lies in the Trash, and says the same afterwards."""
     cut = {"op": "measure.section", "with": {"plane": "plane:z=0"}, "assert": ["area_mm2 >= 50"]}
     _part("part", (10, 10, 10), Intent("cut", "assert", (), cut))
     section = ws.resolve(cad.call("measure.section", model="part", plane="plane:z=0").models["section"])
-    for trashed, verdict in ((True, "fail"), (False, "pass")):
+    for trashed in (True, False):
         assert section.name is not None and section.version is not None
         assert ws.set_trashed(section.name, v=section.version, expected=section.hash, trashed=trashed)
+        assert cad.call("measure.section", model="part", plane="plane:z=1").ok is not trashed
         env = cad.call("check.intent", model="part")
-        assert env.verdict == verdict, env.summary
-        assert ("Trash" in env.summary) is trashed
+        assert env.ok and env.verdict == "pass", (env.error, env.summary)
 
 
 def test_a_requirement_on_a_part_whose_file_is_away(ws: Workspace) -> None:

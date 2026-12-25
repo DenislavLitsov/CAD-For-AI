@@ -181,8 +181,10 @@ measure.radius: the model that is checked is meant, and the selector stays on it
 `faces(type=cyl)` takes in faces that are added later where the check looks at all of them; `W_INTENT_PARTIAL` says
 where it does not ([more](../concepts/model-references.md#what-a-tag-means-after-the-next-step)).
 
-A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
-missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
+A dimension without `nominal_mm` stores the value measured now. An `assert` on a metric that its op does not return is
+refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `gcode`, no assembly, an op not
+installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
+code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
 
 ### Distinguish a measurement from a passing requirement
 
@@ -213,7 +215,8 @@ tolerance from 0.02 cm to 0.2 mm. Review the converted value and keep the return
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None)
   -> groups(group op verdict summary) incomplete(missing op)
 check.rules(model, pack, profile=None) -> rules(id status value limit) failed
-report.regress(from_result, asserts, title, file="checks.cadforai.json", source="", near_policy="fail") -> id holds
+report.regress(from_result, asserts, title, file="checks.cadforai.json", source="", near_policy="fail", pinned=False)
+  -> id holds guards
 check.regress(file="checks.cadforai.json", ids=None) -> cases failed                cadforai verify
 report.diff(a, b) -> changed(path a b delta delta_pct) unchanged
 ```
@@ -223,8 +226,25 @@ report.diff(a, b) -> changed(path a b delta delta_pct) unchanged
   `incomplete` and an op error `error`, never `fail`.
 - Rule pack `<pack>.json` (`data/rules/`, `cadforai_profiles/rules/`): `{"rules": "<name>", "checks": [{"id", "op",
   "with", "assert", "sev", "why"}]}`.
-- Regression cases `{"id", "title", "op", "with", "assert", "near_policy", "source"}` default to `near_policy:
-  fail` and re-run every time.
+- Regression cases `{"id", "title", "op", "with", "assert", "near_policy", "source", "pinned"}` default to `near_policy:
+  fail` and re-run every time. They change no model and no file: a case that rounds an edge rounds a copy, and one that
+  exports a part writes to `.cadforai/out/`. The steps after it find the file under the name from the case, and `path` and
+  `files` in an assertion hold that name. A script or an op of a plugin takes the path from the answer of the export.
+- `report.regress` runs the case once before it adds it. `holds` says how that went. A case that cannot run is refused with
+  the reason, and so is a metric that the op does not return.
+- A case checks the newest version of a part, also when `part@v1` was measured; `guards` names what it checks. `pinned=true`
+  keeps the version. A call that compares two versions of one part keeps the older one, and a recipe or a script keeps
+  every version that it names. When a case checks an old version without `pinned: true`, `W_CASE_PINNED` says so.
+- A case that could not be judged (the model is gone, a parameter or metric does not exist, the time is up) is `error`
+  with the reason in the column `why`. It counts as failed, and `verdict != 'fail'` or `len(findings) == 0` do not help
+  it to pass. A case that expects an error says so with `ok` or `error.code`. The cases that need attention come first in
+  the table. When a case fails because of the verdict of its op, `why` holds what the op says.
+- For a recipe `why` names the step that could not run: what the other steps have measured is still judged, and a case
+  that expects the failure reads `verdict` or `failed`. The same goes for an op made of steps, for a recipe that is a
+  step of another one (`inner` in `failed`) and for a sweep in which no run was complete. Requirements and rule packs
+  judge such answers in the same way.
+- Cases go into `checks.cadforai.yaml` when only that exists; its comments stay. With a JSON file beside it both are run
+  (`W_CASE_FILES`). `report.card` and `check.regress` run all cases and cannot be cases themselves.
 
 ## Scripts and composite ops
 
@@ -239,7 +259,16 @@ defaults of the recipe around it, then those of the session. What the script set
 both and replaces the session's. A repeated call runs the script again when a file it opened, asked about or listed, a
 module or installed package it imported or a model it loaded has changed, or a file it wrote is gone. A script that
 starts another program, opens a network connection, calls an op that is never stored (`io.write`) or changes what it
-looked at (a counter in a file) runs every time. A composite op is a pipeline file in
+looked at (a counter in a file) runs every time.
+
+A script that opens an export by itself takes the path from the answer, `cad.call("io.write", ...).files["out"]`, or gets
+it from the step before as a parameter, `params: {file: $export.files.out}`. Inside a check the file does not lie under
+its name in the project, and a script that looks for it there stops with `E_FILE_APART`. So does one that deletes or
+moves away an old export first: leave that out, because an export replaces the file by itself. Beside the export the
+script finds the other files of the project's folder one by one, but it cannot list them there. A file that the script
+writes without the toolkit goes where the script says, inside a check as well.
+
+A composite op is a pipeline file in
 `cadforai_plugins/` with `op: {name: x.<plugin>.<op>, version}`, `inputs` (read as `$inputs.<name>`) and
 `returns: {key: {from: "$step.data.key"}}`. A pipeline's `plugins:` list is refused (`E_SCRIPTS_DISABLED`)
 where plugin files are off (`allow_plugins` false, `CADFORAI_ALLOW_PLUGINS=0`).

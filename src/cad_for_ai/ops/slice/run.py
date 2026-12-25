@@ -458,22 +458,21 @@ def run(
     if verdict:
         head = f"{verdict.upper()} {head}"
     summary = f"{head} ({slicer} {version})" + (f"; {summary_tail}" if summary_tail else "")
-    index.put(
-        key,
-        {
-            "model": refs[0] if len(refs) == 1 and isinstance(refs[0], str) else key.split("|", 1)[0],
-            "toolpath": tp_ref,
-            "rid": ctx.rid,
-            "printer": printer,
-            "material": material,
-            "slicer": slicer,
-            "version": version,
-            "config_hash": result_data["config_hash"],
-            "gcode": files["gcode"],
-            "digest": dict(tool_run.digests).get(f"out/{adapter.gcode_name}", ""),
-            "time": time.time(),
-        },
-    )
+    entry = {
+        "model": refs[0] if len(refs) == 1 and isinstance(refs[0], str) else key.split("|", 1)[0],
+        "toolpath": tp_ref,
+        "rid": ctx.rid,
+        "printer": printer,
+        "material": material,
+        "slicer": slicer,
+        "version": version,
+        "config_hash": result_data["config_hash"],
+        "gcode": files["gcode"],
+        "digest": dict(tool_run.digests).get(f"out/{adapter.gcode_name}", ""),
+        "time": time.time(),
+    }
+    if ctx.workspace.private is None:  # a slice inside a check is not the one the user's next slice is compared with
+        index.put(key, entry)
     return Result(
         data=result_data,
         checks=checks,

@@ -11,6 +11,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_FE_DISCONNECTED` | 3 | the voxel model's bodies do not match the fixtures: a body can move freely, or bodies a voxel apart fused | hold every body with a fixture (print-in-place parts are separate bodies), or join the bodies |
 | `E_FE_EQUILIBRIUM` | 3 | the relative force or moment imbalance exceeds 1e-6 | report it with the model; try another voxel_mm |
 | `E_FE_NOT_CONVERGED` | 3 | the conjugate-gradient solve did not reach its tolerance within its iteration cap | use a coarser voxel_mm (fewer DOFs converge faster), or check that the fixtures hold every body |
+| `E_FILE_APART` | 2 | inside a check, own code looked for a file where it does not lie in this run, or was to delete an export | open the path that the export returns (files.out, $<step>.files.out), or ask ctx.workspace.path_in after it |
 | `E_GCODE_PARSE` | 3 | a G-code line could not be read (bad number, arc without centre, binary file) | check the G-code line named in the message (an FDM G-code from a slicer) |
 | `E_GEOM_BODIES` | 3 | unexpected body count | check that the operands touch or overlap as intended |
 | `E_GEOM_EMPTY` | 3 | empty result | check outline orientation, operand overlap and cutter size |
@@ -78,6 +79,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_BODIES_CHANGED` | 0 | body count changed | check that the result has the intended bodies |
 | `W_BREP_REORIENTED` | 0 | an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward) | check the source of the shape; the geometry is unchanged |
 | `W_CACHED_NONDETERMINISTIC` | 0 | cached result of a nondeterministic op | pass cache=false for a fresh run |
+| `W_CASE_FILES` | 0 | a project keeps regression cases in a JSON and in a YAML file | move all cases into one file and delete the other |
+| `W_CASE_PINNED` | 0 | a regression case checks an old version of a model, not the newest one | write the model without @vN in the case, its recipe or its script, or add pinned: true to the case when it is meant |
 | `W_CHECK_DEFAULT_PRINTER` | 0 | the configured default printer is for another process; the op used its own default printer profile | pass printer= explicitly (a profile of the op's process) |
 | `W_CHECK_NO_FEATURES` | 0 | measure.features is not available: deep_holes and nonstandard_drills are null | install the package that provides measure.features, or check holes by hand |
 | `W_CROSSCHECK_MISMATCH` | 0 | B-rep and mesh results disagree | inspect the model; report it if it is valid |

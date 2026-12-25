@@ -32,7 +32,8 @@ def _size_example(model: str) -> dict[str, Any]:
         "steps": Metric("table", "per step: step status summary cached", shape="table", priority=0),
         "failed": Metric(
             "table",
-            "failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict",
+            "failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict "
+            "(inner: the failure in a recipe inside)",
             shape="list",
             priority=0,
         ),
@@ -117,6 +118,7 @@ def run(
         Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
         The verdict covers assertions and steps with a verdict of their own. A run without either has none.
     """
+    from cad_for_ai.core.execute import JUDGES
     from cad_for_ai.lib.intent.compile import least_exact
     from cad_for_ai.pipeline.execute import checks_passed, critical_warnings, run_pipeline
     from cad_for_ai.pipeline.load import check_var_names, load_pipeline, load_plugins_of
@@ -151,7 +153,7 @@ def run(
     )
     for w in [*outcome.warnings, *([] if dry_run else critical_warnings(outcome.states))]:
         ctx.warn(str(w.get("code")), str(w.get("msg")))
-    if save_baseline and not dry_run and outcome.rid:
+    if save_baseline and not dry_run and outcome.rid and not ctx.inside(*JUDGES):  # a check leaves the user's alone
         ctx.workspace.set_baseline(save_baseline, outcome.rid)
     data: dict[str, Any] = {
         "run": outcome.rid if not dry_run else None,
@@ -173,4 +175,5 @@ def run(
         files=files,
         summary=outcome.summary(),
         method=least_exact([s.method for s in outcome.states]),
+        raw={"failed": outcome.hidden},
     )

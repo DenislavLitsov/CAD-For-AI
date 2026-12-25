@@ -188,11 +188,12 @@ def options_from_dict(data: Mapping[str, Any], **overrides: Any) -> CallOptions:
 
 def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     """The caller's context a worker or job runner needs to run a call exactly as in-process: the cwd, the session
-    layer (workspace and defaults), the pipeline default layers, the file plugins loaded in this process and
+    layer (workspace and defaults), the pipeline default layers, the file plugins loaded in this process,
     whether file reads are confined to the workspace (core.workspace.confined(): an MCP server's calls, section 6;
-    core issue impl-agent/C1)."""
+    core issue impl-agent/C1), the calls around this one and the names that only a check among them sees
+    (core.workspace.with_names)."""
     from cad_for_ai.core import execute, link
-    from cad_for_ai.core.workspace import reads_confined
+    from cad_for_ai.core.workspace import private_names, reads_confined, visible_copies
 
     workspace, defaults = execute.session_state()
     opts = opts or execute.CallOptions()
@@ -216,6 +217,9 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         "restricted": bool(resolved.restricted),
         "assumed": [assumed[0].as_posix(), assumed[1]] if assumed else None,
         "confined": bool(reads_confined()),
+        "names": {folder: dict(names) for folder, names in private_names().items()},
+        "copies": visible_copies(),
+        "around": list(execute.calls_around()),
         "call": link.call_id.get(),
     }
 
@@ -225,7 +229,7 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
     """Run the block in a task context made by task_context(): cwd, session layer, pipeline layers, plugins, and
     the confinement of file reads (entered first, so plugin files and every ref of the task read confined)."""
     from cad_for_ai.core import execute, link
-    from cad_for_ai.core.workspace import confined
+    from cad_for_ai.core.workspace import confined, copies_from, with_names
 
     old_cwd = os.getcwd()
     old_session = execute.session_state()
@@ -236,6 +240,8 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
         stack.enter_context(link.assume((Path(assumed[0]), str(assumed[1])) if assumed else None))
         if context.get("confined"):
             stack.enter_context(confined())
+        stack.enter_context(with_names(dict(context.get("names") or {}), copies_from(context.get("copies"))))
+        stack.enter_context(execute.inside(context.get("around") or ()))
         cwd = context.get("cwd")
         if isinstance(cwd, str) and os.path.isdir(cwd):
             os.chdir(cwd)

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "report.regress",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -13,13 +13,16 @@
    },
    "envelope": {
     "ok": true,
-    "op": "report.regress@1.0.0",
-    "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet",
+    "op": "report.regress@1.1.0",
+    "summary": "case R-0001 (asm.interference of fixture:asm_hinge) added to checks.cadforai.json; does not hold now",
     "data": {
      "id": "R-0001",
      "file": "checks.cadforai.json",
      "cases": 1,
-     "holds": false
+     "holds": false,
+     "guards": [
+      "fixture:asm_hinge"
+     ]
     },
     "files": {
      "checks": "checks.cadforai.json"

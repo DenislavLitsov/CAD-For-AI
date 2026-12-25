@@ -9,10 +9,14 @@ tries; reads too); names.json, baselines.json, workspace.json and index files ar
 (msvcrt.locking on Windows, fcntl.flock elsewhere, reentrant within a process). Every stored path is POSIX, relative
 to the root, and every stored id goes through paths.fs_id, so no ":" reaches the filesystem.
 
+An op that checks, measures or reports leaves names.json as it is: what the calls it makes save is stored as an object,
+and only those calls find it under its name (`with_names`, `apart`). Everybody can load it as "<name>@<hash>". A file
+that a stored case is to write goes to out/check-<key>/ in the same way (core.check_files).
+
 Layout of .cadforai/: workspace.json (format, run_counter), names.json (name -> versions), objects/<hh>/<hash>.*
 (immutable, content-addressed models), results/r-<hex>.json, cache.sqlite, runs/r-<hex>/run.json,
-jobs/j-<hex>/, scripts/<sha256>.py, index/<name>.json, out/r-<hex>-<stem>.<ext>, logs/<fs id>.txt,
-baselines.json, workspace.lock and the optional events.jsonl change log with its own events.lock.
+jobs/j-<hex>/, scripts/<sha256>.py, index/<name>.json, out/r-<hex>-<stem>.<ext>, out/check-<key>/<path>,
+logs/<fs id>.txt, baselines.json, workspace.lock and the optional events.jsonl change log with its own events.lock.
 """
 
 from __future__ import annotations
@@ -32,14 +36,15 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
-from cad_for_ai.core import link
+from cad_for_ai.core import check_files, link
 from cad_for_ai.core.errors import CadError
 
 if TYPE_CHECKING:
@@ -56,18 +61,24 @@ __all__ = [
     "IndexStore",
     "ModelHandle",
     "Workspace",
+    "apart",
     "atomic_write",
     "confined",
+    "copies",
+    "copies_from",
     "current",
     "current_or_find",
     "discover",
     "fixture_ref",
+    "private_names",
     "read_bytes",
     "read_json",
     "read_record",
     "reads_confined",
     "sanitize_name",
     "using",
+    "visible_copies",
+    "with_names",
 ]
 
 NAME_MAX = 64  # model names: [a-z][a-z0-9_-]{0,63}
@@ -99,6 +110,12 @@ _EVENT_LOSS: dict[Path, int] = {}
 
 _CURRENT: contextvars.ContextVar[Workspace | None] = contextvars.ContextVar("cadforai_workspace", default=None)
 _CONFINE: contextvars.ContextVar[bool] = contextvars.ContextVar("cadforai_confine_reads", default=False)
+_PRIVATE: contextvars.ContextVar[Mapping[str, dict[str, str]]] = contextvars.ContextVar(
+    "cadforai_names", default=MappingProxyType({})
+)
+_COPIES: contextvars.ContextVar[tuple[dict[tuple[str, str], str], ...]] = contextvars.ContextVar(
+    "cadforai_copies", default=()
+)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -480,6 +497,56 @@ def reads_confined() -> bool:
     return _CONFINE.get()
 
 
+def private_names() -> Mapping[str, dict[str, str]]:
+    """What the calls inside the running check have saved: project folder -> model name -> content hash, and what they
+    have written: project folder -> `check_files.name_of` -> where the file is; and when the check began
+    (`check_files.BEGAN`). A folder that is not listed keeps the names it is given; outside a check none is listed."""
+    return _PRIVATE.get()
+
+
+def copies() -> tuple[dict[tuple[str, str], str], ...]:
+    """The copies of models that ops of somebody have made for themselves (execute._inner_call), those of the innermost op
+    first: (project folder, model name) -> content hash. The calls of such an op find its copy before what the project
+    has under that name, until something is saved there for good (`Workspace.forget_copies`)."""
+    return _COPIES.get()
+
+
+def visible_copies() -> list[list[str]]:
+    """`copies` for another process that works for the running call: [project folder, model name, content hash]."""
+    seen = {key: content for made in reversed(_COPIES.get()) for key, content in made.items()}
+    return [[*key, content] for key, content in seen.items()]
+
+
+def copies_from(rows: Sequence[Sequence[str]] | None) -> tuple[dict[tuple[str, str], str], ...]:
+    """What `with_names` takes, from `visible_copies` of the process that sent the call."""
+    return ({(folder, name): content for folder, name, content in rows},) if rows else ()
+
+
+def apart(
+    names: Mapping[str, dict[str, str]], ws: Workspace, made: Sequence[Mapping[tuple[str, str], str]] = ()
+) -> dict[str, dict[str, str]]:
+    """The names for a call that must not change those of `ws`: the private names so far and the copies `made`, so that
+    what the call saves is forgotten with it."""
+    own = {folder: dict(known) for folder, known in names.items()}
+    mine = own.setdefault(ws._folder_key, {})
+    for several in reversed(made):
+        mine.update({name: content for (folder, name), content in several.items() if folder == ws._folder_key})
+    return own
+
+
+@contextlib.contextmanager
+def with_names(names: Mapping[str, dict[str, str]], made: Sequence[dict[tuple[str, str], str]] = ()) -> Iterator[None]:
+    """Save and look up models among these private names inside the block, and look first among the copies `made`. The
+    runtime opens it around each call that a check makes, and again where such a call goes on: on another thread, in a
+    pool worker, in a script's process."""
+    tokens = _PRIVATE.set(names), _COPIES.set(tuple(made))
+    try:
+        yield
+    finally:
+        _PRIVATE.reset(tokens[0])
+        _COPIES.reset(tokens[1])
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # discovery
 
@@ -830,7 +897,16 @@ class Workspace:
         return isinstance(other, Workspace) and os.path.normcase(str(self.root)) == os.path.normcase(str(other.root))
 
     def __hash__(self) -> int:
-        return hash(os.path.normcase(str(self.root)))
+        return hash(self._folder_key)
+
+    @property
+    def _folder_key(self) -> str:
+        return os.path.normcase(str(self.root))
+
+    @property
+    def private(self) -> dict[str, str] | None:
+        """The names that only the running check sees (name -> content hash). None: a save makes a new version."""
+        return _PRIVATE.get().get(self._folder_key)
 
     @classmethod
     def find(cls, start: Path | None = None, explicit: Path | None = None) -> Workspace:
@@ -1166,7 +1242,7 @@ class Workspace:
         Immutable object files can be written earlier. If a later save fails,
         those unreferenced objects remain eligible for normal garbage collection.
         """
-        if len(targets) < 2:
+        if len(targets) < 2 or self.private is not None:
             yield
             return
         with self._model_writes() as batch:
@@ -1308,6 +1384,9 @@ class Workspace:
         reads.record(key, reads.UNSURE if reads.elsewhere(reads.recorder(), self.root) else digest)
 
     def _resolve_name(self, name: str, version: str | None) -> ModelHandle:
+        if version in (None, "latest"):
+            mine = next((made for made in _COPIES.get() if (self._folder_key, name) in made), None)
+            version = mine[self._folder_key, name] if mine is not None else (self.private or {}).get(name, version)
         entries = self._names().get(name) or []
         if not entries and version is not None and _HEX_PREFIX_RE.match(version):
             found = self._object_by_prefix(version)  # name@<hash> of an object no version lists (assembly parts)
@@ -1428,6 +1507,8 @@ class Workspace:
         if not raw.is_absolute():
             with contextlib.suppress(OSError):  # a current directory that was deleted
                 candidates.insert(0 if self._leads_out(value) else 1, Path.cwd() / raw)
+        # What the running check has written goes first.
+        candidates = [check_files.seen(self, c, to_read=True) for c in candidates]
         # A folder of that name hides no file.
         found = [c for c in candidates if c.is_file()] or [c for c in candidates if c.exists()] or candidates[:1]
         if not _CONFINE.get():
@@ -1630,12 +1711,18 @@ class Workspace:
     ) -> ModelHandle:
         """Save a new version of `name`, atomic and locked; `parent` = the version hash the op read. When the name's
         latest version moved meanwhile, the save still succeeds and warns W_VERSION_RACE (trust-critical) with retry
-        {"model": "<name>@v<parent's v>"}. Saving the content of the latest version again returns that version."""
+        {"model": "<name>@v<parent's v>"}. Saving the content of the latest version again returns that version. Inside
+        a check the object is stored, but the name stays with the project's model (`private`)."""
         from cad_for_ai.core.reads import record_saved
 
         _check_name(name)
         h = self.store_object(model)
-        record_saved(name, h)  # reading it back is no dependency of the running op
+        record_saved(name, h, self.root)  # reading it back is no dependency of the running op
+        self.forget_copies([name])
+        private = self.private
+        if private is not None:
+            private[name] = h
+            return ModelHandle(name, None, h, model.kind, self.object_stem(h))
         race: int | None = None
         with self._model_writes() as batch:
             if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
@@ -1666,18 +1753,32 @@ class Workspace:
             )
         return ModelHandle(name, v, h, model.kind, self.object_stem(h))
 
+    def forget_copies(self, names: Iterable[str]) -> None:
+        """Something has been saved under these names for good: from now on they stand for that (`copies`)."""
+        for made in _COPIES.get():
+            for name in names:
+                made.pop((self._folder_key, name), None)
+
     def renew_name(self, ref: str, *, result: str | None = None, expected_hash: str | None = None) -> str:
         """Make the name of a version ref "name@vN" point at that version's object again, as saving the same model
         would (a cache hit names what a fresh run names, 4.12): when the name's latest version holds another
         object, a new version with vN's object is added (kind, op and parent copied, `result` the hit's id).
         Returns the ref of the version now holding the object (unchanged when the name still points at it); refs of
         another form, unknown names and versions are returned as given. A verified cache binding must still
-        match the version in the snapshot used for the write."""
+        match the version in the snapshot used for the write. Inside a check only the check sees the name move."""
+        from cad_for_ai.core.reads import record_saved
+
+        private = self.private
+        self.forget_copies([str(ref).partition("@")[0]])
+        if private is not None:
+            name, _, version = str(ref).partition("@")
+            if _NAME_RE.fullmatch(name) and version:
+                private[name] = self._resolve_name(name, version).hash
+                record_saved(name, private[name], self.root)
+            return ref
         match = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v(\d+)", ref) if isinstance(ref, str) else None
         if match is None:
             return ref
-        from cad_for_ai.core.reads import record_saved
-
         name, wanted = match.group(1), int(match.group(2))
 
         def find_version(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -1691,7 +1792,7 @@ class Workspace:
                     "Check the restored project and its versions before retrying.",
                 )
             if entry is not None:
-                record_saved(name, str(entry["hash"]))
+                record_saved(name, str(entry["hash"]), self.root)
             return entry
 
         if self._model_batch is None:  # single-output cache hits usually need no write lock
@@ -1765,11 +1866,12 @@ class Workspace:
         return data
 
     def store_run(self, rid: str, run: Mapping[str, Any]) -> Path:
-        """Write runs/<fs id>/run.json (pipeline runs); the "runs" index keeps the last run per pipeline name."""
+        """Write runs/<fs id>/run.json (pipeline runs); the "runs" index keeps the last run per pipeline name (a run
+        inside a check is not the last one: the user's next run is compared with the user's own)."""
         self.ensure()
         path = atomic_write(self.run_dir(rid) / "run.json", _dumps(dict(run)))
         name = run.get("name") or run.get("pipeline")
-        if isinstance(name, str) and name:
+        if isinstance(name, str) and name and self.private is None:
             self.index("runs").put(name, rid)
         return path
 
@@ -1843,9 +1945,10 @@ class Workspace:
             roots = ()
         return [Path(r) if os.path.isabs(r) else self.root / r for r in roots]
 
-    def path_in(self, p: str | os.PathLike[str]) -> Path:
+    def path_in(self, p: str | os.PathLike[str], *, as_given: bool = False) -> Path:
         """Confine a path: normcase(realpath(p)) must lie under normcase(realpath(root)) or an allow_roots entry
-        (os.path.commonpath); else E_PATH_OUTSIDE. Relative paths are read from the root."""
+        (os.path.commonpath); else E_PATH_OUTSIDE. Relative paths are read from the root. A file that the running check
+        has written lies elsewhere (check_files.seen); `as_given` gives the path in the project all the same."""
         raw = os.fspath(p)
         full = raw if os.path.isabs(raw) else os.path.join(self.root, raw)
         real = os.path.realpath(full)
@@ -1854,7 +1957,10 @@ class Workspace:
             b = os.path.normcase(os.path.realpath(base))
             try:
                 if os.path.commonpath([target, b]) == b:
-                    return Path(real)
+                    found = Path(real) if as_given else check_files.seen(self, Path(real))
+                    if found != Path(real):  # as file_path: the next check can have another file under this name
+                        self._record(f"path:{self.rel(real)}", self._state_of(found))
+                    return found
             except ValueError:  # another drive
                 continue
         from cad_for_ai.core import reads
@@ -1891,7 +1997,8 @@ class Workspace:
     def gc(self, keep_versions: int = 5, *, grace_s: float = GC_GRACE_S) -> dict[str, float]:
         """Remove unreferenced objects. Roots: the newest keep_versions of active names, all of Trash, every object a kept model
         references (assembly parts by hash), results named by baselines and indexes (their models and run steps).
-        Retire old versions from names.json before reclaiming storage. Objects younger than grace_s are kept."""
+        Retire old versions from names.json before reclaiming storage. Objects younger than grace_s are kept. The files
+        that checks have written go as well, unless one has been used in that time."""
         if not isinstance(keep_versions, int) or keep_versions < 1:
             raise CadError(
                 "E_PARAM_RANGE",
@@ -1901,8 +2008,9 @@ class Workspace:
                 allowed=[1, None],
             )
         objects_dir = self.state / "objects"
+        freed = check_files.clear(self, grace_s)
         if not objects_dir.is_dir():
-            return {"objects_removed": 0, "freed_mb": 0.0, "versions_removed": 0}
+            return {"objects_removed": 0, "freed_mb": round(freed / 1e6, 6), "versions_removed": 0}
         with self.lock():
             names, prior_key = self._edit_names()
             keep = {
@@ -1914,7 +2022,6 @@ class Workspace:
             keep = self._closure(keep)
             now = time.time()
             removed = 0
-            freed = 0
             candidates = {}
             for meta in objects_dir.glob("*/*.meta.json"):
                 h = meta.name[:64]

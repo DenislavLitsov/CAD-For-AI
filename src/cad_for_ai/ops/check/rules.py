@@ -81,9 +81,10 @@ def rules(ctx: Ctx, model: ModelRef, pack: str, profile: ProfileRef | None = Non
         metric its op does not return is E_EXPR_INVALID; an op or a limit that cannot be evaluated fails with its
         error code as value.
     """
+    from cad_for_ai.core.check_files import APART
     from cad_for_ai.core.registry import active
     from cad_for_ai.core.result import check_status
-    from cad_for_ai.lib.intent.compile import assess, result_env, unknown_names, worst_status
+    from cad_for_ai.lib.intent.compile import judge, unknown_names, worst_status
 
     doc = ctx.data("rules", pack)
     entries = list(doc.get("checks") or []) if isinstance(doc, dict) else []
@@ -128,15 +129,16 @@ def rules(ctx: Ctx, model: ModelRef, pack: str, profile: ProfileRef | None = Non
         why = str(rule.get("why") or "") or None
         if key in errors:
             err = errors[key]
+            apart = err.code == APART  # nothing was judged, which is no warning
+            sev = "fail" if apart else sev
             check = Check(rid, value=err.code, limit="ok", cmp="==", sev=sev, why=f"{op_name}: {err.msg}"[:200])  # type: ignore[arg-type]
             check.status, check.margin = check_status(check)
             checks.append(check)
-            rows.append([rule["id"], check.status, err.code, "ok"])
+            rows.append([rule["id"], "error" if apart else check.status, err.code, "ok"])
             continue
         result = results[key]
-        env = result_env(result)
         srcs = rule["assert"] if isinstance(rule["assert"], list) else [rule["assert"]]
-        outcomes = [assess(str(s), env, accuracy=result.accuracy, near_policy="warn", sev=sev) for s in srcs]
+        outcomes, _ = judge(srcs, result, accuracy=result.accuracy, sev=sev)
         status = worst_status([o.status for o in outcomes])
         worst = next(o for o in outcomes if o.status == status)
         numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (worst.value, worst.limit))
@@ -156,7 +158,7 @@ def rules(ctx: Ctx, model: ModelRef, pack: str, profile: ProfileRef | None = Non
         else:
             value, limit = worst.shown()
             check = Check(rid, value=value, limit=limit, cmp="==", sev=sev, why=worst.error or why)  # type: ignore[arg-type]
-        if worst.error:  # unreadable (a metric the op did not return): a failed rule whatever its sev
+        if worst.error:  # not judged (no such metric, a step that has not run): a failed rule whatever its sev
             check.sev = "fail"
         check.status, check.margin = status, worst.margin  # type: ignore[assignment]
         checks.append(check)

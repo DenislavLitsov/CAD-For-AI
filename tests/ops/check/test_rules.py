@@ -84,6 +84,35 @@ def test_unknown_pack(ws: Any) -> None:
     assert res.data["rules"]["rows"][0][:3] == ["fdm", "fail", "E_MODEL_INVALID"] and res.verdict == "fail"
 
 
+def test_a_rule_on_an_op_whose_step_did_not_run(ws: Any) -> None:
+    """The op of a rule is made of steps, and one of them finds no model. The op answers all the same, so `ok` and "no
+    findings" are true. The rule fails with the code of the step, also when it only warns; the one about the size, which
+    another step has measured, is judged."""
+    from cad_for_ai.plugins.loader import forget_file, load_file
+
+    steps = {
+        "lost": {"op": "measure.volume", "with": {"model": "covr"}},
+        "size": {"op": "measure.volume", "with": {"model": "$inputs.model"}},
+    }
+    returns = {"size_mm3": {"from": "$size.data.volume_mm3"}, "lost_mm3": {"from": "$lost.data.volume_mm3"}}
+    header = {"name": "x.rulekit.part", "version": "0.1.0", "summary": "Volume of a part"}
+    doc = {"cadforai": 1, "op": header, "inputs": {"model": {"type": "ref"}}, "steps": steps, "returns": returns}
+    path = Path(ws.root) / "rulekit.cadforai.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    asserts = {"runs": "ok", "clean": "len(findings) == 0", "small": "size_mm3 <= 2000", "large": "lost_mm3 != 0"}
+    rules = [{"id": key, "op": "x.rulekit.part", "assert": src, "sev": "warn"} for key, src in asserts.items()]
+    _write_pack(ws, "steps", {"rules": "steps", "checks": rules})
+    assert load_file(path).status == "ok"
+    try:
+        res = call("check.rules", model="fixture:cube", pack="steps")
+    finally:
+        forget_file(path)
+    rows = {row[0]: row[1:] for row in res.data["rules"]["rows"]}
+    lost = ["fail", "E_REF_NOT_FOUND", "ok"]
+    assert rows == {"runs": lost, "clean": lost, "small": ["pass", 1000, 2000], "large": lost}, rows
+    assert res.verdict == "fail" and "covr" in str(next(c.why for c in res.checks if c.id == "rules.runs"))
+
+
 def test_misspelt_metric_is_a_pack_error(ws: Any) -> None:
     """An assertion naming a metric its op does not return (volume_mm for measure.mass, which returns volume_mm3)
     is E_EXPR_INVALID naming the pack and the rule, with did_you_mean, before anything runs: it used to be a

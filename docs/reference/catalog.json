@@ -6614,7 +6614,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/report.regress.md",
       "requires": [],
-      "signature": "report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]",
+      "signature": "report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn, ...) -> id file holds guards [stable]",
       "stability": "stable",
       "summary": "Turn a stored result and assertions into a regression case in a checks file.",
       "verification": {

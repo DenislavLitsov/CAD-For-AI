@@ -2,6 +2,71 @@
 
 ## Unreleased
 
+- Checks leave your models alone. `check.intent` and `report.card` turned a part with a `bed_face` requirement onto that
+  face and saved it as its newest version. `check.regress` did the same with the result of every case that makes a model,
+  so a case could pass once and fail the next time. `asm.sweep`, `check.laser`, `check.rules` and `cost.sheet` left copies
+  and sections behind. What a check, a measurement or a report calls inside now gets no name or version in the project.
+  The steps of such a call still find what they saved. Generators and recipes that you run yourself save as before.
+  Slices and recipe runs inside a check are no longer the last ones that your next slice or run is compared with.
+  A part that an earlier version has turned lists `model.align` as its last step in `model.history`: name the version
+  before it, such as `part@v2`, to go on from there. Plugin operations without `produces` follow the same rule, but keep
+  what they save with `save_as` or through a recipe. A copy that such an operation makes of a part is found by its own
+  next calls under the part's name, as before, and is gone when the operation ends.
+
+- Checks leave your files alone. A stored case that exports a part, draws it or posts a machine program wrote the newest
+  version of the part into the file it names, at every run of `check.regress`. The same held for a requirement. The file
+  now goes to `.cadforai/out/`. The steps after it read it under the name from the case, and assertions see that name.
+  A design script or a plugin operation that opens such a file by itself has to take the path from the answer of the
+  export (`files.out`, in a recipe `$export.files.out`). At that path it also finds, one by one, the other files that your
+  folder holds. When it goes to the file by its name in the project, it would find your file and not the new one: it
+  stops with `E_FILE_APART`, and the case, requirement or rule has the status `error`. The same happens when it lists a
+  folder that lacks one of the files, when an OpenSCAD source names a file that the check has written, and when a script
+  or a plugin operation deletes or moves away an export of yours before it writes a new one. Leave that out: an export
+  replaces the file by itself. A file that a script or a plugin operation writes without the toolkit still goes where it
+  says. `ws.gc` clears away the files that checks have written. It is refused inside a check.
+
+- `null` for a parameter means that it is not given, for every operation. `material="material:pla", density_g_cm3=null`
+  was refused because the two exclude each other, and `null` for a number was a type error. The default applies now, also
+  the configured material or printer. `gen.bracket` still reads `holes=null` as no holes. In a recipe a step result that
+  is null stays an error where the next step needs a value.
+
+- A regression case guards the part you asked about. It names the part without its version, so `check.regress` checks the
+  newest one, also when you measured `part@v1`, the name that replies return. `report.regress` has a new parameter
+  `pinned=true` to keep the version, and names what it guards in `guards`. A comparison of two versions keeps the older
+  one. `W_CASE_PINNED` warns when a case checks an old version of a part, as those of earlier versions often do. This
+  includes the versions that a recipe or a script names.
+
+- `report.regress` runs a case once before it adds it and says whether it holds. Cases for weight, stability, beams, bolts
+  and other operations with alternative parameters failed at their first run. A case that cannot run and a misspelt metric
+  are refused with the reason. The time limit is now 600 s instead of 60 s. `report.regress` results changed: a case that
+  does not hold is described as `does not hold now`.
+
+- A regression case whose call could not run no longer passes. `verdict != 'fail'` and `len(findings) == 0` are true of an
+  answer that is not there, so a case with a deleted model, a misspelt parameter or too little time counted as passed.
+  Assert on `ok` or `error.code` to expect an error. The same holds when a step could not run in a recipe, in a recipe
+  inside a recipe, in an operation made of steps or in every run of a sweep, and also for requirements, rule packs and the
+  cases of the plugin test kit. `failed` of `design.run` names the failed step of an inner recipe in `inner`.
+
+- `check.regress` says why a case could not be judged: the case has the status `error` instead of `fail`, and a column
+  `why` holds the error, for example that the model does not exist. When a case fails because of the verdict of its
+  operation, `why` holds what the operation says. The cases that need attention come first in the table.
+  `check.intent` does the same for a requirement on a metric that does not exist, and `model.intent` refuses such a
+  requirement. An assertion of a case on `warn` reads the codes of the warnings; it always read an empty list.
+  `check.regress` results changed.
+
+- `report.regress` adds a case to `checks.cadforai.yaml` when the project keeps its cases there, and leaves the comments in
+  the file as they are. It started a JSON file instead, and from then on the YAML file was no longer read. When a project
+  has both files, both are run and `W_CASE_FILES` says so.
+
+- A report card can no longer be made a regression case. The card runs the cases, so it ran itself again and again. In case
+  files of earlier versions such a case works: the card leaves the regression cases out. Any other case, requirement or
+  recipe that would run itself without end stops with an error that names the chain.
+
+- Regression cases that several steps of a recipe add at the same time are all kept.
+
+- `io.write` opens its file a second time when another call replaces it at the same moment. It failed now and then with
+  `Permission denied`.
+
 - A `pass` always shows the check behind it. An operation that judged nothing has no verdict.
   Some said pass on their own word before.
   `cost.fdm`, `cost.cnc` and `cost.sheet` results changed: a price is no judgement. `cam.face`

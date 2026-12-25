@@ -124,6 +124,25 @@ or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
   read. After a change, or when an inner call failed for a temporary reason (a locked file), the call runs again under a
   new id; the earlier id keeps the earlier answer. Ops of your own script or notebook run at every call; a different
   answer gets a new id.
+- An op that returns no model (a check, a measurement, a report) leaves names and versions alone. Models that its inner
+  calls save become objects without a version (`bracket@<hash8>`), and only that inner call finds them under their name.
+  Recipes (`design.*`, `opt.parameters`, composite ops) save what their steps save, unless a check runs them. An op of a
+  plugin or of your own script keeps what it saves with `save_as`. A copy that it makes of a part without that is found
+  by its own next calls only.
+- The ops that run calls somebody has given them (`check.regress`, `check.intent`, `check.rules`, `report.regress`) change
+  no file either. A file named in such a call is written to `.cadforai/out/check-*/`, for each case, requirement or rule
+  to a folder of its own. The steps after it find it under that name, and assertions see that name. The answer of the
+  call itself tells a script, an op of a plugin or the next step where the file is. `ws.gc` clears these files away, and
+  so does a later check once they have not been used for a day.
+- Inside such a check, a design script or an op of a plugin is stopped with `E_FILE_APART` when it goes to such a file by
+  its name in the project: when it asks for the file, opens, moves or deletes it, or lists its folder while the project
+  has no file of that name. It is stopped as well before it deletes or moves away a model, drawing, machine program or
+  sidecar that the project had when the case began. What was asked is not judged then (status `error`), also when the
+  code catches the error. An OpenSCAD source that names such a file is refused, and so is a step that writes
+  `cadforai.json` or a plugin, which the toolkit reads from the project alone.
+- At the path that the answer tells, such code finds what the folder in the project would hold in the user's own run. A
+  file that it puts beside the export is found under its name afterwards. One that it asks for there is a copy of the
+  project's. A list of that folder is refused while the project has more files in it.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 

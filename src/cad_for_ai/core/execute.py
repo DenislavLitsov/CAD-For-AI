@@ -16,7 +16,10 @@ Every call runs in a workspace (4.11): opts.workspace, else the session's, else 
   holds an in-memory model, or the call runs inside `in_process()` (testing.call). Heavy in-process calls hold a
   CPU slot (runner.lease.hold); runs_in="main" ops hold none (the work they submit leases its own). A runner task's
   progress callback and cancel event (runner.task_hooks) reach the top-level Ctx directly.
-- 9: produced models are saved as named versions (4.11 default names, W_VERSION_RACE), the full envelope is stored
+- 9: produced models are saved as named versions (4.11 default names, W_VERSION_RACE), except inside an op that only
+  reads (`_only_reads`: a check, a measurement, a report): what the calls it makes save gets no name or version in the
+  project (`_inner_call`, workspace.with_names). A check that runs the calls somebody has given it (JUDGES) writes no
+  file of the project either (`_files_apart`, core.check_files). The full envelope is stored
   in results/<fs id>.json, and the cache entry records dependency digests (ctx.deps: whatever the run read besides
   its key, core.cache) and output digests (model objects, produced files); the cache is kept under settings.cache_gb.
   An inner call (ctx.call, or a call an op makes itself) hands everything it read to its caller, the models it names
@@ -55,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from cad_for_ai.core import link
+from cad_for_ai.core import check_files, link
 from cad_for_ai.core.errors import CadError, ErrorInfo
 from cad_for_ai.core.imports import in_turn
 from cad_for_ai.core.types import Detail
@@ -71,15 +74,20 @@ if TYPE_CHECKING:
     from cad_for_ai.core.workspace import ModelHandle, Workspace
 
 __all__ = [
+    "JUDGES",
     "MAX_DEPTH",
     "CallOptions",
     "assumed_folder",
     "cache_status",
+    "calls_around",
     "client_session",
     "execute",
     "folder_named",
     "folder_of",
+    "go_on_from",
     "in_process",
+    "inside",
+    "judged",
     "name_folder",
     "pipeline_defaults",
     "pipeline_layers",
@@ -87,9 +95,12 @@ __all__ = [
     "session_state",
     "set_session",
     "split_multicall",
+    "take_names",
 ]
 
 MAX_DEPTH = 32  # nested ctx.call depth
+# Ops that run the calls somebody has given them, stored cases, requirements and rules, and judge the answers.
+JUDGES = ("check.intent", "check.regress", "check.rules", "report.regress")
 RUNNER_PROCESS = False  # set only inside worker/job entry points, never by server task hooks
 _CALLS = itertools.count(1)
 _RESULTS_KEPT = 256  # in-process memory of full envelopes (since= and cad.show without reading the workspace)
@@ -141,6 +152,10 @@ _CLIENT: contextvars.ContextVar[_Session | None] = contextvars.ContextVar("cadfo
 _PIPELINE: contextvars.ContextVar[tuple[Mapping[str, Any], ...]] = contextvars.ContextVar(
     "cadforai_pipeline_defaults", default=()
 )
+# The call whose op runs now when that op only reads, else None (_run_in_process).
+_READER: contextvars.ContextVar[Ctx | None] = contextvars.ContextVar("cadforai_reader", default=None)
+# "<op> <key>" of the calls around the running one, the outermost first, also across worker processes (inside).
+_AROUND: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("cadforai_around", default=())
 
 
 def set_session(workspace: Path | None, defaults: Mapping[str, Any]) -> None:
@@ -208,6 +223,185 @@ def in_process() -> Iterator[None]:
         yield
     finally:
         _IN_PROCESS.reset(token)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# calls that an op makes itself
+
+
+def _only_reads(spec: OpSpec | None) -> bool:
+    """Whether an op checks, measures or reports: it returns no model. A recipe (design.run, a composite op) returns none
+    either, but the models of its steps are what it is run for. Like report.card, which runs checks only, it hands its
+    calls to the pool and stays in the main process itself."""
+    if spec is None or spec.produces is not None:
+        return False
+    recipe = spec.runs_in == "main" and spec.origin.startswith(("builtin", "composite:"))
+    return not recipe or spec.name.split(".")[0] in ("check", "measure", "report")
+
+
+def _left_alone(ctx: Ctx, name: str, params: Mapping[str, Any]) -> Workspace | None:
+    """The workspace whose names a call that the running op makes leaves as they are: that of an op that only reads. What
+    somebody's own op saves under a name it has chosen (save_as), or lets a recipe or another op save, is meant to stay;
+    only the copy that an edit makes of a part on the way is not."""
+    from cad_for_ai.core.registry import active
+
+    if ctx.spec is None or not _only_reads(ctx.spec):
+        return None
+    if ctx.spec.origin != "builtin":
+        if params.get("save_as"):
+            return None
+        with contextlib.suppress(CadError):  # no such op, which the call itself says
+            if active().get(name).produces is None:
+                return None
+    return ctx._workspace
+
+
+def calls_around() -> tuple[str, ...]:
+    """The calls that the running one is a part of, the outermost first: "<op> <cache key>"."""
+    return _AROUND.get()
+
+
+@contextlib.contextmanager
+def inside(calls: Sequence[str]) -> Iterator[None]:
+    """Run the block as a part of these calls (`calls_around` of the process that sent it)."""
+    token = _AROUND.set(tuple(calls))
+    try:
+        yield
+    finally:
+        _AROUND.reset(token)
+
+
+def cycle_error(name: str) -> CadError:
+    """The error of an op that would run itself again and again through the calls around it."""
+    ops = [call.split(" ")[0] for call in _AROUND.get()]
+    chain = " > ".join(ops if ops and ops[-1] == name else [*ops, name])
+    return CadError(
+        "E_TOO_LARGE",
+        f"{name} would run itself again and again: {chain}",
+        f"take the call of {name} out of the case, requirement or recipe that makes it",
+    )
+
+
+def judged() -> bool:
+    """Whether the call is a check that runs what somebody has given it, or a part of one."""
+    return any(call.split(" ")[0] in JUDGES for call in calls_around())
+
+
+def _case() -> list[str]:
+    """The case, requirement or rule that the running call belongs to: the check that judges it and the calls below that
+    one. They run at the same time, so each has files of its own. report.regress tries out a case of check.regress."""
+    around = calls_around()
+    judge = max(i for i, call in enumerate(around) if call.split(" ")[0] in JUDGES)
+    return [around[judge].split(" ")[0].replace("report.", "check."), *around[judge + 1 :]]
+
+
+def _files_apart(spec: OpSpec, params: dict[str, Any], ctx: Ctx) -> tuple[dict[str, Any], list[str]]:
+    """The parameters of a call with a place of its own for every file it is to write, and these places
+    (core.check_files). Only inside a check that runs what it is given (JUDGES): a stored export would replace the file
+    of the project by the part of today. An op that exports for the user, by calls of its own, writes where it says.
+    Somebody's own op may go on from what the file holds, so it finds there what the project has."""
+    ws = ctx._workspace
+    if ws is None or ws.private is None or not judged() or spec.name in JUDGES:
+        return params, []
+    calls = _case()
+    key = "".join(hashlib.sha256(" ".join(part).encode("utf-8")).hexdigest()[:8] for part in (calls[:2], calls))
+    places = []
+    for n, (path, text) in enumerate(_files_to_write(spec, params)):
+        try:
+            named = ws.path_in(text, as_given=True)
+        except CadError:  # outside of the project: the op refuses it and says so
+            continue
+        left = check_files.place(ws, f"{key}-{n}", named)
+        if left is None:
+            continue
+        own, others = spec.origin != "builtin", any(key.startswith("file:") for key in ws.private)
+        name = check_files.name_of(ws, ws.root / left) if own or others else ""
+        if name and ws.private.get(name) != left:
+            if own:
+                check_files.as_in_project(ws, left)
+            if own or name in ws.private:  # the case around this one has a file of that name
+                take_names(ws, {name: left})
+        params = _with(params, path, left)
+        places.append(left)
+    return params, places
+
+
+def _with(value: Any, path: Sequence[str | int], new: Any) -> Any:
+    """`value` with `new` at `path`; the containers on the way are copied."""
+    if not path:
+        return new
+    changed = _with(value[path[0]], path[1:], new)
+    if isinstance(value, Mapping):
+        return {**value, path[0]: changed}
+    return type(value)(changed if k == path[0] else item for k, item in enumerate(value))
+
+
+@contextlib.contextmanager
+def _inner_call(ctx: Ctx, name: str, params: Mapping[str, Any]) -> Iterator[None]:
+    """Around a call that the running op (`ctx`) makes: what it saves and records counts as the op's own. A call that
+    leaves the names of the workspace alone (_left_alone) gets private names instead: it finds what it saved, the
+    workspace and the next call do not. Only the calls of somebody's own op go on from the copies that those before them
+    have made, as on a command line (workspace.copies). What such a call read is still part of the op's answer. A file
+    that it wrote apart (_files_apart) is there for the next call too, as it would be outside of a check. The calls of
+    JUDGES have nothing to do with each other, and one in which somebody's own code was refused a file has no answer."""
+    from cad_for_ai.core import reads, workspace
+
+    alone = _left_alone(ctx, name, params)
+    toolkit = check_files.own_code(None)  # what it opens for the call is not the op's doing
+    if alone is None or ctx.spec is None:
+        with toolkit, workspace.with_names(ctx.private, ctx.copies), reads.recording(ctx.deps):
+            yield
+        return
+    names, folder = workspace.apart(ctx.private, alone, ctx.copies), alone._folder_key
+    if ctx.op in JUDGES:
+        names[folder][check_files.BEGAN] = str(time.time_ns())
+    before = dict(names[folder])
+    own = reads.Deps(ctx.deps.root)
+    try:
+        with toolkit, workspace.with_names(names), reads.recording(own):
+            yield
+    finally:
+        left = {key: content for key, content in names[folder].items() if before.get(key) != content}
+        left.pop(check_files.OWN, None)
+        files = {key: left.pop(key) for key in [*left] if key.startswith("file:")}
+        read = reads.Deps(ctx.deps.root)  # without the list of what it saved, which the op does not leave
+        read.update(own)
+        if ctx.spec.origin != "builtin":
+            read.saved = own.saved
+            ctx.copies[0].update({(folder, key): content for key, content in left.items()})
+        reads.absorb(ctx.deps, read)
+        if ctx.op in JUDGES:
+            check_files.stop_if_refused(own)
+        elif files:
+            with workspace.with_names(ctx.private), reads.recording(ctx.deps):
+                take_names(alone, files)
+
+
+def go_on_from(env: Envelope) -> None:
+    """Somebody's own op has the answer of a job that it has started, or of ctx.submit: its next calls find what that has
+    made and written, as if the op had made the call itself (_inner_call)."""
+    from cad_for_ai.core import workspace
+
+    ctx, ws = _READER.get(), workspace.current()
+    if env.error is not None:
+        check_files.note(env.error.to_error())
+    if ws is None or not env.ok or (ctx is not None and ctx.spec is not None and ctx.spec.origin == "builtin"):
+        return
+    if ctx is None:  # its calls save under the names that it has itself
+        with contextlib.suppress(CadError):  # the job has run in another project
+            _go_on_here(ws, env.full, env.full.get("names"))
+        return
+    left = dict(env.full.get("names") or {})
+    files = {name: left.pop(name) for name in [*left] if name.startswith("file:")}
+    with workspace.with_names(ctx.private):
+        take_names(ws, files)
+    for ref in (env.full.get("models") or {}).values():
+        with contextlib.suppress(CadError):  # the job has run in another project
+            left[str(ref).partition("@")[0]] = ws.resolve(str(ref)).hash
+    ws.forget_copies(left)
+    for name, content in left.items():
+        if ws._names().get(name, [{}])[-1].get("hash") != content:  # else the job has saved it there for good
+            ctx.copies[0][ws._folder_key, name] = content
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -951,6 +1145,67 @@ def _cache_lookup(
     return full, hit
 
 
+def _stored_answer(
+    spec: OpSpec, keyed: _Keyed, opts: CallOptions, ws: Workspace, settings: Settings
+) -> tuple[dict[str, Any], Hit] | None:
+    """The stored answer of a call. Inside a check the one of the user's own call serves as well. There the calls after
+    this one look for what the stored run has saved and written on its way, so that must be known and still exist, a file
+    at the place that the running case has for its name. (A call that is to write files itself has the case in its key.)"""
+    for key in (keyed.key, keyed.outside):
+        found = _cache_lookup(spec, key, opts, ws, settings) if key is not None else None
+        if found is None:
+            continue
+        if ws.private is None:
+            return found
+        full, hit = found
+        names, writes = _names_left(spec, full), any(_files_to_write(spec, keyed.typed))
+        if names is not None and all(
+            ws.private.get(name, left if writes else None) == left and check_files.renew(ws, left)
+            if name.startswith("file:")
+            else ws.has_object(left)
+            for name, left in names.items()
+        ):
+            said = [
+                w for w in full.get("warn") or () if w.get("code") != "W_VERSION_RACE"
+            ]  # about a save of the user's
+            return {**full, "warn": said}, hit
+    return None
+
+
+def _names_left(spec: OpSpec, full: Mapping[str, Any]) -> dict[str, str] | None:
+    """Which content a stored call has left under model names besides its results, and where the files are that it has
+    written inside a check (None: the answer does not say)."""
+    names = full.get("names")
+    return {} if names is None and _only_reads(spec) else names
+
+
+def take_names(ws: Workspace, names: Mapping[str, str] | None) -> None:
+    """Go on from what a call has left under a name (`_names_left`), also when it is answered from the store or ran in
+    another process: the check around it finds it, and the answer of the op that made the call lists it."""
+    from cad_for_ai.core import reads
+
+    private = ws.private
+    ws.forget_copies(names or ())
+    if private is None or names is None:
+        reads.record_names(names)
+        return
+    for name, digest in names.items():
+        private[name] = digest
+        reads.record_saved(name, digest, ws.root)
+
+
+def _go_on_here(ws: Workspace, full: Mapping[str, Any], names: Mapping[str, str] | None) -> None:
+    """The same for a call that ran in another process, with the models that it answers with."""
+    made = full.get("models") or {}
+    ws.forget_copies([str(ref).partition("@")[0] for ref in made.values()])
+    if ws.private is None:
+        take_names(ws, None if made else names)
+    else:  # that process kept the names to itself as well, and the calls after this one look for them here
+        take_names(ws, names)
+        for ref in made.values():
+            ws.renew_name(ref, result=str(full.get("id")))
+
+
 def _needs_past(spec: OpSpec, params: Mapping[str, Any], ctx: Ctx) -> bool:
     """Whether the caller of this nested call needs a run of it, not the stored answer: the op makes a model, and one of
     its inputs has tags or intents, or was made from a model with some by a kernel step, which drops them. They stay on
@@ -1214,15 +1469,30 @@ def _wait(pool: Any, fut: Future[Envelope], ctx: Ctx) -> Envelope:
 
 def _submit(ctx: Ctx, name: str, params: Mapping[str, Any]) -> Future[Envelope]:
     """ctx.submit: queue a call on the process pool in the caller's workspace (runs_in="main" ops). Submissions
-    still pending when the caller's call ends (it returned, failed or timed out) are cancelled (Ctx.cleanup)."""
+    still pending when the caller's call ends (it returned, failed or timed out) are cancelled (Ctx.cleanup). When the
+    op reads the answer, its next calls find what the call has made and written (as in _run_resolved)."""
+    from cad_for_ai.core import reads, workspace
     from cad_for_ai.runner.pool import get_pool
 
     parent_opts = ctx.opts if isinstance(ctx.opts, CallOptions) else CallOptions()
     opts = CallOptions(cache=parent_opts.cache, timeout_s=ctx.remaining_s(), workspace=ctx.workspace.root)
     pool = get_pool()
-    fut: Future[Envelope] = pool.submit(name, dict(params), opts, on_progress=ctx.on_progress)
+    with inside(ctx.around), _inner_call(ctx, name, params):
+        fut: Future[Envelope] = pool.submit(name, dict(params), opts, on_progress=ctx.on_progress)
     ctx._submitted.append((pool, fut))
     ctx.once(f"{name} runs in a worker")
+    answer, unread = fut.result, [fut]
+
+    def result(timeout: float | None = None) -> Envelope:
+        env = answer(timeout)
+        if unread:
+            unread.clear()
+            names = workspace.with_names(ctx.private, ctx.copies)
+            with workspace.using(ctx.workspace), names, reads.recording(ctx.deps):
+                go_on_from(env)
+        return env
+
+    fut.result = result  # type: ignore[method-assign]
     return fut
 
 
@@ -1267,8 +1537,25 @@ def _run_in_process(spec: OpSpec, params: dict[str, Any], ctx: Ctx) -> Any:
         stack.enter_context(reads.recording(ctx.deps))
         if ws is not None:
             stack.enter_context(workspace.using(ws))
+        stack.enter_context(workspace.with_names(ctx.private, ctx.copies))
+        stack.callback(_READER.reset, _READER.set(ctx if _only_reads(spec) else None))
+        stack.enter_context(inside(ctx.around))
         kernel_warnings = stack.enter_context(collect() if callable(collect) else contextlib.nullcontext([]))
-        out = spec.func(ctx, **params) if takes_ctx else spec.func(**params)
+        own = False  # somebody's own code, inside a check
+        if ws is not None and ws.private is not None and judged():
+            stack.enter_context(check_files.own_code(None))
+            own = not spec.origin.startswith(("builtin", "composite:"))
+        params, places = _files_apart(spec, params, ctx)
+        before = {left: check_files.lying(ctx.workspace, left) for left in places}
+        with (
+            check_files.long_paths(ctx.workspace, places[0]) if places else contextlib.nullcontext(),
+            check_files.own_code(ws) if own else contextlib.nullcontext(),
+        ):
+            out = spec.func(ctx, **params) if takes_ctx else spec.func(**params)
+        if own:
+            take_names(ctx.workspace, check_files.made_beside(ctx.workspace))
+        for left, files in before.items():  # the calls after it look for what it wrote under the names that were given
+            take_names(ctx.workspace, check_files.written(ctx.workspace, left, files))
     for record in kernel_warnings or ():
         ctx.warn(
             str(record.get("code", "")),
@@ -1563,8 +1850,7 @@ def _run(
     if ws is None:
         ws = parent._workspace if parent is not None and parent._workspace is not None else _call_workspace(opts)
     settings = parent._settings if parent is not None else _settings(opts, ws)
-    # what the op making this call depends on (None: no op made it)
-    caller = parent.deps if parent is not None else reads.recorder()
+    caller = reads.recorder()  # what the op making this call depends on (None: no op made it)
     if caller is not None and reads.elsewhere(caller, ws.root):
         reads.note(caller, f"once:{name} ran in another workspace", reads.UNSURE)
     spec = None
@@ -1579,6 +1865,7 @@ def _run(
             except CadError as err:
                 if spec is not None:
                     err.spec = spec  # type: ignore[attr-defined]  # the error envelope names op@version
+                check_files.note(err)
                 if _temporary(err.code):
                     reads.record(f"once:{name} {err.code}", reads.UNSURE)
                 raise
@@ -1627,7 +1914,7 @@ def _run_resolved(
     ws: Workspace,
     caller: dict[str, str] | None,
 ) -> _Run:
-    from cad_for_ai.core import reads
+    from cad_for_ai.core import reads, workspace
     from cad_for_ai.core.ctx import Ctx
 
     if spec.stability == "planned":
@@ -1641,6 +1928,8 @@ def _run_resolved(
     keyed = _keyed(spec, params, opts, settings, ws, nested=parent is not None)
     typed, converted, resolved, key = keyed.typed, keyed.converted, keyed.resolved, keyed.key
     explicit_feature, save_as = keyed.feature, keyed.save_as
+    if _AROUND.get().count(f"{spec.name} {key}") > 1:  # once may be right: a card that is a case leaves the cases out
+        raise cycle_error(spec.name)
     cache_ok = _cacheable(spec, opts)
     if not _storable(spec):  # cache=False alone hides nothing from a caller: what the run reads is recorded as well
         reads.record(f"once:{spec.name} is not stored", reads.UNSURE)
@@ -1674,14 +1963,19 @@ def _run_resolved(
         defaulted=keyed.defaulted,
     )
     ctx.notices = resolved.notices
+    ctx.private, ctx.around = workspace.private_names(), (*calls_around(), f"{spec.name} {key}")
+    ctx.copies = workspace.copies()
+    if spec.origin != "builtin" and _only_reads(spec):
+        ctx.copies = ({}, *ctx.copies)
     # Generators request a nested save under their own feature prefix. Only
     # these records may be grouped as steps in the viewer. Keep user-supplied
     # look-alike names visible and preserve the original revision history.
     ctx.intermediate = bool(parent is not None and save_as and save_as.startswith(parent.feature + "_tmp_"))
     # 6 cache lookup
-    found = _cache_lookup(spec, key, opts, ws, settings) if cache_ok else None
+    found = _stored_answer(spec, keyed, opts, ws, settings) if cache_ok else None
     if found is not None and not _needs_past(spec, typed, ctx):
         full, hit = found
+        take_names(ws, _names_left(spec, full))
         full = _renew_names(full, ws, hit)
         if caller is not None:
             reads.absorb(caller, hit.deps)
@@ -1697,6 +1991,7 @@ def _run_resolved(
         out = _dispatch(spec, typed, ctx, opts, raw)
     except CadError as err:
         err.notices = ctx.notices  # type: ignore[attr-defined]  # which file was read matters most when it fails
+        err.msg, err.fix = check_files.as_named((err.msg, err.fix))
         raise
     except KeyboardInterrupt:
         raise
@@ -1704,6 +1999,7 @@ def _run_resolved(
         from cad_for_ai.core.errors import wrap
 
         err = wrap(exc, op=spec.name)
+        err.msg = check_files.as_named(err.msg)
         if err.code == "E_INTERNAL":
             err.log = _write_log(rid, "".join(traceback.format_exception(exc)), opts, ws)
             err.rid = rid  # type: ignore[attr-defined]  # the error envelope's id names the log (4.8)
@@ -1722,6 +2018,7 @@ def _run_resolved(
                 raise env.error.to_error()
             raise CadError("E_INTERNAL", f"{spec.name}: the pool returned a failure without an error", "report it")
         full = dict(env.full) if env.full else json.loads(env.to_json("full"))
+        _go_on_here(ws, full, _names_left(spec, full))
         result = env.result if env.result is not None else _result_from_full(full)
         _bind_models(result, ws)  # the worker saved the models in this workspace: they load from it on access
         ms = round((time.perf_counter() - t0) * 1000)
@@ -1746,6 +2043,7 @@ class _Keyed:
     feature: str | None
     save_as: str | None
     defaulted: frozenset[str] = frozenset()
+    outside: str | None = None  # the key of the same call outside the check around it, when that is another one
 
 
 def _keyed(
@@ -1757,8 +2055,8 @@ def _keyed(
     from cad_for_ai.core.cache import KEY_SETTINGS, cache_key
 
     filled: set[str] = set()
-    _record_defaults(spec, params, settings)  # before one of them can fail
-    typed, converted = schema.coerce(spec, dict(params), _defaults(settings), filled=filled)
+    _record_defaults(spec, schema.given(spec, params), settings)  # before one of them can fail
+    typed, converted = schema.coerce(spec, params, _defaults(settings), filled=filled)
     explicit_feature = typed.pop("feature", None)
     save_as = typed.pop("save_as", None)
     resolved = _resolve_refs(spec, typed, ws)
@@ -1768,6 +2066,12 @@ def _keyed(
         "__save_as": save_as,
         "__step": opts.step_id,
     }
+    asked: dict[str, set[str]] = {}
+    for text, handle in resolved.pinned.items():
+        asked.setdefault(handle.name or text, set()).add(text)
+    if any(len(texts) > 1 for texts in asked.values()):
+        # part@v1 against part and part against part@v1 are two questions, also while both hold the same content.
+        key_params["__refs"] = [ref for _, ref in _model_refs(spec, typed)]
     if filled:
         # An op can distinguish a configured fallback from an identical explicit choice via ctx.defaulted.
         key_params["__defaulted"] = sorted(filled)
@@ -1777,15 +2081,21 @@ def _keyed(
         key_params["__scripts_disabled"] = True
     if opts.crosscheck and not nested:
         key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
-    key = cache_key(
-        spec,
-        key_params,
-        inputs=resolved.inputs,
-        profiles=resolved.profiles,
-        settings={k: getattr(settings, k, None) for k in KEY_SETTINGS},
-        extra=_tool_extra(spec, settings),
-    )
-    return _Keyed(typed, list(converted), resolved, key, explicit_feature, save_as, frozenset(filled))
+    parts = {
+        "inputs": resolved.inputs,
+        "profiles": resolved.profiles,
+        "settings": {k: getattr(settings, k, None) for k in KEY_SETTINGS},
+        "extra": _tool_extra(spec, settings),
+    }
+    key, outside = cache_key(spec, key_params, **parts), None
+    if ws.private is not None and judged() and any(_files_to_write(spec, typed)):
+        # Its answer names files that the running case has for itself (_files_apart).
+        key = cache_key(spec, {**key_params, "__apart": _case()}, **parts)
+    elif ws.private is not None and (spec.origin != "builtin" or not _only_reads(spec)):
+        # Inside a check nothing is left in the project: that is no answer for a call that is to save or write something,
+        # as somebody's own op can do in the calls it makes (_left_alone).
+        key, outside = cache_key(spec, {**key_params, "__private": True}, **parts), key
+    return _Keyed(typed, list(converted), resolved, key, explicit_feature, save_as, frozenset(filled), outside)
 
 
 def _record_defaults(spec: OpSpec, params: Mapping[str, Any], settings: Settings) -> None:
@@ -1826,7 +2136,7 @@ def cache_status(
                     if requirement_error(req, spec, op=spec.name) is not None:
                         return None, None
                 keyed = _keyed(spec, params, opts, settings, ws, nested=False)
-                found = _cache_lookup(spec, keyed.key, opts, ws, settings)
+                found = _stored_answer(spec, keyed, opts, ws, settings)
         finally:
             schema.CURRENCY.reset(token)
     except CadError:
@@ -1870,6 +2180,7 @@ def _crosscheck(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]
     brep = ctx.load(model_ref)
     if getattr(brep, "kind", None) != "brep":
         return
+    from cad_for_ai.core.reads import recording
     from cad_for_ai.core.units import suffix_of
     from cad_for_ai.kernel import convert
 
@@ -1886,7 +2197,8 @@ def _crosscheck(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]
         return _model_size(result, ctx, typed)
 
     try:
-        other = _run(f"{spec.name}@{spec.version.split('.')[0]}", params, opts, ctx).result
+        with recording(ctx.deps):
+            other = _run(f"{spec.name}@{spec.version.split('.')[0]}", params, opts, ctx).result
     except CadError as err:
         ctx.warn("W_CROSSCHECK_MISMATCH", f"the run on the tessellation failed: {err.code}: {err.msg}"[:300])
         result.summary = _summary(spec, result, result.verdict, ctx.warnings, size)
@@ -2024,7 +2336,7 @@ def _input_kind(ctx: Ctx, model_param: Any) -> str | None:
 def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHandle:
     """Save one produced model as a new version (4.11) in the call's workspace; the out model of a modifying op
     names the version it read as parent (W_VERSION_RACE when the name moved meanwhile)."""
-    from cad_for_ai.core.workspace import sanitize_name
+    from cad_for_ai.core.workspace import sanitize_name, with_names
 
     ws: Workspace = ctx.workspace
     target = sanitize_name(name) if name else _base_name(ctx, role, model)
@@ -2036,7 +2348,8 @@ def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHand
             parent = handle.hash
     spec = ctx.spec
     op_label = f"{spec.name}@{spec.version}" if spec is not None else ctx.op
-    return ws.save(model, target, op=op_label, result=ctx.rid or None, parent=parent, ctx=ctx)
+    with with_names(ctx.private, ctx.copies):  # also on a thread that the op has started itself
+        return ws.save(model, target, op=op_label, result=ctx.rid or None, parent=parent, ctx=ctx)
 
 
 def _save_model(ctx: Ctx, model: Any, role: str, name: str | None) -> str:
@@ -2055,27 +2368,40 @@ def _model_refs(spec: OpSpec, params: Mapping[str, Any]) -> Iterator[tuple[tuple
     from cad_for_ai.core.refs import split_model
     from cad_for_ai.core.schema import _typed_params
 
-    infos, has_model = _typed_params(spec)
+    has_model = _typed_params(spec)[1]
+    for path, value, ref in _declared_refs(spec, params):
+        if ref.entity:
+            model, _, _ = split_model(value)
+            if model is not None:
+                yield path, model
+            elif not has_model and _names_a_model(value, ref.kinds):
+                yield path, value
+        elif set(ref.kinds) - {"file", "outfile", "profile", "result"}:
+            if (
+                "profile" in ref.kinds
+                and _PROFILE_RE.match(value)
+                and not value.startswith(("fixture:", "r:", "file:"))
+            ):
+                continue
+            yield path, value
 
-    def walk(node: Any, value: Any, path: tuple[str | int, ...]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+
+def _files_to_write(spec: OpSpec, params: Mapping[str, Any]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+    """Visit the names of the files that a call is to write (FileOut)."""
+    for path, value, ref in _declared_refs(spec, params):
+        if set(ref.kinds) == {"outfile"}:
+            yield path, value
+
+
+def _declared_refs(spec: OpSpec, params: Mapping[str, Any]) -> Iterator[tuple[tuple[str | int, ...], str, Any]]:
+    """Visit every string that the schema declares as a reference: (where it stands, the string, its Ref)."""
+    from cad_for_ai.core.schema import _typed_params
+
+    def walk(node: Any, value: Any, path: tuple[str | int, ...]) -> Iterator[tuple[tuple[str | int, ...], str, Any]]:
         if isinstance(value, str):
             ref = _ref_for(node, value)
-            if not ref:
-                return
-            if ref.entity:
-                model, _, _ = split_model(value)
-                if model is not None:
-                    yield path, model
-                elif not has_model and _names_a_model(value, ref.kinds):
-                    yield path, value
-            elif set(ref.kinds) - {"file", "outfile", "profile", "result"}:
-                if (
-                    "profile" in ref.kinds
-                    and _PROFILE_RE.match(value)
-                    and not value.startswith(("fixture:", "r:", "file:"))
-                ):
-                    return
-                yield path, value
+            if ref:
+                yield path, value, ref
             return
         if node.kind == "union":
             member = _member_for(node, value)
@@ -2094,7 +2420,7 @@ def _model_refs(spec: OpSpec, params: Mapping[str, Any]) -> Iterator[tuple[tuple
                 if j < len(node.args):
                     yield from walk(node.args[j], v, (*path, i))
 
-    for p in infos or ():
+    for p in _typed_params(spec)[0] or ():
         if p.name in params:
             yield from walk(p.node, params[p.name], (p.name,))
 
@@ -2200,6 +2526,8 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
         "size_mm": size,
         "params": params,
         "inputs": _stored_inputs(run, params),
+        "defaulted": sorted(ctx.defaulted),
+        "names": None if ctx.deps.names is None else dict(ctx.deps.names),
         "deps": _stored_deps(spec, ctx),
     }
     if spec.origin in _UNCACHED_ORIGINS and opts.cache and ctx._workspace is not None:
@@ -2527,7 +2855,13 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
             link.session_touch(ws.root, opts.workspace_mode or "pinned")
             token = link.call_id.set(f"{os.getpid()}-{next(_CALLS)}")
             _start_event(ws, name, params)
+        reader = _READER.get()
+        if reader is not None:  # an op that only reads makes this call
+            stack.enter_context(_inner_call(reader, name, params))
         if opts.job and not _in_runner_task():
+            from cad_for_ai.core import reads
+
+            reads.record(f"once:{name} runs as a job", reads.UNSURE)  # what it reads and writes there is not known here
             env = _start_job(name, params, opts, ws)
             return env
         since_full = _load_result(opts.since, opts) if opts.since else None
@@ -2721,23 +3055,22 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
     remaining = parent.remaining_s()
     workspace = parent._workspace.root if parent._workspace is not None else parent_opts.workspace
     opts = CallOptions(cache=parent_opts.cache, timeout_s=remaining, workspace=workspace)
-    try:
-        run = _run(name, params, opts, parent)  # which gives the parent everything the call read
-    except CadError as err:
-        raise _nested_error(parent, name, params, err) from err
-    parent.notices += [n for n in run.ctx.notices if n not in parent.notices]
-    if not run.spec.deterministic or run.ctx.nondeterministic or (run.hit is not None and not run.hit.deterministic):
-        parent.nondeterministic = True
-    if run.hit is not None:
-        for w in _cached_full(run.full, run.hit, run.converted).get("warn") or ():
-            parent.warnings.append(dict(w))  # incl. W_CACHED_NONDETERMINISTIC for nondeterministic entries
-        return run.result
-    for w in run.ctx.warnings:
-        parent.warnings.append(dict(w))
-    if parent._workspace is not None:
-        from cad_for_ai.core.reads import recording
-
-        with recording(parent.deps):  # the versions saved here are the parent's own
+    with inside(parent.around), _inner_call(parent, name, params):
+        try:
+            run = _run(name, params, opts, parent)  # which gives the parent everything the call read
+        except CadError as err:
+            raise _nested_error(parent, name, params, err) from err
+        parent.notices += [n for n in run.ctx.notices if n not in parent.notices]
+        found = run.hit
+        if not run.spec.deterministic or run.ctx.nondeterministic or (found is not None and not found.deterministic):
+            parent.nondeterministic = True
+        if found is not None:
+            for w in _cached_full(run.full, found, run.converted).get("warn") or ():
+                parent.warnings.append(dict(w))  # incl. W_CACHED_NONDETERMINISTIC for nondeterministic entries
+            return run.result
+        for w in run.ctx.warnings:
+            parent.warnings.append(dict(w))
+        if parent._workspace is not None:
             full = _full(run, opts)
             _store(run, full)
     return run.result

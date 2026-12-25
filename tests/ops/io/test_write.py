@@ -8,6 +8,7 @@ import math
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -218,6 +219,37 @@ def test_envelope_lists_files_and_is_never_cached() -> None:
 
 def _warn_codes(env: dict) -> list[str]:
     return sorted(w["code"] for w in env.get("warn", []))
+
+
+@pytest.mark.parametrize(
+    "fmt",
+    ["stl", "obj", "ply", "off", *[pytest.param(fmt, marks=pytest.mark.brep) for fmt in ("step", "iges", "brep")]],
+)
+def test_a_file_that_is_busy_when_it_is_read_back(fmt: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """io.write opens the file that it has written once more, for the sidecar. When another program or call replaces it
+    at that moment, Windows refuses to open it. The next try finds it."""
+    tried: list[object] = []
+    real_open, real_read = open, Path.read_bytes
+
+    def fail_once(file: object) -> None:
+        if str(file).endswith(f"busy.{fmt}") and not tried:
+            tried.append(file)
+            raise PermissionError(13, "Permission denied", str(file))
+
+    def busy_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if "r" in mode:
+            fail_once(file)
+        return real_open(file, mode, *args, **kwargs)
+
+    def busy_read(self: Path) -> bytes:
+        fail_once(self)
+        return real_read(self)
+
+    monkeypatch.setattr("builtins.open", busy_open)
+    monkeypatch.setattr(Path, "read_bytes", busy_read)
+    kernel = "brep" if fmt in ("step", "iges", "brep") else "mesh"
+    res = call("io.write", model=f"fixture:box:kernel={kernel}", path=f"out/busy.{fmt}")
+    assert tried and (_root() / res.data["sidecar"]).is_file()
 
 
 def test_path_outside_names_the_parameter() -> None:

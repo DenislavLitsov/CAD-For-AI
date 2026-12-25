@@ -2,7 +2,7 @@
 
 Turn a stored result and assertions into a regression case in a checks file.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
@@ -14,6 +14,7 @@ Turn a stored result and assertions into a regression case in a checks file.
 | `file` | `FileOut` | `"checks.cadforai.json"` | the regression file (created when missing). |
 | `source` | `str` | `""` | where the case comes from. |
 | `near_policy` | `warn\|fail` | `"fail"` | inside the accuracy band: fail or warn. |
+| `pinned` | `bool` | `false` | check the measured version, not the newest. |
 
 ## Results
 
@@ -22,11 +23,12 @@ Turn a stored result and assertions into a regression case in a checks file.
 | `id` | str | scalar | the new case id |
 | `file` | path | scalar | the regression file |
 | `cases` | count | scalar | cases in the file now |
-| `holds` | bool | scalar | the assertions hold on the source result now |
+| `holds` | bool | scalar | the assertions hold when the case is run, which was done once |
+| `guards` | ref | list | models the case checks: a name is its newest version, name@vN a fixed one |
 
 ## Interpretation
 
-check.regress (cadforai verify) re-runs the file; holds: the assertions hold on the source result.
+cadforai verify re-runs the file. holds: the case was run now, once.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_EXPR_INVALID`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`.
 
@@ -72,6 +74,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "cases": 1,
     "file": "checks.cadforai.json",
+    "guards": [
+      "fixture:asm_hinge"
+    ],
     "holds": false,
     "id": "R-0001"
   },
@@ -80,8 +85,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "ok": true,
-  "op": "report.regress@1.0.0",
-  "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
+  "op": "report.regress@1.1.0",
+  "summary": "case R-0001 (asm.interference of fixture:asm_hinge) added to checks.cadforai.json; does not hold now"
 }
 ```
 
@@ -95,5 +100,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/report/test_regress.py::test_writes_a_case_that_check_regress_reruns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
 - [`tests/ops/report/test_regress.py::test_ids_append_and_near_policy_default`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
 - [`tests/ops/report/test_regress.py::test_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress.py)
+- [`tests/ops/report/test_regress_guards.py::test_the_part_that_was_asked_about_is_guarded`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
+- [`tests/ops/report/test_regress_guards.py::test_a_case_that_holds_passes_at_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
+- [`tests/ops/report/test_regress_guards.py::test_a_recipe_that_checks_a_fixed_version_says_so`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_regress_guards.py)
 
 [Related operations](../capabilities.md#report) · [Agent guide](../agent-guide.md) · `cadforai describe report.regress --format json`

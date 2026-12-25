@@ -830,7 +830,7 @@ def test_installed_packages_count_by_their_version(ws: Any, installed: Any) -> N
     script = Script(ws, _bar("n = LENGTH + import_module('she' + 'lf').EXTRA", *imports))
     assert (script.length(), script.stored()) == (10.0, True), script.why()
     for release, files, length in (
-        ("partslib-1.1", {"partslib/sizes.py": "LENGTH = 33\n"}, 33.0),
+        ("partslib-1.1", {"partslib/sizes.py": "LENGTH = 33.0\n"}, 33.0),
         ("partslib-1.1", {"partslib/sizes.py": "LENGTH = 34.5\n"}, 34.5),
         ("shelf", {"shelf.py": "EXTRA = 5.5\n"}, 40.0),
     ):

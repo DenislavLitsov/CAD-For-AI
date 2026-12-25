@@ -69,10 +69,28 @@ def test_near_policy() -> None:
     assert tc.run_case(far).status == "fail"
 
 
+def test_a_recipe_whose_step_did_not_run_is_no_pass() -> None:
+    """The recipe answers although its step finds no model: `ok` alone does not make the case pass."""
+    steps = {"size": {"op": "measure.volume", "with": {"model": "covr"}}}
+    lost = _case(op="design.run", **{"with": {"steps": steps}, "assert": ["ok", "len(findings) == 0"]})
+    out = tc.run_case(lost)
+    assert out.status == "fail" and "step size: E_REF_NOT_FOUND" in out.failures[0], out
+    assert tc.run_case(dict(lost, **{"assert": ["verdict == 'fail'"]})).status == "pass"
+
+
 def test_failures_explain_both_sides() -> None:
     """A failed comparison names its two sides."""
     out = tc.run_case(_case(**{"assert": ["min_gap_mm >= 0.5"]}))
     assert out.status == "fail" and "lhs 0.4" in out.failures[0] and "rhs 0.5" in out.failures[0]
+
+
+def test_a_call_that_failed_is_no_pass() -> None:
+    """A wrong parameter: the answer has no verdict and no findings, so both assertions hold for it. The case fails and
+    names the error, unless it says that it expects one."""
+    wrong = _case(**{"with": {"gapp_mm": 0.4}, "assert": ["verdict != 'fail'", "len(findings) == 0"]})
+    out = tc.run_case(wrong)
+    assert out.status == "fail" and "E_PARAM_UNKNOWN" in " ".join(out.failures), out
+    assert tc.run_case(dict(wrong, **{"assert": ["not ok", "len(findings) == 0"]})).status == "pass"
 
 
 def test_unknown_op_is_skipped() -> None:

@@ -364,6 +364,7 @@ def write_stl(
 ) -> dict[str, Any]:
     """Binary (default) or ASCII STL through kernel.stl.write_stl (W_LOW_RESOLUTION when float32 moves a vertex by
     more than 0.001 mm) and a sidecar with names, labels, tags, intents and the unit."""
+    from cad_for_ai.core.workspace import read_bytes
     from cad_for_ai.kernel.stl import parse_stl
     from cad_for_ai.kernel.stl import write_stl as kernel_write
 
@@ -371,7 +372,7 @@ def write_stl(
     scale = 1.0 / sidecar.UNIT_MM[units]
     size = kernel_write(model, Path(path), binary=bool(opts.get("binary", True)), scale=scale, ctx=ctx)  # type: ignore[arg-type]
     warn_lost_attributes(model, ctx, "stl")
-    corners, _ = parse_stl(Path(path).read_bytes())
+    corners, _ = parse_stl(read_bytes(path))
     side = write_sidecar_for(
         model, Path(path), corners=corners, labels=labels, units=units, enabled=bool(opts.get("sidecar", True))
     )
@@ -395,14 +396,15 @@ def _trimesh() -> Any:
 def _load_scene(path: Path, fmt: str, opened: list[Path] | None = None) -> Any:
     """The trimesh scene of a file; `opened` collects the other files trimesh read through its resolver (glTF
     buffers and images, OBJ materials and textures)."""
+    from cad_for_ai.core.workspace import _retry
+
     tm = _trimesh()
     resolver = _recording_resolver(Path(path), opened) if opened is not None else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return tm.load(
-                str(path), file_type=fmt, force="scene", process=False, maintain_order=True, resolver=resolver
-            )
+            how = {"force": "scene", "process": False, "maintain_order": True, "resolver": resolver}
+            return _retry(lambda: tm.load(str(path), file_type=fmt, **how))
         except CadError:
             raise
         except Exception as exc:

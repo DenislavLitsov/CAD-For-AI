@@ -139,6 +139,7 @@ def _run(ctx: Any, pipeline: Any, kwargs: Mapping[str, Any]) -> Any:
         verdict=outcome.verdict,  # type: ignore[arg-type]
         summary=summary,
         method=method,
+        raw={"failed": [*outcome.failed, *outcome.hidden]},  # its metrics do not tell which step has failed
     )
 
 

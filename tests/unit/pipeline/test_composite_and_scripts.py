@@ -120,6 +120,14 @@ def test_script_intents() -> None:
     assert info.value.code == "E_PARAM_RANGE"
 
 
+def test_a_script_cannot_ask_for_a_misspelt_metric() -> None:
+    rule = {"kind": "assert", "targets": [], "params": {"op": "measure.summary", "assert": ["volum_mm3 >= 900"]}}
+    with pytest.raises(CadError) as info:
+        script_intents([rule], ["body"], True, "script:x.py")
+    assert info.value.code == "E_EXPR_INVALID" and "volum_mm3" in info.value.msg
+    assert info.value.did_you_mean == ("volume_mm3",)
+
+
 @pytest.mark.brep
 def test_name_brep_rematches_previous_version() -> None:
     """A box whose hole moved 5 mm: every face keeps its previous name (confidence >= 0.9), a new face (a second

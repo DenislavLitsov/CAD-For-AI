@@ -64,3 +64,27 @@ def test_resources_and_prompts(needs_mcp: None, agent: Any) -> None:
     assert out["prompts"] == ["design_loop", "independent_review", "new_plugin"]
     assert "box@v1" in out["review"] and "cnc" in out["review"]
     assert out["loop"].startswith("Goal: a 40 mm cube")
+
+
+def test_a_stored_result_without_the_records_of_the_runtime(ws: Any) -> None:
+    """A call that leaves the material open and a recipe that saves two models: the runtime notes which parameters it has
+    filled in and which content each name stands for. The reader gets the reply and the parameters, nothing of that."""
+    import cad_for_ai as cad
+    from cad_for_ai.core.execute import in_process
+    from cad_for_ai.mcp.resources import read_result
+
+    cad.session(material="material:pla")
+    steps = {
+        name: {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [5, 5, z_mm]}, "save": name}
+        for name, z_mm in (("low", 1), ("high", 2))
+    }
+    reply = {"ok", "op", "id", "summary", "verdict", "data", "files", "method", "accuracy", "meta", "params", "inputs"}
+    with in_process():
+        answers = {
+            "defaulted": cad.call("measure.mass", model="fixture:cube"),
+            "names": cad.call("design.run", steps=steps),
+        }
+    for noted, env in answers.items():
+        assert env.ok, env.error
+        assert ws.result(env.id)[noted]
+        assert {*json.loads(read_result(ws.root, env.id))} <= reply

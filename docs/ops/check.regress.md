@@ -2,7 +2,7 @@
 
 Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
@@ -15,16 +15,16 @@ Re-run the regression cases of checks.cadforai.json; near the limit fails by def
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `cases` | table | table | per case: id status value limit (its worst assertion) |
-| `failed` | count | scalar | cases that fail |
+| `cases` | table | table | per case, worst first: id status value limit (its worst assertion); why, if the values do not tell |
+| `failed` | count | scalar | cases that fail or could not be judged (error) |
 
 ## Interpretation
 
-A case is {"id", "title", "op", "with", "assert": [expr], "near_policy", "source"}; its assertions read
-its envelope (data, checks, verdict, ok, error, ...; bare names read data). near_policy defaults to fail,
-so a value inside the accuracy band on the failing side fails. Without the default file: 0 cases.
+A case is {id, title, op, with, assert: [expr], near_policy, source, pinned}; assertions read its envelope
+(data, checks, verdict, ok, error, warn; bare names: data). near_policy defaults to fail: a value inside the
+accuracy band on the failing side fails. Status error: not judged, see why. Models and files stay.
 
-[Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_PARAM_RANGE`, `W_CASE_PINNED`.
 
 ## Example 1
 
@@ -115,7 +115,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "ok": true,
-  "op": "check.regress@1.0.0",
+  "op": "check.regress@1.1.0",
   "summary": "1 cases: 1 pass",
   "verdict": "pass"
 }
@@ -152,5 +152,9 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json 
 - [`tests/ops/check/test_regress.py::test_error_envelope_cases_and_ids`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
 - [`tests/ops/check/test_regress.py::test_missing_default_file_is_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
 - [`tests/ops/check/test_regress.py::test_reverify_after_the_model_changed`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_regress.py::test_a_case_that_cannot_be_judged_tells_why`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_regress.py::test_a_case_that_did_not_run_does_not_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_regress.py)
+- [`tests/ops/check/test_checks_change_nothing.py::test_a_checked_requirement_leaves_the_names_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_checks_change_nothing.py)
+- [`tests/ops/check/test_checks_change_nothing.py::test_a_case_leaves_the_file_that_it_writes_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_checks_change_nothing.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.regress --format json`

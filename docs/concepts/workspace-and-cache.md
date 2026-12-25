@@ -45,6 +45,31 @@ faces move by 1 mm. Reversing the inputs reverses the signed differences.
 points to the result that saved the model. Saving identical content to the current
 name can reuse a version number. Count history rows when you need revisions.
 
+## Check a part without changing it
+
+Operations that check, measure or report leave the names and versions of a project as they
+are, whatever they call inside. `check.intent` turns a copy of a part that has to lie on one
+of its faces, and [check.regress](../ops/check.regress.md) may round an edge or run a whole
+recipe. What such an inner call saves is kept without a version. The steps after it find it
+under its name, the project does not. A reference with a hash, such as `blank@3f9a12bc`,
+loads it until `ws.gc` clears it away.
+
+Your files stay as well. A stored case that exports a part, draws it or posts a machine
+program writes to `.cadforai/out/` in place of the file it names. The steps after it read the
+new file under that name, and an assertion on `path` or `files` sees the name too.
+[ws.gc](../ops/ws.gc.md) clears away the files that checks have written.
+
+A design script and an operation of a plugin open files by themselves. They find the new file
+at the path that the export returns in `files.out`, and a recipe hands it on as
+`$export.files.out`. That works in every run. One that goes to the file by its name in the
+project would find your file there, or none. Inside a check it stops with `E_FILE_APART`, and
+the check says that it could not judge the case. The same happens when it deletes or moves
+away an export that was there before, and when an OpenSCAD source names a file which the
+check has written.
+
+Operations that return a model save it as described above, and so do the steps of a recipe
+that you run yourself.
+
 ## Interpret repeated calls
 
 A cache hit returns the stored answer with the same result ID and `meta.cached`. The

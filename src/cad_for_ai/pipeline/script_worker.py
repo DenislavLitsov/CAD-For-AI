@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import json
+import linecache
 import os
 import re
 import sys
@@ -38,11 +39,14 @@ class _ScriptError(Exception):
 
 
 class _DesignSourceLoader(SourceFileLoader):
-    """Compile the source that the CAD cache tracks, even after a same-size edit in the same second."""
+    """Compile the source that the CAD cache tracks, even after a same-size edit in the same second. `source` is where
+    the text lies when a check keeps the file elsewhere."""
+
+    source: str | None = None
 
     def get_code(self, fullname: str) -> CodeType:
         filename = self.get_filename(fullname)
-        return self.source_to_code(self.get_data(filename), filename)
+        return self.source_to_code(self.get_data(self.source or filename), filename)
 
 
 def _use_design_sources(reads: ScriptReads) -> None:
@@ -63,12 +67,15 @@ def _use_design_sources(reads: ScriptReads) -> None:
     sys.meta_path[sys.meta_path.index(PathFinder)] = DesignPathFinder
 
 
-def _load_module(path: Path) -> Any:
+def _load_module(path: Path, source: str) -> Any:
     spec = importlib.util.spec_from_file_location("cadforai_design_script", path)
     if spec is None or spec.loader is None:
         raise _ScriptError("E_MODEL_LOAD", f"cannot load {path.name} as a Python module", "pass a .py file")
     if isinstance(spec.loader, SourceFileLoader):
         spec.loader = _DesignSourceLoader(spec.name, str(path))
+        spec.loader.source = source
+        if source != str(path):  # else a warning would look for its line in the file of that name
+            linecache.cache[str(path)] = (0, None, linecache.getlines(source), str(path))
     module = importlib.util.module_from_spec(spec)
     sys.modules["cadforai_design_script"] = module
     spec.loader.exec_module(module)
@@ -323,9 +330,9 @@ def _run(job: Mapping[str, Any]) -> dict[str, Any]:
             sys.path.insert(0, entry)
     reads = ScriptReads(root, script.parent, out_dir.parent)
     _use_design_sources(reads)
-    with _defaults(job), reads.watching():
+    with _defaults(job), _surroundings(job, reads), reads.watching():
         result = _build(job, script, out_dir)
-    result["read"] = reads.report(script, dict(job.get("params") or {}))
+    result["read"] = reads.report(script, dict(job.get("params") or {}), job["source"])
     return result
 
 
@@ -346,11 +353,38 @@ def _defaults(job: Mapping[str, Any]) -> Iterator[None]:
         yield
 
 
+@contextlib.contextmanager
+def _surroundings(job: Mapping[str, Any], reads: ScriptReads) -> Iterator[None]:
+    """What a script inside a check or a recipe has to know for the calls it makes itself (as `_defaults`): the calls it
+    is a part of, and the names that only the check or the op around it sees. A script that has caught the refusal of a
+    file is refused at its end (core.check_files)."""
+    if not job.get("names") and not job.get("around"):
+        yield
+        return
+    from cad_for_ai.core import check_files
+    from cad_for_ai.core.execute import inside, judged, take_names
+    from cad_for_ai.core.reads import recording as record_into
+    from cad_for_ai.core.workspace import Workspace, copies_from, with_names
+
+    with with_names(job.get("names") or {}, copies_from(job.get("copies"))), inside(job.get("around") or ()):
+        ws = Workspace.find(explicit=reads.root)
+        if not judged() or ws.private is None:
+            yield
+            return
+        reads.check, ws.private[check_files.OWN] = ws, "1"
+        try:
+            yield
+            with record_into(reads.deps):
+                take_names(ws, check_files.made_beside(ws))
+        finally:
+            check_files.stop_if_refused(reads.deps)
+
+
 def _build(job: Mapping[str, Any], script: Path, out_dir: Path) -> dict[str, Any]:
     """Load the script, call its entry function and save the parts it returns."""
     from cad_for_ai.script import recording
 
-    module = _load_module(script)
+    module = _load_module(script, job["source"])
     entry_name = str(job.get("entry") or "build")
     fn = getattr(module, entry_name, None)
     if not callable(fn):

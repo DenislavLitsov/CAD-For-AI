@@ -44,6 +44,7 @@ __all__ = [
     "build_schema",
     "coerce",
     "describe_type",
+    "given",
     "params_schema",
     "parse_docstring",
     "sig_line",
@@ -1029,16 +1030,31 @@ def _typed_params(spec: OpSpec) -> tuple[list[ParamInfo] | None, bool]:
     )
 
 
+def given(spec: OpSpec, raw: Mapping[str, Any]) -> dict[str, Any]:
+    """The parameters of a call (or configured defaults) without those that are null. Agents often write every optional
+    parameter, the unused ones as null: that is the same call as the one without them. Only a parameter that takes null
+    and has another default (gen.bracket holes: null drills none, the default is M4) keeps it: there it is a choice."""
+    infos = {p.name: p for p in _typed_params(spec)[0] or ()}
+
+    def unused(p: ParamInfo, value: Any) -> bool:
+        if p.node.allows_none():
+            open_ = p.default is None and not p.required
+            return open_ and (value is None or (isinstance(value, str) and value in _NONE_STRINGS))
+        return value is None
+
+    return {name: value for name, value in raw.items() if name not in infos or not unused(infos[name], value)}
+
+
 def coerce(
     spec: OpSpec, raw: Mapping[str, Any], defaults: Mapping[str, Any], *, filled: set[str] | None = None
 ) -> tuple[dict[str, Any], list[str]]:
     """Typed parameters and the meta.converted notes ("thickness_mm: 0.25 in -> 6.35").
 
-    Applies `defaults` (skipping members of an exclusive group when another member is explicit), converts units,
-    checks ranges, enums, unions and reference syntax, and collects ALL problems into one CadError (msg joined with
-    "; ", `allowed` per parameter). Op defaults fill the remaining parameters; producing ops also get `feature` and
-    `save_as` (validated) in the returned mapping. `filled`, when given, receives the names of the parameters that
-    took their value from `defaults` (Ctx.defaulted).
+    Reads null as "not given" (`given`), applies `defaults` (skipping members of an exclusive group when another member
+    is explicit), converts units, checks ranges, enums, unions and reference syntax, and collects ALL problems into one
+    CadError (msg joined with "; ", `allowed` per parameter). Op defaults fill the remaining parameters; producing ops
+    also get `feature` and `save_as` (validated) in the returned mapping. `filled`, when given, receives the names of
+    the parameters that took their value from `defaults` (Ctx.defaulted).
     """
     from cad_for_ai.core.op import RESERVED_PARAMS
 
@@ -1049,6 +1065,7 @@ def coerce(
     injected = ("feature", "save_as") if spec.produces is not None else ()
     if params is None:
         return {k: v for k, v in raw.items()}, []
+    raw, defaults = given(spec, raw), given(spec, defaults)
     by_name = {p.name: p for p in params}
     names = list(by_name)
     # unknown parameters and call options passed as parameters

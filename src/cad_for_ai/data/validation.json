@@ -3198,11 +3198,11 @@
       },
       "method": "analytic",
       "ok": true,
-      "op": "check.regress@1.0.0",
+      "op": "check.regress@1.1.0",
       "summary": "1 cases: 1 pass",
       "verdict": "pass"
     },
-    "example_key": "236b2e0e0b6d80ed253628662cb6c6bb4bc2677efe7e2295e70403d6137d193d"
+    "example_key": "6f54cd2915089495cfca1071a4539534d207d62e81add558419d2b19406293ec"
   },
   "check.rules": {
     "checks": {
@@ -12067,6 +12067,9 @@
       "data": {
         "cases": 1,
         "file": "checks.cadforai.json",
+        "guards": [
+          "fixture:asm_hinge"
+        ],
         "holds": false,
         "id": "R-0001"
       },
@@ -12075,10 +12078,10 @@
       },
       "method": "analytic",
       "ok": true,
-      "op": "report.regress@1.0.0",
-      "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
+      "op": "report.regress@1.1.0",
+      "summary": "case R-0001 (asm.interference of fixture:asm_hinge) added to checks.cadforai.json; does not hold now"
     },
-    "example_key": "61835af005fc2ae365dee5cebc2d554efcc1c693838c91b49f4beb5c1eaed3c6"
+    "example_key": "04ff9da5c3bae2a446100eece7a5ad9d41b2fdafb7822c45dbd0c4687d77d282"
   },
   "route.pipe": {
     "checks": {

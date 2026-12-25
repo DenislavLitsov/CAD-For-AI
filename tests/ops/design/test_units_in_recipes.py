@@ -612,8 +612,9 @@ def test_rules_requirements_and_regression_cases_read_units_alike(ws: Any) -> No
 
 
 def test_a_refused_limit_is_no_bad_part_in_rules_requirements_and_regression_cases(ws: Any) -> None:
-    """A limit that cannot be judged fails, and the reply says so: the reason stands in the summary, and the value is
-    the code of the error instead of a false that looks like a bad part."""
+    """A limit that cannot be judged fails, and the reply says so: the reason stands in the summary, and the code of the
+    error instead of a false that looks like a bad part. It is not locked in as a case. A case file of an earlier version
+    can hold one."""
     folder = ws.root / "cadforai_profiles" / "rules"
     folder.mkdir(parents=True)
     limit = "size_mm[0] / 10 >= 1cm"
@@ -626,17 +627,20 @@ def test_a_refused_limit_is_no_bad_part_in_rules_requirements_and_regression_cas
     params = {"op": "measure.summary", "assert": [limit]}
     call("model.intent", model="fixture:cube", kind="assert", targets=[], params=params, save_as="cube")
     intents = envelope("check.intent", model="cube")
-    assert intents["data"]["intents"]["rows"][0][2:5] == ["fail", "E_EXPR_INVALID", "ok"]
+    assert intents["data"]["intents"]["rows"][0][2:5] == ["error", "E_EXPR_INVALID", None]
 
     rid = envelope("measure.summary", model="fixture:cube")["id"]
-    added = envelope("report.regress", from_result=rid, asserts=[limit], title="ten")
-    assert added["data"]["holds"] is False
+    refused = envelope("report.regress", from_result=rid, asserts=[limit], title="ten")["error"]
+    assert refused["code"] == "E_EXPR_INVALID" and not (ws.root / "checks.cadforai.json").exists()
+    case = {"id": "R-0001", "op": "measure.summary", "with": {"model": "fixture:cube"}, "assert": [limit]}
+    (ws.root / "checks.cadforai.json").write_text(json.dumps({"cadforai": 1, "cases": [case]}), encoding="utf-8")
     cases = envelope("check.regress")
-    assert cases["data"]["cases"]["rows"][0][1:] == ["fail", "E_EXPR_INVALID", "ok"]
+    assert cases["data"]["cases"]["rows"][0][1:4] == ["error", None, None]
+    assert cases["checks"]["rows"][0][1:4] == ["fail", "E_EXPR_INVALID", "ok"]
 
-    for reply in (rules, intents, added, cases):
-        assert "10 can be a number of pieces or the step from mm to cm" in reply["summary"], reply["summary"]
-        assert "False" not in reply["summary"]
+    for text in (rules["summary"], intents["summary"], refused["msg"], cases["summary"]):
+        assert "10 can be a number of pieces or the step from mm to cm" in text, text
+        assert "False" not in text
     assert [r["verdict"] for r in (rules, intents, cases)] == ["fail"] * 3
 
 

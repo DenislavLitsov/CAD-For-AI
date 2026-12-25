@@ -30,6 +30,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "pinned": {
+            "description": "name@vN in with is meant: newer versions do not matter",
+            "type": "boolean"
+          },
           "source": {
             "type": "string"
           },

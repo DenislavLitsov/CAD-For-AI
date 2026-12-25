@@ -17,10 +17,11 @@ read (core.reads), inner calls included:
 
 - "profile:<kind>:<id>" (after `inherits`), "table:<name>" and "<area>:<name>": profiles, std tables, data files;
 - "model:<name>[@<version>]": a model the op looked up by itself (a zone, a part of a requirement): its content hash;
-- "path:<text>": a file named by a text (Workspace.file_path): where it is found now, and its sha256;
+- "path:<text>": a file named by a text (Workspace.file_path), or one that a design script went to by itself: where it is
+  found now, and its sha256;
 - "file:<path>": a file read beside another (a sidecar, an include; workspace-relative POSIX or absolute: file_dep), or
   whatever a design script found under that name (FOLDER for a folder);
-- "folder:<path>": the names in a folder that a design script listed (folder_names);
+- "folder:<path>": the names in a folder that a design script listed (check_files.names_in);
 - "packages:<path>": the packages installed in a site-packages folder a design script uses (installed_packages);
 - "setting:<field>[.<name>]": a setting read through ctx.settings (currency, defaults.printer, tools.orca);
 - "defaults:<parameters>": the configured defaults for the parameters a caller left open in an inner call;
@@ -55,6 +56,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from cad_for_ai.core import check_files
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.reads import ABSENT, FOLDER, UNSURE, folder_names, installed_packages, recording
 
@@ -295,8 +297,8 @@ def _current_digest(kind: str, rest: str, workspace: Workspace | None, settings:
         return data_digest(kind, rest)  # type: ignore[arg-type]
     if kind == "file":
         path = Path(rest)
-        if not path.is_absolute() and workspace is not None:
-            path = workspace.root / rest
+        if workspace is not None:
+            path = check_files.seen(workspace, workspace.root / rest)
         if path.is_file():
             return file_digest(path)
         if path.is_dir():
@@ -305,7 +307,9 @@ def _current_digest(kind: str, rest: str, workspace: Workspace | None, settings:
     if kind == "packages":
         return value_digest(installed_packages(rest))
     if kind == "folder":
-        return value_digest(folder_names(workspace.root / rest if workspace is not None else rest))
+        if workspace is None:
+            return value_digest(folder_names(rest))
+        return value_digest(check_files.names_in(workspace, workspace.root / rest))
     if kind == "tool_data":
         return _tool_data_digest(rest)
     return None

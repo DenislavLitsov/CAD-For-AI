@@ -98,6 +98,7 @@ Reopen the export and confirm a single watertight solid, one through hole and th
    For long operations the compact text can list required and optional names without defaults
    to keep the runnable example visible. Request the schema before choosing values.
 4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
+   Leave out what you do not need. A parameter that is `null` counts as left out and gets its default.
    Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
 5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`
    or `cadforai show` to recover exact fields, findings or truncated lists. For long work, wait on

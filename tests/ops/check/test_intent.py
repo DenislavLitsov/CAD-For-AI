@@ -247,6 +247,46 @@ def test_lifted_part_intent_runs_on_the_part(ws: Any) -> None:
     assert _rows(res)["lid_wall"]["status"] == "pass" and res.verdict == "pass"
 
 
+def test_a_requirement_that_cannot_be_judged_tells_why(ws: Any) -> None:
+    """Models of earlier versions can hold a requirement on a metric that does not exist, and an op can fail. Neither is
+    a fault of the part: the row is `error` with a code instead of a value, and the summary gives the reason."""
+    rule = {"op": "measure.summary", "assert": ["volume_mm3 >= 1", "volum_mm3 >= 900"]}
+    ref = _save(ws, "typo", (Intent("size", "assert", (), rule),), fixture="cube")
+    env = envelope("check.intent", model=ref)
+    row = dict(zip(env["data"]["intents"]["cols"], env["data"]["intents"]["rows"][0]))
+    assert row == {
+        "intent": "size", "kind": "assert", "status": "error", "value": "E_EXPR_INVALID", "limit": None,
+        "op": "measure.summary",
+    }  # fmt: skip
+    assert "unknown name 'volum_mm3' (did you mean volume_mm3?)" in env["summary"], env["summary"]
+    assert env["verdict"] == "fail" and env["data"]["failed"] == 1 and "1 error" in env["summary"]
+    (check,) = env["checks"]["rows"]  # the assertion that holds is not listed
+    assert check[:4] == ["intent.size.1", "fail", "E_EXPR_INVALID", "ok"]
+    gone = Intent("gone", "assert", (), {"op": "measure.summary", "with": {"model": "rodd"}, "assert": ["ok"]})
+    env = envelope("check.intent", model=_save(ws, "gone", (gone,), fixture="cube"))
+    assert env["data"]["intents"]["rows"][0][2:4] == ["error", "E_REF_NOT_FOUND"] and "'rodd'" in env["summary"]
+
+
+def test_a_requirement_on_a_recipe_whose_step_did_not_run(ws: Any) -> None:
+    """The recipe of a requirement answers although one of its steps finds no model. `ok` is true of that answer, but it
+    says nothing about the part: the row is `error` with the code and the reason of the step."""
+    steps = {"wall": {"op": "measure.thickness", "with": {"model": "covr", "limit_mm": 2}}, "size": _SIZE}
+    recipe = {"op": "design.run", "with": {"steps": steps}}
+    asked = {"runs": ["ok", "len(findings) == 0"], "clean": ["'W_X' not in warn"], "fails": ["verdict == 'fail'"]}
+    intents = tuple(Intent(name, "assert", (), {**recipe, "assert": wanted}) for name, wanted in asked.items())
+    env = envelope("check.intent", model=_save(ws, "recipes", intents, fixture="cube"))
+    rows = {row[0]: row[2:4] for row in env["data"]["intents"]["rows"]}
+    assert rows == {
+        "runs": ["error", "E_REF_NOT_FOUND"],
+        "clean": ["error", "E_REF_NOT_FOUND"],
+        "fails": ["pass", True],
+    }
+    assert "step wall: E_REF_NOT_FOUND: " in env["summary"] and "covr" in env["summary"], env["summary"]
+
+
+_SIZE = {"op": "measure.volume", "with": {"model": "fixture:cube"}}
+
+
 def test_missing_op(ws: Any) -> None:
     """An intent whose op cannot run here is unchecked naming that op, never a failure: an assert intent on an op
     that is not installed (E_OP_UNKNOWN, found by the serial lookup before the parallel calls) and one whose op is a

@@ -25,6 +25,7 @@ __all__ = [
     "installed_packages",
     "note",
     "record",
+    "record_names",
     "record_saved",
     "record_session",
     "recorder",
@@ -40,16 +41,21 @@ _RECORDER: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVa
 
 class Deps(dict[str, str]):
     """What one run read besides its key (dependency key -> digest, 4.12), and in `saved` the versions it saved itself
-    (model name -> content hashes): reading those back is no dependency. `root` is the workspace the answer is stored
-    in: what a run read in another one cannot be compared there. `session` are the session defaults (JSON) the run chose
-    itself, if it did (a design script that calls cad.session): what its calls take from the configuration from then on
-    is compared under these, not under the session around the run."""
+    (model name -> content hashes): reading those back is no dependency. `names` tells which content the run left under
+    each name on its way (None: not known): a check goes on from there, also when the answer comes from the store. `root`
+    is the workspace the answer is stored in: what a run read in another one cannot be compared there. `session` are the
+    session defaults (JSON) the run chose itself, if it did (a design script that calls cad.session): what its calls take
+    from the configuration from then on is compared under these, not under the session around the run. For core.check_files:
+    `made` are the files that somebody's own code has made in the run, `searched` whether it went through .cadforai."""
 
     def __init__(self, root: str | None = None) -> None:
         super().__init__()
         self.root = root
         self.session: str | None = None
         self.saved: dict[str, set[str]] = {}
+        self.names: dict[str, str] | None = {}
+        self.made: set[str] = set()
+        self.searched = False
 
 
 @contextlib.contextmanager
@@ -85,11 +91,23 @@ def record(key: str, digest: str) -> None:
         note(deps, key, digest)
 
 
-def record_saved(name: str, digest: str) -> None:
-    """Tell the active recorder that the run saved content `digest` as a version of model `name`."""
-    saved = getattr(_RECORDER.get(), "saved", None)
-    if saved is not None:
-        saved.setdefault(name, set()).add(digest)
+def record_saved(name: str, digest: str, root: str | os.PathLike[str]) -> None:
+    """Tell the active recorder that the run saved content `digest` as a version of model `name` in workspace `root`."""
+    deps = _RECORDER.get()
+    if isinstance(deps, Deps):
+        deps.saved.setdefault(name, set()).add(digest)
+        if not elsewhere(deps, root):
+            record_names({name: digest})
+
+
+def record_names(names: Mapping[str, str] | None) -> None:
+    """Tell the active recorder which content a call of the run has left under model names (None: not known)."""
+    deps = _RECORDER.get()
+    if isinstance(deps, Deps) and deps.names is not None:
+        if names is None:
+            deps.names = None
+        else:
+            deps.names.update(names)  # in place: calls on several threads (Ctx.map) report here
 
 
 def record_session(defaults: str) -> None:
@@ -100,14 +118,18 @@ def record_session(defaults: str) -> None:
 
 
 def absorb(deps: dict[str, str], inner: Mapping[str, str]) -> None:
-    """Take over what an inner run read and saved: its answer became part of the outer one."""
+    """Take over what an inner run read and saved: its answer became part of the outer one. What it read before it saved
+    the very same content under that name (a repair with nothing to repair) stays a dependency."""
+    for key, digest in list(inner.items()):
+        if not _own(deps, key, digest):
+            note(deps, key, digest)
+    if isinstance(inner, Deps):
+        with recording(deps):
+            record_names(inner.names)
     for name, digests in getattr(inner, "saved", {}).items():
         saved = getattr(deps, "saved", None)
         if saved is not None:
             saved.setdefault(name, set()).update(digests)
-    for key, digest in list(inner.items()):
-        if not _own(deps, key, digest):
-            note(deps, key, digest)
 
 
 def elsewhere(deps: Mapping[str, str] | None, root: str | os.PathLike[str]) -> bool:

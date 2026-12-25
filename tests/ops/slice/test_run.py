@@ -389,6 +389,18 @@ def test_slices_index_entry(fake: Any, ws: Any) -> None:
     assert entry["rid"] == rid and entry["time"] > 0 and entry["version"] == "2.4.2"
 
 
+def test_a_slice_inside_a_check_is_not_the_last_slice(fake: Any, ws: Any) -> None:
+    """A regression case slices again. The user's next slice is still compared with the user's own last one, and no
+    toolpath appears in the project."""
+    with stub_op("gcode.read", fn=reader(CUBE)), stub_op("gcode.fill", fn=no_low), stub_op("gcode.compare"):
+        call("slice.run", model="fixture:cube", compare_to="none")
+        last, names = ws.index("slices").items(), ws.names()
+        case = {"id": "R-1", "op": "slice.run", "with": {"model": "fixture:cube"}, "assert": ["layers == 50"]}
+        (Path(ws.root) / "checks.cadforai.json").write_text(json.dumps({"cadforai": 1, "cases": [case]}), "utf-8")
+        assert call("check.regress").verdict == "pass"
+    assert ws.index("slices").items() == last and ws.names() == names
+
+
 def test_gcode_ops_get_the_plate_transform(fake: Any) -> None:
     """One model: gcode.read records the model -> plate transform (the cube, centred at the origin, moved to
     (110, 110): a translation by (110, 110, 0)), and gcode.fill and gcode.compare get the model in its own frame."""

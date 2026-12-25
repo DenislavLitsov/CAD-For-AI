@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.execute import set_session
 from cad_for_ai.core.result import Result
 from cad_for_ai.kernel.asm import AsmModel, PartRef
 from cad_for_ai.testing import call, fixture_model, stub_op
@@ -37,7 +38,8 @@ def test_hinge_bom() -> None:
 
 
 def test_material_fallback_and_duplicate_instances() -> None:
-    """Two copies of the same model use different densities. Only the unassigned one uses the fallback."""
+    """Two copies of the same model use different densities. Only the unassigned one uses the fallback: the configured
+    material, also when the call names it as null. Without a configured one the part cannot be weighed."""
     cube, _ = fixture_model("cube")
     cube = cube.evolve(meta={"spec": "block-10"})
     ref = cube.version_hash()
@@ -45,12 +47,15 @@ def test_material_fallback_and_duplicate_instances() -> None:
         parts={"right": PartRef(ref, "block"), "left": PartRef(ref, "block", "material:pla")},
     ).with_parts({"left": cube, "right": cube})
     with stub_op("measure.mass", fn=lambda **p: {"mass_g": 1.24 if p["material"] == "material:pla" else 1.27}):
+        set_session(None, {"material": None})
         with pytest.raises(CadError) as err:
-            call("asm.bom", asm=assembly, material=None)
+            call("asm.bom", asm=assembly)
         assert err.value.code == "E_PARAM_MISSING" and "right" in err.value.msg
-        default = call("asm.bom", asm=assembly)
-        assert default.data["total_mass_g"] == pytest.approx(2.48)
-        assert "1 using material:pla" in default.summary
+        set_session(None, {})
+        for asked in ({}, {"material": None}):
+            default = call("asm.bom", asm=assembly, **asked)
+            assert default.data["total_mass_g"] == pytest.approx(2.48)
+            assert "1 using material:pla" in default.summary
         result = call("asm.bom", asm=assembly, material="material:petg")
     assert result.data["rows"]["rows"] == [
         ["left", 1, "mesh", 1.24, "material:pla", "block-10"],
