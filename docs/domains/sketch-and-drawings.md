@@ -45,6 +45,12 @@ distance (`axis: x|y`) angle radius diameter length on. Drawn coordinates are th
 - `dof` = unknowns - rank(J); `free` names moving entities or points. Contradictions raise `E_SKETCH_CONFLICT`
   naming the set (largest residuals first in `candidates`); `require=well` raises `E_SKETCH_UNDER`; `sketch.info`
   says `inconsistent` instead.
+- `model.transform` keeps a sketch constrained, so a dimension can be changed afterwards. Named lengths that a
+  constraint uses are scaled, whatever their name, and `at_mm` goes along. Entries that no constraint uses are scaled
+  only when the name ends in `_mm`; the summary names the others. When a length and an angle share one name, the length
+  gets an entry of its own (`a` -> `a_mm`) and the summary says so. After a mirror the ends of an arc change their names
+  (`p0` is `p1`, because arcs run counter-clockwise), the two points of a `distance` along y change places, and the
+  angle of a line to +x changes its sign (the summary names it).
 - `sketch.info` joins open ends within 1e-6 mm. When straight segments already form exact closed chains,
   distinct crossings can lie closer than this distance. Crossings use the even-odd fill of `mesh.extrude`.
   Each boundary crossing switches between material and empty space.
@@ -69,6 +75,12 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
   `draw.gdt` save the next version of the drawing in `target`; `draw.sheet` and `draw.kerf` save `<target>-sheet` and
   `<target>-kerf`. `draw.auto_dims` leaves a drawing that it has dimensioned already as it is.
 - B-reps: exact hidden-line removal. Meshes: feature edges and silhouettes, hidden per 0.5 mm piece.
+- `model.transform scale` changes the size of the part of a drawing: its dimensions state the new lengths, texts keep
+  their words, and the thickness of an unfolded sheet is scaled too. To cut the scaled outline from the same plate, pass
+  the `thickness_mm` of the plate to `check.laser`. To show the same part at another size, use `scale` of `draw.views`
+  or `draw.sheet`.
+- Texts stay upright and keep their words when a drawing is turned or mirrored. The hole table of `draw.auto_dims` gives
+  the old X and Y then: turn or mirror the part instead and draw it again.
 - `draw.kerf`: each contour moves kerf/2 (round corners): contours closer than the kerf overlap
   (`SKETCH_KERF_GAP`), holes narrower than it are left out (`SKETCH_KERF_HOLE_LOST`); open contours are
   `E_GEOM_EMPTY` naming the end.
@@ -101,6 +113,9 @@ distance among the input observations. A curve can overshoot between widely spac
 Use `sketch.info` to check loops and crossings before passing the saved revision as
 `profile` to `part.extrude`. The B-rep uses the cubic segments. Polygonal profiles and
 the display use chords sampled at the finer of the fit and project tessellation tolerances.
+`model.transform` moves the segments and the chords. A scale also multiplies the distance
+between them, so scale the points before the fit when `mesh.extrude` or a DXF file needs
+the tolerance.
 
 Open paths use natural cubic end conditions. A periodic profile has matching position and
 tangent across the seam. Repeating the first point is optional for a closed profile.

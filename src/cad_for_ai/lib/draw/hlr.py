@@ -24,6 +24,8 @@ from typing import Any
 
 import numpy as np
 
+from cad_for_ai.kernel.sketch import moved_entity
+
 __all__ = ["VIEWS", "brep_view_edges", "entity_bbox", "entity_length", "layout", "view_frame"]
 
 VIEWS = ("front", "back", "top", "bottom", "left", "right", "iso")
@@ -224,19 +226,6 @@ def layout(boxes: Mapping[str, tuple[float, float, float, float] | None], gap: f
 
 
 def move_entity(ent: Mapping[str, Any], scale: float, dx: float, dy: float) -> dict[str, Any]:
-    """An entity body scaled about the origin, then moved by (dx, dy)."""
-
-    def tp(p: Sequence[float]) -> list[float]:
-        return [_clean(float(p[0]) * scale + dx), _clean(float(p[1]) * scale + dy)]
-
-    rec = dict(ent)
-    t = ent.get("type")
-    if t in ("line", "dim"):
-        rec["p0"], rec["p1"] = tp(ent["p0"]), tp(ent["p1"])
-    elif t in ("arc", "circle"):
-        rec["c"], rec["r"] = tp(ent["c"]), float(ent["r"]) * scale
-    elif t in ("polyline", "spline"):
-        rec["pts"] = [tp(p) for p in ent["pts"]]
-    elif t == "text":
-        rec["at"] = tp(ent["at"])
-    return rec
+    """An entity body drawn at `scale` about the origin, then moved by (dx, dy). Dimensions still state the size of the
+    part."""
+    return moved_entity(ent, ((scale, 0.0), (0.0, scale)), (dx, dy), paper=True, tidy=_clean)

@@ -10,10 +10,13 @@ rotation, all about `about_mm`, then the translation. `apply()` maps any model k
 - pointcloud: PointCloudModel.transform;
 - brep: OCP BRepBuilderAPI_Transform with its shape history, so every face keeps its name (BrepModel.derive);
   a sheet's thickness and bend radius scale with it;
-- sketch: the plane moves with the rigid part; entity coordinates scale (and mirror in v);
-- flat: 2D drawings in z = 0 take rotations about z, mirrors in x or y, uniform scale and xy moves;
+- sketch: the plane moves with the rigid part; entity coordinates scale (and mirror in v), and the constraints and
+  named dimensions with them;
+- flat: 2D drawings in z = 0 take rotations about z, mirrors in x or y, uniform scale and xy moves (the thickness of
+  an unfolded sheet scales as well);
 - asm: placements and joint frames take rigid transforms only (parts keep their own geometry);
-- toolpath: moves in their plane (rotations about z, mirrors in x or y, xy and z moves), scale 1.
+- toolpath: moves in their plane (rotations about z, mirrors in x or y, xy and z moves), scale 1. The centre of an arc
+  turns with it, and a mirror swaps G2 and G3; tool, spindle and feeds stay.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from typing import Any
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.sketch import moved_constraints, moved_entity
 from cad_for_ai.kernel.trace import note_move
 
 __all__ = [
@@ -283,6 +287,8 @@ def _parts(m4: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, bool]:
     lin = np.asarray(m4, dtype=np.float64)[:3, :3]
     det = float(np.linalg.det(lin))
     s = float(np.linalg.norm(lin[:, 0]))  # every column of s R has length s (exact for s I, unlike det^(1/3))
+    if abs(s - 1.0) < 1e-12:  # the last digit of a turn: nothing is scaled
+        s = 1.0
     return lin, np.asarray(m4, dtype=np.float64)[:3, 3], s, det < 0
 
 
@@ -379,39 +385,6 @@ def _brep(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
     return out.evolve(tags=model.tags, intents=model.intents)
 
 
-def _map2(points: Any, lin2: np.ndarray, t2: np.ndarray) -> list[float]:
-    p = np.asarray(points, dtype=np.float64)
-    q = p @ lin2.T + t2
-    return [float(c) + 0.0 for c in q.reshape(-1)]
-
-
-def _entity_2d(ent: Mapping[str, Any], lin2: np.ndarray, t2: np.ndarray, s: float, theta: float, flip: bool) -> dict:
-    """A 2D entity mapped by p -> lin2 p + t2 (lin2 = s R(theta) [M]); arcs keep counter-clockwise order."""
-    out = dict(ent)
-    for key in ("p0", "p1", "p", "c", "at"):
-        if key in out:
-            out[key] = _map2(out[key], lin2, t2)
-    if "pts" in out:
-        pts = np.asarray(out["pts"], dtype=np.float64).reshape(-1, 2)
-        out["pts"] = (pts @ lin2.T + t2).tolist()
-    if "r" in out:
-        out["r"] = float(out["r"]) * s
-    if out.get("type") == "arc":
-        a0, a1 = float(out["a0_deg"]), float(out["a1_deg"])
-        deg = math.degrees(theta)
-        if (
-            flip
-        ):  # p -> R(theta) M p with M = diag(1, -1): angle a -> theta - a, so the arc runs theta - a1 .. theta - a0
-            a0, a1 = deg - a1, deg - a0
-        else:
-            a0, a1 = a0 + deg, a1 + deg
-        out["a0_deg"], out["a1_deg"] = a0, a1
-    for key in ("h_mm", "value_mm"):
-        if key in out:
-            out[key] = float(out[key]) * s
-    return out
-
-
 def _sketch(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
     lin, t, s, mirrored = _parts(m4)
     rot = lin / s
@@ -420,17 +393,9 @@ def _sketch(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
     # x' = R x and n' = R n the entities scale by s and flip in v
     new_x, new_n = rot @ x, rot @ n
     new_o = lin @ o + t
-    lin2 = np.diag([s, -s if mirrored else s])
-    ents = [_entity_2d(e, lin2, np.zeros(2), s, 0.0, mirrored) for e in model.entities]
-    cons = []
-    for c in model.constraints:
-        c2 = dict(c)
-        if "value_mm" in c2:
-            c2["value_mm"] = float(c2["value_mm"]) * s
-        cons.append(c2)
-    dims = {k: (float(v) * s if k.endswith("_mm") else float(v)) for k, v in model.dims.items()}
+    ents = [moved_entity(e, ((s, 0.0), (0.0, -s if mirrored else s))) for e in model.entities]
     plane = (tuple(new_o), tuple(new_x / np.linalg.norm(new_x)), tuple(new_n / np.linalg.norm(new_n)))
-    return model.evolve(plane=plane, entities=ents, constraints=cons, dims=dims, provenance=None)
+    return model.evolve(plane=plane, entities=ents, provenance=None, **moved_constraints(model, s, mirrored))
 
 
 def _planar(m4: np.ndarray, what: str) -> tuple[np.ndarray, np.ndarray, float, bool, float]:
@@ -447,30 +412,45 @@ def _planar(m4: np.ndarray, what: str) -> tuple[np.ndarray, np.ndarray, float, b
 
 
 def _flat(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
-    lin2, t2, s, mirrored, dz = _planar(m4, "flat")
+    lin2, t2, s, _, dz = _planar(m4, "flat")
     if abs(dz) > 1e-9:
         raise CadError("E_PARAM_RANGE", "flat models lie in z = 0", "move them in x and y only", param="translate_mm")
-    # lin2 = s R(theta) M with M = diag(1, -1) when mirrored: theta from lin2 M
-    base = lin2 @ np.diag([1.0, -1.0]) if mirrored else lin2
-    theta = math.atan2(base[1, 0], base[0, 0])
-    layers = {k: [_entity_2d(e, lin2, t2, s, theta, mirrored) for e in v] for k, v in model.layers.items()}
-    return model.evolve(layers=layers, provenance=None)
+    layers = {k: [moved_entity(e, lin2, t2) for e in v] for k, v in model.layers.items()}
+    meta = dict(model.meta)
+    if "schedule" in meta:  # where draw.auto_dims and draw.gdt put the next table, and the height of its letters
+        *at, height = meta.pop("schedule")
+        # Letters stay upright. In a turned or mirrored drawing they would lie over other lines there, so the next table
+        # looks for a free place again.
+        if np.allclose(lin2, s * np.eye(2)):
+            table = moved_entity({"at": at, "h_mm": height}, lin2, t2)
+            meta["schedule"] = [*table["at"], table["h_mm"]]
+    if meta.get("thickness_mm") is not None:  # of an unfolded sheet
+        meta["thickness_mm"] *= s
+    return model.evolve(layers=layers, meta=meta, provenance=None)
 
 
 def _toolpath(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
-    lin2, t2, s, _, dz = _planar(m4, "toolpath")
+    lin2, t2, s, mirrored, dz = _planar(m4, "toolpath")
     if abs(s - 1.0) > 1e-9:
         raise CadError("E_PARAM_RANGE", "toolpaths cannot be scaled", "use scale=1", param="scale")
     cols = {k: np.asarray(v) for k, v in model.cols.items()}
-    for a, b in (("x0_mm", "y0_mm"), ("x1_mm", "y1_mm")):
+    # the centre of an arc is given from its start, so that it turns with the path but does not shift
+    for a, b, shift in (("x0_mm", "y0_mm", t2), ("x1_mm", "y1_mm", t2), ("i_mm", "j_mm", 0.0)):
         if a in cols and b in cols:
-            xy = np.column_stack([cols[a], cols[b]]) @ lin2.T + t2
+            xy = np.column_stack([cols[a], cols[b]]) @ lin2.T + shift
             cols[a], cols[b] = xy[:, 0], xy[:, 1]
     for key in ("z0_mm", "z1_mm"):
         if key in cols:
             cols[key] = cols[key] + dz
+    if mirrored and "arc" in cols:  # 2 is clockwise, 3 is counter-clockwise, 0 is no arc
+        cols["arc"] = np.where(cols["arc"] == 0, 0, 5 - cols["arc"])
+    if mirrored and "sweep_rad" in cols:
+        cols["sweep_rad"] = 0.0 - cols["sweep_rad"]
+    header = dict(model.header)
+    if "safe_z_mm" in header:
+        header["safe_z_mm"] += dz
     plate = None if model.plate_transform is None else m4 @ np.asarray(model.plate_transform)
-    return model.evolve(cols=cols, plate_transform=plate, provenance=None)
+    return model.evolve(cols=cols, header=header, plate_transform=plate, provenance=None)
 
 
 def _asm(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:

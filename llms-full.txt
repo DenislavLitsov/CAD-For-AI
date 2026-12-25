@@ -4981,6 +4981,22 @@ requests clockwise rotation. Default preview rates serve only to illustrate
 path time. The operations do not compensate for runout, fixture geometry,
 tool deflection or machine dynamics.
 
+## Turn or mirror a path
+
+[model.transform](../ops/model.transform.md) turns a path about Z and mirrors it in X or Y,
+for example to run an imported program on a part that lies the other way round:
+`{"model":"readback@v1","rotate_deg":[0,0,90],"save_as":"turned"}`. The centres of arcs
+turn with the path. A mirror swaps G2 and G3 as well.
+
+- A mirrored path cuts the other way round. Climb milling becomes conventional milling,
+  because the spindle keeps its sense. The reply says so. Plan the path on a mirrored part
+  instead when the direction of the cut matters.
+- `cam.post` refuses a path that does not start at the work origin. Turn and mirror the path
+  about the origin, without `about_mm` and `translate_mm`. To shift the job, set the origin on
+  the machine or move the part before making the path. The refusal names the place: a path
+  that was mirrored about x = 30 starts at (60, 0, 0). Mirror it about x = 0 instead and set
+  the origin of the machine at (60, 0, 0).
+
 ## NC file subset
 
 The reader tracks millimetres or inches, absolute or incremental positions,
@@ -5087,6 +5103,8 @@ Conventions both kernels share:
 - Sketch entities keep ids `e<k>` for selection and may carry a `key` (sketch.rect: `n e s w`), the edge id that
   extruded sides are named by (`plate.side[n]`). Where three or more entities meet, profiles are the faces of the
   drawing, whatever the entity order.
+- `kernel.sketch.moved_entity` moves, turns, mirrors and scales the entities of sketches and drawings. `ENTITY_FIELDS`
+  says for each field whether it is a place, a length or an angle. A field that is not listed there stays as it is.
 - A B-rep solid whose faces point inwards is not a valid solid: `BrepModel.check()` reports it and
   `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`); inside-out meshes are rejected when built.
 
@@ -8627,6 +8645,12 @@ distance (`axis: x|y`) angle radius diameter length on. Drawn coordinates are th
 - `dof` = unknowns - rank(J); `free` names moving entities or points. Contradictions raise `E_SKETCH_CONFLICT`
   naming the set (largest residuals first in `candidates`); `require=well` raises `E_SKETCH_UNDER`; `sketch.info`
   says `inconsistent` instead.
+- `model.transform` keeps a sketch constrained, so a dimension can be changed afterwards. Named lengths that a
+  constraint uses are scaled, whatever their name, and `at_mm` goes along. Entries that no constraint uses are scaled
+  only when the name ends in `_mm`; the summary names the others. When a length and an angle share one name, the length
+  gets an entry of its own (`a` -> `a_mm`) and the summary says so. After a mirror the ends of an arc change their names
+  (`p0` is `p1`, because arcs run counter-clockwise), the two points of a `distance` along y change places, and the
+  angle of a line to +x changes its sign (the summary names it).
 - `sketch.info` joins open ends within 1e-6 mm. When straight segments already form exact closed chains,
   distinct crossings can lie closer than this distance. Crossings use the even-odd fill of `mesh.extrude`.
   Each boundary crossing switches between material and empty space.
@@ -8651,6 +8675,12 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
   `draw.gdt` save the next version of the drawing in `target`; `draw.sheet` and `draw.kerf` save `<target>-sheet` and
   `<target>-kerf`. `draw.auto_dims` leaves a drawing that it has dimensioned already as it is.
 - B-reps: exact hidden-line removal. Meshes: feature edges and silhouettes, hidden per 0.5 mm piece.
+- `model.transform scale` changes the size of the part of a drawing: its dimensions state the new lengths, texts keep
+  their words, and the thickness of an unfolded sheet is scaled too. To cut the scaled outline from the same plate, pass
+  the `thickness_mm` of the plate to `check.laser`. To show the same part at another size, use `scale` of `draw.views`
+  or `draw.sheet`.
+- Texts stay upright and keep their words when a drawing is turned or mirrored. The hole table of `draw.auto_dims` gives
+  the old X and Y then: turn or mirror the part instead and draw it again.
 - `draw.kerf`: each contour moves kerf/2 (round corners): contours closer than the kerf overlap
   (`SKETCH_KERF_GAP`), holes narrower than it are left out (`SKETCH_KERF_HOLE_LOST`); open contours are
   `E_GEOM_EMPTY` naming the end.
@@ -8683,6 +8713,9 @@ distance among the input observations. A curve can overshoot between widely spac
 Use `sketch.info` to check loops and crossings before passing the saved revision as
 `profile` to `part.extrude`. The B-rep uses the cubic segments. Polygonal profiles and
 the display use chords sampled at the finer of the fit and project tessellation tolerances.
+`model.transform` moves the segments and the chords. A scale also multiplies the distance
+between them, so scale the points before the fit when `mesh.extrude` or a DXF file needs
+the tolerance.
 
 Open paths use natural cubic end conditions. A periodic profile has matching position and
 tangent across the seam. Repeating the first point is optional for a closed profile.
@@ -17652,6 +17685,7 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Returns files.out in the common linear and XY arc subset. Checks readback endpoints, feeds and modes before publishing the single-tool NC file. Review origin, speed, tools and clearances in a simulator.
+The path must start at the work origin, so turn and mirror it about the origin only. To shift a job, move the part before making the path or set the origin on the machine.
 
 [Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GCODE_PARSE`, `W_ESTIMATE`.
 
@@ -35450,9 +35484,9 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Tags and intents stay on their faces, also those set by a direction or a point, and directions in intents
-turn with the part. Numbered pieces of a face (top~1) keep their numbers.
-Assemblies move rigidly; flat drawings and toolpaths stay in xy.
+Tags and intents stay on their faces; their directions and points move too. Pieces of a face (top~1) keep
+their numbers. Assemblies move rigidly; drawings and toolpaths stay in xy.
+cam.post refuses shifted paths: set the origin on the machine.
 
 ## Example 1
 
@@ -35518,6 +35552,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/model/test_transform.py::test_rotation_order_and_axis_angle`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
 - [`tests/ops/model/test_transform.py::test_every_kind`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
 - [`tests/ops/model/test_transform.py::test_brep_keeps_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
+- [`tests/ops/model/test_transform.py::test_a_part_from_a_moved_fitted_outline_is_the_moved_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
+- [`tests/ops/model/test_transform_constraints.py::test_the_constraints_fit_the_moved_drawing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform_constraints.py)
+- [`tests/ops/cam/test_nc.py::test_the_posted_file_of_a_moved_path_is_the_moved_file`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cam/test_nc.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.transform --format json`
 

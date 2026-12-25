@@ -29,6 +29,7 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Returns files.out in the common linear and XY arc subset. Checks readback endpoints, feeds and modes before publishing the single-tool NC file. Review origin, speed, tools and clearances in a simulator.
+The path must start at the work origin, so turn and mirror it about the origin only. To shift a job, move the part before making the path or set the origin on the machine.
 
 [Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GCODE_PARSE`, `W_ESTIMATE`.
 

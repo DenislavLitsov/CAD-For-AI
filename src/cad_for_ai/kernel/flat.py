@@ -2,7 +2,8 @@
 
 Entity: {"id": "e0", "type": "line", "p0", "p1"} | {"type": "arc", "c", "r", "a0_deg", "a1_deg"} |
 {"type": "circle", "c", "r"} | {"type": "polyline", "pts", "closed"} | {"type": "text", "at", "h_mm", "s"} |
-{"type": "dim", "p0", "p1", "value_mm"}; ids are unique per layer and selected as LAYER/e<k>.
+{"type": "dim", "p0", "p1", "value_mm"}; ids are unique per layer and selected as LAYER/e<k>. kernel.sketch has the list
+of all fields (ENTITY_FIELDS) and moves the entities (moved_entity).
 
 regions(layer) chains lines, arcs and open polylines end to end into closed loops (as sketches do, arcs at 0.01 mm
 sagitta) and combines the loops with the even-odd rule, so a loop inside another is a hole whatever its orientation.

@@ -480,6 +480,7 @@ def post(ctx: Ctx, toolpath: ToolpathIn, controller: Literal["grbl", "linuxcnc",
 
     Notes:
         Returns files.out in the common linear and XY arc subset. Checks readback endpoints, feeds and modes before publishing the single-tool NC file. Review origin, speed, tools and clearances in a simulator.
+        The path must start at the work origin, so turn and mirror it about the origin only. To shift a job, move the part before making the path or set the origin on the machine.
     """
     from cad_for_ai.lib.cam import nc
 

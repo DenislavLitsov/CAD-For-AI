@@ -12,7 +12,7 @@ import numpy as np
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Result
-from cad_for_ai.kernel.sketch import SketchModel, entity_loops
+from cad_for_ai.kernel.sketch import SketchModel, entity_loops, moved_entity
 from cad_for_ai.lib.sketch.entities import FIXED, normalise_entities, slot_entities
 
 _FIX = "provide one closed board perimeter with disjoint internal cutouts"
@@ -267,21 +267,6 @@ def _idf(text, drills):
     return thickness, output, False
 
 
-def _flip(entity):
-    def point(p):
-        return [p[0], -p[1]]
-
-    item = entity.copy()
-    for key in ("p0", "p1", "c"):
-        if key in item:
-            item[key] = point(item[key])
-    if item["type"] == "arc":
-        item["a0_deg"], item["a1_deg"] = -item["a1_deg"], -item["a0_deg"]
-    if "pts" in item:
-        item["pts"] = [point(p) for p in item["pts"]]
-    return item
-
-
 def board(ctx: Ctx, path: str, drills: bool, vias: bool, flip: bool) -> Result:
     from shapely import Polygon
 
@@ -313,7 +298,7 @@ def board(ctx: Ctx, path: str, drills: bool, vias: bool, flip: bool) -> Result:
             if key in circles:
                 continue
             circles.add(key)
-        entities.append(_flip(e) if flip else e)
+        entities.append(moved_entity(e, ((1, 0), (0, -1))) if flip else e)
     if not entities:
         raise CadError("E_GEOM_EMPTY", "no board outline", _FIX)
     if len(entities) > 10000:

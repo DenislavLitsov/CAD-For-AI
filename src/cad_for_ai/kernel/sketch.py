@@ -1,9 +1,11 @@
 """Sketch kernel (section 4.10.5): 2D entities and constraints on a plane, with solved coordinates and profiles.
 
 Entities: {"id": "e0", "type": "line", "p0": [x, y], "p1": [x, y]}; arc: c, r, a0_deg, a1_deg (counter-clockwise
-from a0 to a1); circle: c, r; point: p; polyline: pts, closed; spline: pts (fit). Ids "e<k>" are ENTITY_IDs (4.9);
+from a0 to a1); circle: c, r; point: p; polyline: pts, closed; spline: pts (fit; a fitted one has its exact cubics as
+cubic_poles_mm and cubic_knots). Ids "e<k>" are ENTITY_IDs (4.9);
 an entity with "construction": true is not part of any profile. Constraints:
 {"id": "c3", "type": "distance", "refs": ["e0.p0", "e1"], "value_mm": 20}.
+ENTITY_FIELDS lists every field with what a move does to it. moved_entity moves the entities of sketches and drawings.
 
 Profiles: circles and closed polylines are loops by themselves; lines, arcs and open polylines chain end to end
 (within 1e-6 mm) into loops; loops nest by even-odd containment (a loop inside an odd number of others is a hole);
@@ -21,7 +23,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -35,6 +37,7 @@ from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.model import Model, atomic_write_bytes, canonical_json, register_model_kind, to_jsonable
 
 __all__ = [
+    "ENTITY_FIELDS",
     "Profile2D",
     "SketchModel",
     "arc_table",
@@ -42,6 +45,8 @@ __all__ = [
     "entity_edges",
     "entity_loops",
     "loop_area",
+    "moved_constraints",
+    "moved_entity",
     "nest_loops",
 ]
 
@@ -73,6 +78,81 @@ def edge_key(entity: Mapping[str, Any]) -> str:
     if isinstance(key, str) and key and key.isascii() and key.isprintable() and not set(key) & _KEY_FORBIDDEN:
         return key
     return str(entity.get("id", ""))
+
+
+# --- moving entities (shared with kernel.flat) -----------------------------------------------------------------------
+
+# What each field of a sketch or drawing entity is, and so what a move does to it. A field that is missing here would
+# stay behind when the others move: list every field that an operation writes.
+ENTITY_FIELDS: Mapping[str, str] = MappingProxyType(
+    {
+        "p0": "point",
+        "p1": "point",
+        "p": "point",
+        "c": "point",
+        "at": "point",
+        "pts": "points",
+        "cubic_poles_mm": "points",
+        "r": "length",
+        "h_mm": "length",
+        "value_mm": "stated length",  # what a dimension says, whatever the scale it is drawn at
+        "a0_deg": "angle",
+        "a1_deg": "angle",
+        # neither a place nor a size
+        "id": "plain",
+        "type": "plain",
+        "key": "plain",
+        "construction": "plain",
+        "closed": "plain",
+        "cubic_knots": "plain",  # the parameter along the curve, whose shape does not depend on its scale
+        "s": "plain",
+        "bold": "plain",
+        "role": "plain",
+        "label": "plain",
+        "part": "plain",
+        "ref": "plain",
+    }
+)
+
+
+def moved_entity(
+    entity: Mapping[str, Any],
+    linear: Sequence[Sequence[float]],
+    shift: Sequence[float] = (0.0, 0.0),
+    *,
+    paper: bool = False,
+    tidy: Callable[[float], float] | None = None,
+) -> dict[str, Any]:
+    """The entity with every point p at `linear` p + `shift`. linear (2 x 2) is a turn times a scale, with or without a
+    mirror. Arcs stay counter-clockwise: a mirrored one starts where it ended before.
+
+    paper: the drawing is shown at another scale, the part stays as it is, and so do the lengths that dimensions state.
+    tidy: rounds the coordinates."""
+    a, b, c, d = (float(w) for row in linear for w in row)
+    u, v = map(float, shift)
+    scale, turn, mirrored = math.hypot(a, c), math.degrees(math.atan2(c, a)), a * d < b * c
+    if abs(scale - 1.0) < 1e-12:  # the last digit of a turn: nothing is scaled
+        scale = 1.0
+
+    def place(p: Sequence[Any]) -> list[float]:
+        x, y = float(p[0]), float(p[1])
+        q = [a * x + b * y + u + 0.0, c * x + d * y + v + 0.0]
+        return q if tidy is None else [tidy(w) for w in q]
+
+    out = dict(entity)
+    for key, value in entity.items():
+        kind = ENTITY_FIELDS.get(key)
+        if kind == "point":
+            out[key] = place(value)
+        elif kind == "points":
+            out[key] = [place(p) for p in value]
+        elif kind == "length" or (kind == "stated length" and not paper):
+            out[key] = float(value) * scale
+        elif kind == "angle":
+            out[key] = (turn - float(value) if mirrored else float(value) + turn) + 0.0
+    if mirrored and "a0_deg" in out:
+        out["a0_deg"], out["a1_deg"] = out["a1_deg"], out["a0_deg"]
+    return out
 
 
 # --- loops from entities (shared with kernel.flat) -------------------------------------------------------------------
@@ -542,6 +622,67 @@ class SketchModel(Model):
         )
 
 
+_OTHER_END = {"p0": "p1", "p1": "p0"}
+
+
+def moved_constraints(sketch: SketchModel, scale: float, mirrored: bool) -> dict[str, Any]:
+    """The constraints, dims and solve record of a sketch whose entities are multiplied by `scale` and, when mirrored,
+    turned over in v: they fit the new drawing as the present ones fit this one.
+
+    A value that names a dimension keeps the name, and the dimension is scaled, whatever it is called. When the uses of
+    one name need different values (a length and an angle), the name stays with those whose value does not change. The
+    others get an entry of their own: <name>_mm, or <name>_mirrored for the angle of a line to +x. Dimensions that
+    nothing uses are scaled when their name ends in _mm."""
+    arcs = {str(e.get("id")) for e in sketch.entities if e.get("type") == "arc"} if mirrored else set()
+
+    def ref(point: Any) -> Any:  # a mirrored arc starts where it ended before
+        eid, _, end = str(point).partition(".")
+        return f"{eid}.{_OTHER_END[end]}" if eid in arcs and end in _OTHER_END else point
+
+    constraints = [dict(c) for c in sketch.constraints]
+    values: list[tuple[dict[str, Any], str, float]] = []  # constraint, key of its value, factor of the value
+    for c in constraints:
+        refs = [c["refs"]] if isinstance(c.get("refs"), str) else list(c.get("refs") or ())
+        if mirrored and refs:
+            c["refs"] = [ref(r) for r in refs]
+            if c.get("axis") == "y":  # measured from the first point to the second, with a sign: they change places
+                c["refs"].reverse()
+        if c.get("at_mm") is not None:
+            x, y = c["at_mm"]
+            c["at_mm"] = [x * scale + 0.0, (-y if mirrored else y) * scale + 0.0]
+        angle = c.get("type") == "angle"
+        key = "value_deg" if angle else "value_mm"
+        key = key if key in c else "value"
+        if c.get(key) is not None:
+            values.append((c, key, (-1.0 if mirrored and len(refs) == 1 else 1.0) if angle else scale))
+    uses: dict[str, set[float]] = {}
+    for c, key, by in values:
+        if isinstance(c[key], str):
+            uses.setdefault(c[key], set()).add(by)
+        elif by != 1.0:
+            c[key] = c[key] * by + 0.0
+    dims = {k: v * scale if k.endswith("_mm") and k not in uses else v for k, v in sketch.dims.items()}
+    names: dict[tuple[str, float], str] = {}
+    for name in [n for n in uses if n in dims]:
+        for k, by in enumerate(sorted(uses[name], key=(1.0, scale, -1.0).index)):
+            new = name if k == 0 else _free_name(name + ("_mm" if by == scale else "_mirrored"), dims)
+            names[name, by] = new
+            dims[new] = sketch.dims[name] * by + 0.0
+    for c, key, by in values:
+        c[key] = names.get((c[key], by), c[key])
+    solve = dict(sketch.solve)
+    if "free" in solve:
+        solve["free"] = [ref(r) for r in solve["free"]]
+    if "residual_mm" in solve:
+        solve["residual_mm"] = solve["residual_mm"] * scale
+    return {"constraints": constraints, "dims": dims, "solve": solve}
+
+
+def _free_name(name: str, taken: Mapping[str, Any]) -> str:
+    """name, else name_2, name_3, ...: the first that is not taken."""
+    return next(n for n in itertools.chain([name], (f"{name}_{k}" for k in itertools.count(2))) if n not in taken)
+
+
 def _outers_overlap(outers: Sequence[np.ndarray]) -> bool:
     """True when two outer loops (polylines) share area: they cross, or one repeats the other (nested loops were
     made holes by _nest_indices already)."""
@@ -645,6 +786,18 @@ def _cubic_edge(ent: Mapping[str, Any]) -> Any:
         or not np.all(np.diff(times) > 0)
     ):
         raise CadError("E_MODEL_INVALID", "invalid cubic spline definition", "rebuild with sketch.spline_fit")
+    # The drawing begins where the curve does, holds the ends of its cubics and stays in the box of the control points.
+    drawn = np.asarray(ent["pts"], dtype=float)
+    gaps = [np.abs(drawn[0] - poles[0])]
+    for inner, outer in ((poles[::3], drawn), (drawn, poles)):
+        gaps += [outer.min(axis=0) - inner.min(axis=0), inner.max(axis=0) - outer.max(axis=0)]
+    if np.max(gaps) > 1e-6 * (1.0 + np.ptp(poles, axis=0).max()):
+        raise CadError(
+            "E_MODEL_INVALID",
+            "the exact curve of the outline is not where it is drawn",
+            "an older version has moved the points without the curve: repeat that step (model.transform, draw.sheet) "
+            "with the first outline, or fit it again",
+        )
     points = Array1_gp_Pnt(1, len(poles))
     knots = Array1_double(1, len(times))
     multiplicities = Array1_int(1, len(times))

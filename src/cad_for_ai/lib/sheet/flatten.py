@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from cad_for_ai.kernel.sheet import allowance
+from cad_for_ai.kernel.sketch import moved_entity
 from cad_for_ai.lib.part import failures
 
 if TYPE_CHECKING:
@@ -132,13 +133,7 @@ def _extent(ents: Sequence[dict[str, Any]]) -> tuple[tuple[float, float], tuple[
 
 def _shifted(ent: dict[str, Any], shift: np.ndarray) -> dict[str, Any]:
     """An entity moved by -shift (the blank's lower-left corner to the origin)."""
-    out = dict(ent)
-    for key in ("p0", "p1", "c"):
-        if key in out:
-            out[key] = [_r(out[key][0] - shift[0]), _r(out[key][1] - shift[1])]
-    if "pts" in out:
-        out["pts"] = [[_r(x - shift[0]), _r(y - shift[1])] for x, y in out["pts"]]
-    return out
+    return moved_entity(ent, ((1, 0), (0, 1)), -shift, tidy=_r)
 
 
 def _numbered(ents: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

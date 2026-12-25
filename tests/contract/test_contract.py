@@ -12,6 +12,8 @@ import pytest
 
 from cad_for_ai.core.op import acceptance
 from cad_for_ai.core.schema import analyze, sig_line
+from cad_for_ai.kernel.sketch import ENTITY_FIELDS
+from cad_for_ai.kernel.toolpath import COLUMN_DTYPES
 from cad_for_ai.plugins import contract
 from cad_for_ai.testing.contract import (
     assert_errors,
@@ -67,16 +69,33 @@ def _spec(name: str) -> Any:
     return spec
 
 
+# The columns of toolpaths beside those of kernel.toolpath. model.transform moves places, turns the centres of arcs and
+# leaves the rest as it is.
+PATH_COLUMNS = {*COLUMN_DTYPES, "arc", "i_mm", "j_mm", "sweep_rad", "spindle", "slicer_width_mm"}
+
+
+def _strangers(records: list[Any]) -> tuple[set[str], set[str]]:
+    """(fields of drawn entities, columns of toolpaths) in the models of the runs that model.transform does not know."""
+    models = [r.env.model(role) for r in records if r.env is not None and r.env.ok for role in r.env.models]
+    layers = [m.entities for m in models if m.kind == "sketch"]
+    layers += [entities for m in models if m.kind == "flat" for entities in m.layers.values()]
+    fields = {field for entities in layers for entity in entities for field in entity}
+    columns = {column for m in models if m.kind == "toolpath" for column in m.cols}
+    return fields - set(ENTITY_FIELDS), columns - PATH_COLUMNS
+
+
 @pytest.mark.parametrize("name", RUNNABLE)
 def test_run_and_geometry(name: str, ws: Any) -> None:
     """Every example runs twice in-process: within its cost class, no output on file descriptor 1, writes only in
     the workspace or temp dirs, threads within ctx.cpus, declared metrics, JSON-safe, envelope <= 600 tokens,
-    summary <= 160 ASCII chars, expect within tolerance, identical envelopes; produced models are valid."""
+    summary <= 160 ASCII chars, expect within tolerance, identical envelopes; produced models are valid. Sketches,
+    drawings and toolpaths have only fields that model.transform knows, so that none stays behind when they move."""
     spec = _spec(name)
     records: list[Any] = []
     problems = contract.check_run(spec, workspace=Path(ws.root), records=records)
     problems += contract.check_geometry(spec, records, workspace=Path(ws.root))
     assert_no_problems(problems, what=name)
+    assert _strangers(records) == (set(), set()), "say in ENTITY_FIELDS, or here, what a move does to the new field"
 
 
 @pytest.mark.parametrize("name", RUNNABLE)

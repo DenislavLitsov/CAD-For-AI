@@ -75,6 +75,8 @@ Conventions both kernels share:
 - Sketch entities keep ids `e<k>` for selection and may carry a `key` (sketch.rect: `n e s w`), the edge id that
   extruded sides are named by (`plate.side[n]`). Where three or more entities meet, profiles are the faces of the
   drawing, whatever the entity order.
+- `kernel.sketch.moved_entity` moves, turns, mirrors and scales the entities of sketches and drawings. `ENTITY_FIELDS`
+  says for each field whether it is a place, a length or an angle. A field that is not listed there stays as it is.
 - A B-rep solid whose faces point inwards is not a valid solid: `BrepModel.check()` reports it and
   `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`); inside-out meshes are rejected when built.
 

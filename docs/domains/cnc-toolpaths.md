@@ -70,6 +70,22 @@ requests clockwise rotation. Default preview rates serve only to illustrate
 path time. The operations do not compensate for runout, fixture geometry,
 tool deflection or machine dynamics.
 
+## Turn or mirror a path
+
+[model.transform](../ops/model.transform.md) turns a path about Z and mirrors it in X or Y,
+for example to run an imported program on a part that lies the other way round:
+`{"model":"readback@v1","rotate_deg":[0,0,90],"save_as":"turned"}`. The centres of arcs
+turn with the path. A mirror swaps G2 and G3 as well.
+
+- A mirrored path cuts the other way round. Climb milling becomes conventional milling,
+  because the spindle keeps its sense. The reply says so. Plan the path on a mirrored part
+  instead when the direction of the cut matters.
+- `cam.post` refuses a path that does not start at the work origin. Turn and mirror the path
+  about the origin, without `about_mm` and `translate_mm`. To shift the job, set the origin on
+  the machine or move the part before making the path. The refusal names the place: a path
+  that was mirrored about x = 30 starts at (60, 0, 0). Mirror it about x = 0 instead and set
+  the origin of the machine at (60, 0, 0).
+
 ## NC file subset
 
 The reader tracks millimetres or inches, absolute or incremental positions,

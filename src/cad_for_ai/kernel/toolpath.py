@@ -3,7 +3,9 @@ cnc or laser; produced by gcode.read, slice.run and cam.* operations.
 
 Columns: layer i4, x0_mm, y0_mm, x1_mm, y1_mm, z0_mm, z1_mm, feature u1 (index into FEATURES), run i4, object i2,
 feed_mm_s, kind u1 (0 travel 1 extrude/cut 2 retract 3 wipe); fdm adds e_mm3 (after every flow multiplier),
-width_mm (from volume) and height_mm; cnc adds tool i2 and spindle_rpm f4. Coordinates, feeds and fdm values are
+width_mm (from volume) and height_mm; cnc adds tool i2 and spindle_rpm f4, and paths that can hold arcs have arc (0,
+or 2 clockwise and 3 counter-clockwise), i_mm and j_mm (the centre from the start of the move), sweep_rad (> 0
+counter-clockwise) and spindle (1 clockwise, -1 the other way, 0 off). Coordinates, feeds and fdm values are
 float64. Stored as <stem>.npz (columns) + <stem>.json (header) + <stem>.meta.json.
 """
 

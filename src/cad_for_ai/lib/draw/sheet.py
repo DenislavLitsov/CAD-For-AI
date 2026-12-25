@@ -93,11 +93,8 @@ def bounds(layers: dict) -> tuple[float, float, float, float]:
 def place(layers: dict, factor: float, dx: float, dy: float) -> dict:
     def transform(entity: dict) -> dict:
         item = move_entity(entity, factor, dx, dy)
-        if entity["type"] == "point":
-            x, y = entity["p"]
-            item["p"] = [factor * x + dx, factor * y + dy]
         if entity["type"] in ("text", "dim"):
-            item["h_mm"] = factor * entity.get("h_mm", 2.5)
+            item.setdefault("h_mm", factor * 2.5)
         return item
 
     return {key: [transform(e) for e in ents] for key, ents in layers.items()}

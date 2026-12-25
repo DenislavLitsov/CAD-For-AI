@@ -1,9 +1,11 @@
 """Metamorphic tests of the sketch package (section 12.1): areas are invariant under rigid motions and mirroring,
-scale with the square of the size, and offsets of convex outlines follow Steiner's formula A + P d + pi d^2."""
+scale with the square of the size, and offsets of convex outlines follow Steiner's formula A + P d + pi d^2.
+Constraints move with the entities."""
 
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 from hypothesis import assume, given, settings
@@ -134,6 +136,76 @@ def test_nearly_retraced_edges_keep_distinct_crossings(gap: float) -> None:
             s = summarise(moved)
             assert s.graph.even_odd and len(s.graph.crossings) == 5
             assert s.area_mm2 == approx(ref * scale**2, rel=1e-10)
+
+
+def _missing(entities: list[dict], constraints: list[dict], dims: dict[str, float]) -> list[list[float]]:
+    """By how much the drawing misses each constraint (mm, for angles rad), as the solver sees it."""
+    from cad_for_ai.lib.sketch import solver
+
+    _, cons = solver.normalise_constraints(constraints, entities, dims)
+    lay = solver._layout(entities)
+    var, modes = solver._Vars(lay, lay.x0), solver._initial_modes(cons, lay)
+    return [
+        [abs(r.v) / (lay.size if c.type == "angle" else 1.0) for r in solver._residuals(c, var, lay, lay.x0, modes)]
+        for c in cons
+    ]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_constraints_miss_a_moved_drawing_by_the_same(seed: int) -> None:
+    """Every constraint on every combination of entities and named points that the solver takes, on a random drawing
+    that does not satisfy it. After a move, a turn, a scale and a mirror each one is missed by as much as before, times
+    the scale. Lengths and angles share three names, so that some need an entry of their own."""
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.meshops.pattern import apply, matrix
+    from cad_for_ai.lib.sketch.entities import point_names
+    from cad_for_ai.lib.sketch.solver import _SIGNATURES
+
+    rng = random.Random(seed)
+
+    def xy() -> list[float]:
+        return [rng.uniform(-30, 30), rng.uniform(-30, 30)]
+
+    def drawn(kind: str) -> dict:
+        start = rng.uniform(-400, 400)
+        fields = {
+            "line": {"p0": xy(), "p1": xy()},
+            "arc": {"c": xy(), "r": rng.uniform(1, 20), "a0_deg": start, "a1_deg": start + rng.uniform(5, 355)},
+            "circle": {"c": xy(), "r": rng.uniform(1, 20)},
+            "point": {"p": xy()},
+        }
+        return {"type": kind, **fields.get(kind, {"pts": [xy(), xy(), xy()], "closed": rng.random() < 0.5})}
+
+    kinds = {
+        "line": ["line"],
+        "circle": ["arc", "circle"],
+        "curve": ["polyline", "spline"],
+        "pt": ["line", "arc", "arc", "circle", "point", "polyline", "spline"],
+    }
+    entities, constraints, dims = [], [], {"a": 17.0, "b": 41.0, "c_mm": 23.0}
+    for kind, slots in ((t, s) for t, signatures in _SIGNATURES.items() for s in signatures):
+        refs = []
+        for slot in slots:
+            entity = {"id": f"e{len(entities)}", **drawn(rng.choice(kinds[slot]))}
+            entities.append(entity)
+            refs.append(entity["id"] + (f".{rng.choice(point_names(entity))}" if slot == "pt" else ""))
+        con = {"type": kind, "refs": refs}
+        if kind in ("distance", "radius", "diameter", "length", "angle"):
+            con["value_deg" if kind == "angle" else "value_mm"] = rng.choice([*dims, rng.uniform(1, 90)])
+        if kind == "distance" and slots == ("pt", "pt"):
+            con["axis"] = "y"
+        if kind == "fix" and slots == ("pt",):
+            con["at_mm"] = xy()
+        constraints.append(con)
+    entities = normalise_entities(entities)
+    scale = rng.choice([1.0, 2.0, 25.4])
+    m4 = matrix((1, 2, 3), [rng.uniform(-180, 180) for _ in "xyz"], scale=scale, mirror="xyz"[seed % 3])
+    sketch = SketchModel(entities=entities, constraints=constraints, dims=dims)
+    moved = apply(sketch, m4, feature="moved")
+    before = _missing(entities, constraints, dims)
+    after = _missing([dict(e) for e in moved.entities], [dict(c) for c in moved.constraints], dict(moved.dims))
+    for con, old, new in zip(constraints, before, after, strict=True):
+        assert new == approx([v * (1.0 if con["type"] == "angle" else scale) for v in old], abs=1e-9 * scale), con
 
 
 def _overlapping_sides(pts: list[tuple[float, float]]) -> bool:

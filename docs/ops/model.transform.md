@@ -31,9 +31,9 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Tags and intents stay on their faces, also those set by a direction or a point, and directions in intents
-turn with the part. Numbered pieces of a face (top~1) keep their numbers.
-Assemblies move rigidly; flat drawings and toolpaths stay in xy.
+Tags and intents stay on their faces; their directions and points move too. Pieces of a face (top~1) keep
+their numbers. Assemblies move rigidly; drawings and toolpaths stay in xy.
+cam.post refuses shifted paths: set the origin on the machine.
 
 ## Example 1
 
@@ -99,5 +99,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/model/test_transform.py::test_rotation_order_and_axis_angle`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
 - [`tests/ops/model/test_transform.py::test_every_kind`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
 - [`tests/ops/model/test_transform.py::test_brep_keeps_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
+- [`tests/ops/model/test_transform.py::test_a_part_from_a_moved_fitted_outline_is_the_moved_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform.py)
+- [`tests/ops/model/test_transform_constraints.py::test_the_constraints_fit_the_moved_drawing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_transform_constraints.py)
+- [`tests/ops/cam/test_nc.py::test_the_posted_file_of_a_moved_path_is_the_moved_file`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cam/test_nc.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.transform --format json`

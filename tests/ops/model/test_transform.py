@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
 
+from cad_for_ai import save
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.registry import active
 from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
 from cad_for_ai.kernel.flat import FlatModel
 from cad_for_ai.kernel.pointcloud import PointCloudModel
 from cad_for_ai.kernel.select import select
 from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, ToolpathModel
+from cad_for_ai.lib.draw.sheet import bounds
+from cad_for_ai.lib.meshops.pattern import matrix
 from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
@@ -49,6 +54,14 @@ def test_rotation_order_and_axis_angle() -> None:
     with pytest.raises(CadError) as info:
         call("model.transform", model="fixture:cube", angle_deg=30)
     assert info.value.code == "E_PARAM_MISSING" and info.value.param == "axis"
+
+
+def test_the_description_says_in_which_order_the_steps_come() -> None:
+    """An agent reads the short description, which has room for 350 tokens. Notes that are too long push the explanations
+    of the parameters out of it, and only those say that the mirror comes first and the move last."""
+    text = active().describe("model.transform").text()
+    for doc in ("negate x, y or z (first)", "extrinsic x, y, z turns", "(after rotate_deg)", "move (last)"):
+        assert doc in text
 
 
 def test_every_kind() -> None:
@@ -137,3 +150,177 @@ def test_points_planes_and_axes_move_with_the_part(fixture: str) -> None:
     tilted = call("model.transform", model=model, rotate_deg=[30, 0, 0]).models["out"]
     assert set(tilted.tags) == {"spot", "lid", "hinge"}
     assert select(tilted, "lid").geometry["normal"] == pytest.approx((0, -0.5, 0.75**0.5))
+
+
+MOVES = {
+    "scaled": {"scale": 2},
+    "inches": {"scale": 25.4, "about_mm": (3, 0, 0)},
+    "mirrored x": {"mirror": "x"},
+    "mirrored y": {"mirror": "y"},
+    "mirrored z": {"mirror": "z"},
+    "turned": {"rotate_deg": (0, 0, 35), "translate_mm": (4, -2, 0)},
+    "all at once": {
+        "scale": 0.5,
+        "mirror": "x",
+        "rotate_deg": (20, -35, 50),
+        "about_mm": (5, 6, 7),
+        "translate_mm": (1, 2, 3),
+    },
+}
+
+
+def _fitted(**params: Any) -> SketchModel:
+    """A fitted outline of about 42 x 25 mm, like a comma: it looks different from every side."""
+    t = np.linspace(0, 2 * math.pi, 60, endpoint=False)
+    x = (20 + 6 * np.cos(t - 0.6) + 3 * np.sin(2 * t)) * np.cos(t) + 10
+    y = (12 + 5 * np.sin(t + 0.4)) * np.sin(t) + 6
+    return call("sketch.spline_fit", points_mm=np.column_stack([x, y]).tolist(), closed=True, **params).models["out"]
+
+
+def _box_and_centre(model: Any, m4: np.ndarray | None = None) -> np.ndarray:
+    """The lower corner, the upper corner and the centre of the surface of an exact part or patch whose points went
+    through the 4x4 matrix."""
+    from cad_for_ai.kernel.brep import _triangulate
+
+    verts, tris, _ = _triangulate(model.shape, 0.002, 5.0)
+    p = np.asarray(verts) if m4 is None else np.asarray(verts) @ m4[:3, :3].T + m4[:3, 3]
+    a, b, c = (p[np.asarray(tris)[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    return np.vstack([p.min(axis=0), p.max(axis=0), (a + b + c).T @ area / 3 / area.sum()])
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("name", MOVES)
+def test_a_part_from_a_moved_fitted_outline_is_the_moved_part(name: str) -> None:
+    """A fitted outline holds its exact curve beside the points that are drawn. The part that part.extrude builds from
+    the moved outline has the box and the centre of the part from the first outline, moved by the same matrix, and it
+    fits the outline that sketch.info and mesh.extrude read."""
+    sketch, move = _fitted(plane="xz"), MOVES[name]
+    m4, scale = matrix(**move), move.get("scale", 1)
+    moved = call("model.transform", model=sketch, **move).models["out"]
+    want = _box_and_centre(call("part.extrude", profile=sketch, distance_mm=4).models["out"], m4)
+    part = call("part.extrude", profile=moved, distance_mm=4 * scale).models["out"]
+    assert _box_and_centre(part) == approx(want, abs=0.004 * scale)
+    shown = call("mesh.extrude", profile=moved, height_mm=4 * scale).models["out"]
+    assert np.array(shown.bbox()) == approx(want[:2], abs=0.02 * scale)
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("name", ["scaled", "mirrored x", "all at once"])
+def test_a_surface_and_a_pipe_follow_a_moved_fitted_curve(name: str) -> None:
+    """part.surface_fill in the moved outline gives the moved surface. A pipe along an open fitted curve that was moved
+    together with its round profile is the moved pipe."""
+    move = MOVES[name]
+    m4, scale = matrix(**move), move.get("scale", 1)
+    rail = [[0, 0], [10, 2], [20, 9], [30, 10], [40, 4]]
+    curve = call("sketch.spline_fit", points_mm=rail, tol_mm=0.01, plane="xz").models["out"]
+    ring = call("sketch.circle", r_mm=2, plane="yz").models["out"]
+
+    def shapes(outline: Any, curve: Any, ring: Any) -> list[Any]:
+        filled = call("part.surface_fill", boundary=f"{save(outline, 'outline')}::all")
+        pipe = call("part.sweep", profile=ring, path=f"{save(curve, 'curve')}::all")
+        return [filled.models["out"], pipe.models["out"]]
+
+    first = [_fitted(plane="plane:z=5"), curve, ring]
+    moved = [call("model.transform", model=sketch, **move).models["out"] for sketch in first]
+    for shape, want in zip(shapes(*moved), shapes(*first)):
+        assert _box_and_centre(shape) == approx(_box_and_centre(want, m4), abs=0.004 * scale)
+
+
+@pytest.mark.brep
+def test_a_part_from_a_drawing_with_a_fitted_outline() -> None:
+    """A drawing takes the fitted outline with its exact curve. After a turn and a mirror in its plane, and on a sheet
+    of paper (scaled and moved there), the exact part lies where the drawn points are."""
+    drawing = FlatModel(layers={"CUT": [dict(e) for e in _fitted().entities]})
+    turned = call("model.transform", model=drawing, rotate_deg=[0, 0, 35], mirror="y", scale=2, translate_mm=[9, 4, 0])
+    paper = call("draw.sheet", target=drawing, size="A3", scale=2)
+    for flat in (turned.models["out"], paper.models["out"]):
+        outline = FlatModel(layers={"CUT": flat.layers["CUT"]})
+        part = call("part.extrude", profile=outline, distance_mm=1).models["out"]
+        got = _box_and_centre(part)
+        assert got[0, :2] == approx(np.array(outline.bbox()[0][:2]), abs=0.05)
+        assert got[1, :2] == approx(np.array(outline.bbox()[1][:2]), abs=0.05)
+
+
+def _drawing(op: str, target: Any = None) -> Any:
+    """The top view of the bracket, or the drawing `target`, with the table that draw.auto_dims or draw.gdt adds."""
+    if target is None:
+        target = call("draw.views", model="fixture:bracket", views=["top"]).models["out"]
+    frames = [{"kind": "parallelism", "value_mm": 0.05, "ref": "plate.end", "datums": ["plate.start"]}]
+    params = {"frames": frames} if op == "draw.gdt" else {}
+    return call(op, model="fixture:bracket", target=target, **params).models["out"]
+
+
+@pytest.mark.brep
+def test_a_table_that_is_drawn_later_goes_beside_the_moved_drawing() -> None:
+    """draw.auto_dims notes where the next table goes, below its own. On a drawing that was moved and enlarged, draw.gdt
+    writes its table with larger letters at the moved place, as if the finished drawing had been moved."""
+    move = {"translate_mm": [300, 50, 0], "scale": 3}
+
+    def texts(drawing: Any) -> list[tuple[Any, ...]]:
+        return [(e["s"], *e["at"], e["h_mm"]) for e in drawing.layers["GDT"] if e["type"] == "text"]
+
+    drawing = _drawing("draw.auto_dims")
+    want = texts(call("model.transform", model=_drawing("draw.gdt", drawing), **move).models["out"])
+    got = texts(_drawing("draw.gdt", call("model.transform", model=drawing, **move).models["out"]))
+    assert len(want) > 3 and [t[0] for t in got] == [t[0] for t in want]
+    assert np.array([t[1:] for t in got]) == approx(np.array([t[1:] for t in want]))
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("first", ["draw.auto_dims", "draw.gdt"])
+def test_a_table_that_is_drawn_later_lies_over_nothing(first: str) -> None:
+    """Letters stay upright when a drawing is turned or mirrored, so the place below the first table is not free there.
+    The next table goes beside everything: the box round it does not touch the box round what was drawn before."""
+    drawing = _drawing(first)
+    turns = [{"rotate_deg": [0, 0, angle]} for angle in (90, 180, -90, 35)]
+    for move in (*turns, {"mirror": "x"}, {"mirror": "y"}, {"mirror": "x", "scale": 3, "translate_mm": [300, 50, 0]}):
+        moved = call("model.transform", model=drawing, **move).models["out"]
+        old = len(moved.layers.get("GDT", ()))
+        table = _drawing("draw.gdt", moved).layers["GDT"][old:]
+        (x0, y0, x1, y1), (u0, v0, u1, v1) = bounds(moved.layers), bounds({"GDT": table})
+        assert len(table) > 6 and (u0 > x1 or u1 < x0 or v0 > y1 or v1 < y0), move
+
+
+def test_a_moved_drawing_says_what_its_dimensions_and_texts_mean() -> None:
+    """Scaling makes the part of a drawing larger, not only its picture: a dimension of 10 mm says 20 mm. A text cannot
+    follow, and it is not turned either: "X 15" in a hole table is wrong after a mirror. The reply says so. A drawing
+    that is only moved, or that has no texts, has nothing to say."""
+    dim = {"id": "e0", "type": "dim", "p0": [0, 0], "p1": [10, 0], "value_mm": 10}
+    text = {"id": "e1", "type": "text", "at": [0, 5], "h_mm": 3, "s": "X 15"}
+    drawing = FlatModel(layers={"DIM": [dim, text]})
+
+    def summary(**move: Any) -> str:
+        return envelope("model.transform", model=drawing, **move)["summary"]
+
+    assert summary(scale=2).endswith("; dimensions state new lengths, texts keep their words")
+    out = call("model.transform", model=drawing, scale=2).models["out"].layers["DIM"]
+    assert (out[0]["value_mm"], out[1]["s"]) == (20.0, "X 15")
+    for move in ({"rotate_deg": [0, 0, 90]}, {"axis": "+z", "angle_deg": -30}, {"mirror": "x"}):
+        assert summary(**move).endswith("; texts stay upright and keep their words")
+        assert "texts" not in envelope("model.transform", model="fixture:flat_square", **move)["summary"]
+    for plain in (
+        summary(translate_mm=[5, 0, 0]),
+        envelope("model.transform", model="fixture:flat_square", scale=2)["summary"],
+    ):
+        assert "texts" not in plain and "lengths" not in plain
+
+
+@pytest.mark.brep
+def test_the_thickness_of_an_unfolded_sheet_grows_with_the_pattern() -> None:
+    """A 2 mm sheet made twice as large is 4 mm thick, whether the exact sheet is scaled or its flat pattern. The box
+    does not show that, so the reply says it: check.laser compares the new thickness with the limit of the laser, unless
+    it is told that of another plate."""
+    profile = "fixture:part_rect:w_mm=40,h_mm=30"
+    sheet = call("sheet.base", profile=profile, thickness_mm=2, bend_radius_mm=2).models["out"]
+    pattern = call("sheet.unfold", model=sheet).models["out"]
+    env = envelope("model.transform", model=pattern, scale=2, save_as="twice")
+    assert env["summary"].endswith("; the sheet is 4 mm thick now")
+    unfolded = call("sheet.unfold", model=call("model.transform", model=sheet, scale=2).models["out"]).models["out"]
+    for target in ("twice", unfolded):
+        assert call("check.laser", target=target).data["stock_thickness_mm"] == 4
+    assert call("check.laser", target="twice", thickness_mm=2).data["stock_thickness_mm"] == 2
+    assert "thick" not in envelope("model.transform", model=pattern, rotate_deg=[0, 0, 90])["summary"]
+    dims = call("draw.dims", target=pattern).models["out"]
+    both = "; the sheet is 3.18375 mm thick now; dimensions state new lengths, texts keep their words"
+    assert envelope("model.transform", model=dims, scale=1.591875)["summary"].endswith(both)

@@ -489,30 +489,10 @@ def transform_entities(
     scale: float = 1.0,
 ) -> list[dict[str, Any]]:
     """Entities rotated by angle_deg about the origin, scaled, then moved by offset (scale > 0)."""
-    ca, sa = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
-    ox, oy = float(offset[0]), float(offset[1])
+    from cad_for_ai.kernel.sketch import moved_entity
 
-    def tp(p: Sequence[float]) -> list[float]:
-        x, y = float(p[0]) * scale, float(p[1]) * scale
-        return [ca * x - sa * y + ox + 0.0, sa * x + ca * y + oy + 0.0]
-
-    out = []
-    for ent in entities:
-        rec = dict(ent)
-        t = ent.get("type")
-        if t == "line":
-            rec["p0"], rec["p1"] = tp(ent["p0"]), tp(ent["p1"])
-        elif t in ("arc", "circle"):
-            rec["c"], rec["r"] = tp(ent["c"]), float(ent["r"]) * scale
-            if t == "arc":
-                rec["a0_deg"] = float(ent["a0_deg"]) + angle_deg
-                rec["a1_deg"] = float(ent["a1_deg"]) + angle_deg
-        elif t == "point":
-            rec["p"] = tp(ent["p"])
-        elif t in ("polyline", "spline"):
-            rec["pts"] = [tp(p) for p in ent["pts"]]
-        out.append(rec)
-    return out
+    ca, sa = scale * math.cos(math.radians(angle_deg)), scale * math.sin(math.radians(angle_deg))
+    return [moved_entity(ent, ((ca, -sa), (sa, ca)), offset) for ent in entities]
 
 
 # --- intersections ------------------------------------------------------------------------------------------------

@@ -213,9 +213,15 @@ def _num(value: float) -> str:
 
 def _lines(tp: ToolpathModel, controller: str) -> list[str]:
     cols = tp.cols
-    if any(abs(cols[d + "0_mm"][0]) > 1e-8 for d in "xyz"):
+    start = [float(cols[d + "0_mm"][0]) for d in "xyz"]
+    if any(abs(v) > 1e-8 for v in start):
+        # A path begins at the origin when it is made or read, so its start is the shift that it got afterwards.
+        at = f"({', '.join(map(_num, start))})"
         raise CadError(
-            "E_MODEL_INVALID", "path start is not the work origin", "include a clearance move from the program origin"
+            "E_MODEL_INVALID",
+            f"the path starts at {at}, not at the work origin",
+            f"leave out the shift (translate_mm, about_mm) and set the work origin of the machine at {at} instead, or "
+            "move the part before making the path",
         )
     if tp.header.get("auxiliary"):
         raise CadError(

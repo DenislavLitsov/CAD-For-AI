@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- `model.transform` turns and mirrors the arcs of a CNC path. Their centres stayed where they were: a hole milled
+  round (20, 0) was written round (-5, 25) after a quarter turn instead of (0, 20), without a warning. Other arcs
+  were refused by `cam.post`. A mirrored path swaps G2 and G3 now, and the summary says that climb milling becomes
+  conventional milling. `bbox_min_mm` and `bbox_max_mm` count what the arcs reach. When a path no longer starts at the
+  work origin, `cam.post` names the place at which to set the origin of the machine instead. A path that an older
+  version has turned or mirrored and stored keeps the wrong centres: move the original again.
+
+- An exact part has the size of the fitted outline that it is made from. After `sketch.spline_fit`, a scale or a
+  mirror of `model.transform` moved only the drawn points. `part.extrude`, `part.sweep`, `part.surface_fill` and
+  every other operation that builds an exact part still used the first curve, so an outline traced in inches and
+  scaled by 25.4 gave a part of 2.5 mm instead of 63.6 mm. The same holds for an outline on a drawing or a sheet.
+  An outline that was stored after such a move still has the first curve. An exact part from it is refused now:
+  move the original again.
+
+- A sketch with named dimensions (`dims`) can be moved, turned, scaled and mirrored. It ended in `E_INTERNAL`. Named
+  lengths that a constraint uses are scaled, whatever their name, other entries only when the name ends in `_mm`.
+  Fixed points (`at_mm`) go along, and the constraints fit a mirrored drawing, also at the ends of arcs. A dimension
+  can still be changed afterwards. When a length and an angle share one name, the length gets an entry of its own. The
+  summary names such an entry, and also those that were not scaled because no constraint uses them.
+
+- `draw.gdt` puts its table beside a drawing that was moved, turned, mirrored or scaled, not at the old place. The
+  thickness of an unfolded sheet is scaled with its pattern, as in an exact sheet, and the summary states the new one.
+  To cut the scaled outline from the same plate, pass its `thickness_mm` to `check.laser`. The summary also says that
+  the dimensions of a scaled drawing state the new lengths, and that texts keep their words and stay upright when a
+  drawing is turned or mirrored: a hole table still gives the old X and Y.
+
 - `check.intent` looks for a `stop` from the home position on, the pose in which a joint prints. The
   parts have to block each other at `at_deg` and not before. A correct swivel always failed, because
   the search began at its other stop, and so did a lid that rests on its base when it is closed. A

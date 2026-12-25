@@ -292,23 +292,11 @@ def sketch_flat(model: Model, as_kind: str) -> Model:
 
 
 def scaled_entities(layers: Mapping[str, Sequence[Mapping[str, Any]]], f: float) -> dict[str, list[dict[str, Any]]]:
-    """Entities with coordinates, radii and text heights multiplied by f (angles kept)."""
-    out: dict[str, list[dict[str, Any]]] = {}
-    for layer, ents in layers.items():
-        rows = []
-        for e in ents:
-            d = dict(e)
-            for key in ("p0", "p1", "c", "at", "p"):
-                if key in d:
-                    d[key] = [float(v) * f for v in d[key]]
-            if "pts" in d:
-                d["pts"] = (np.asarray(d["pts"], dtype=float) * f).tolist()
-            for key in ("r", "h_mm", "value_mm"):
-                if key in d:
-                    d[key] = float(d[key]) * f
-            rows.append(d)
-        out[layer] = rows
-    return out
+    """Entities with coordinates, radii, text heights and stated lengths multiplied by f (angles kept)."""
+    from cad_for_ai.kernel.sketch import moved_entity
+
+    size = ((f, 0.0), (0.0, f))
+    return {layer: [moved_entity(e, size) for e in ents] for layer, ents in layers.items()}
 
 
 def record_2d(model: Model, digest: str, units: str) -> dict[str, Any]:
