@@ -64,6 +64,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ```json
 {
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "design.checks_passed",
+        "pass",
+        1,
+        1,
+        0
+      ]
+    ]
+  },
   "data": {
     "best": {
       "h_mm": 10
@@ -82,140 +100,140 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           1,
           1,
           false,
-          "pass",
+          null,
           null
         ],
         [
           2,
           4,
           false,
-          "pass",
+          null,
           null
         ],
         [
           3,
           9,
           false,
-          "pass",
+          null,
           null
         ],
         [
           4,
           16,
           false,
-          "pass",
+          null,
           null
         ],
         [
           5,
           25,
           false,
-          "pass",
+          null,
           null
         ],
         [
           6,
           36,
           false,
-          "pass",
+          null,
           null
         ],
         [
           7,
           49,
           false,
-          "pass",
+          null,
           null
         ],
         [
           8,
           64,
           false,
-          "pass",
+          null,
           null
         ],
         [
           9,
           81,
           false,
-          "pass",
+          null,
           null
         ],
         [
           10,
           100,
           true,
-          "pass",
+          null,
           null
         ],
         [
           11,
           121,
           true,
-          "pass",
+          null,
           null
         ],
         [
           12,
           144,
           true,
-          "pass",
+          null,
           null
         ],
         [
           13,
           169,
           true,
-          "pass",
+          null,
           null
         ],
         [
           14,
           196,
           true,
-          "pass",
+          null,
           null
         ],
         [
           15,
           225,
           true,
-          "pass",
+          null,
           null
         ],
         [
           16,
           256,
           true,
-          "pass",
+          null,
           null
         ],
         [
           17,
           289,
           true,
-          "pass",
+          null,
           null
         ],
         [
           18,
           324,
           true,
-          "pass",
+          null,
           null
         ],
         [
           19,
           361,
           true,
-          "pass",
+          null,
           null
         ],
         [
           20,
           400,
           true,
-          "pass",
+          null,
           null
         ]
       ]

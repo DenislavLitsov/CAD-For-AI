@@ -6,10 +6,20 @@ import math
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.extensions import fixture
-from cad_for_ai.core.op import Case, Metric, op
+from cad_for_ai.core.op import Case, Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import CloudIn, PosLength, Ratio, SolidIn
+
+register_error(
+    "W_SCAN_MISMATCH",
+    exit=0,
+    fix="follow the message: check unit, side and version of the scan, or turn it as given and pass init=none",
+    doc="the scan does not fit the model in this place: far smaller, too far off, or better when turned or mirrored",
+    critical=True,
+    marker="doubtful fit",
+)
 
 
 @fixture("box_cloud", kernels=("pointcloud",))
@@ -58,6 +68,17 @@ def _box_cloud(
     return PointCloudModel(points=pts), {"points": float(len(pts))}
 
 
+_MOVED_BOX = Case(
+    params={
+        "cloud": "fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+        "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+        "init": "pca",
+    },
+    expect={"rms_mm": (0.0, 1e-6)},
+    derivation="the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: exact, rms 0",
+)
+
+
 @op(
     "scan.register",
     version="1.0.0",
@@ -70,27 +91,57 @@ def _box_cloud(
         "p95_mm": Metric("mm", "95th percentile residual"),
         "max_mm": Metric("mm", "maximum point-to-surface distance"),
         "inlier_rms_mm": Metric("mm", "RMS after trimming"),
+        "size_ratio": Metric("ratio", "reach of the scan over the reach of the model, 1 for a complete scan"),
         "history": Metric("table", "iteration, retained RMS before step and maximum movement", shape="table"),
         "rms_mm": Metric("mm", "rms distance of the moved points to the model surface", priority=0),
         "transform": Metric("factor", "4 x 4 rigid transform cloud -> model (translation column in mm)", shape="list"),
     },
-    acceptance=[
-        Case(
-            params={
-                "cloud": "fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+    acceptance=[_MOVED_BOX],
+    examples=[
+        _MOVED_BOX.example(),
+        Example(
+            {
+                "cloud": "fixture:box_cloud:dz_mm=0.2",
                 "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
-                "init": "pca",
+                "init": "none",
+                "max_rms_mm": 0.05,
             },
-            expect={"rms_mm": (0.0, 1e-6)},
-            derivation="the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: exact, rms 0",
-        )
+            expect={"rms_mm": (0.0, 1e-3), "size_ratio": (1.0, 1e-6)},
+            note="A scan that already lies near its place, judged against a limit.",
+        ),
+        Example(
+            {
+                "cloud": "fixture:box_cloud:x_mm=0.7874,y_mm=0.3937,z_mm=0.19685,step_mm=0.05",
+                "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+                "init": "none",
+                "max_rms_mm": 0.2,
+            },
+            expect={"size_ratio": (0.03937, 1e-4)},
+            note="The same box in inches. Its points shrink onto one face and meet the limit. W_SCAN_MISMATCH and "
+            "size_ratio show that the unit is wrong.",
+        ),
     ],
     stability="stable",
     cost="heavy",
-    errors=["E_PARAM_RANGE", "E_MODEL_INVALID", "E_GEOM_OP_FAILED", "E_KERNEL_MISMATCH", "E_TOO_LARGE", "W_ESTIMATE"],
+    errors=[
+        "E_PARAM_RANGE",
+        "E_MODEL_INVALID",
+        "E_GEOM_OP_FAILED",
+        "E_KERNEL_MISMATCH",
+        "E_TOO_LARGE",
+        "W_ESTIMATE",
+        "W_SCAN_MISMATCH",
+    ],
     keywords=["register point cloud", "ICP", "scan alignment", "reverse engineering", "best fit", "PCA"],
     validated_by=[
         "tests/ops/scan/test_registration.py::test_moved_cloud",
+        "tests/ops/scan/test_registration.py::test_a_verdict_needs_a_limit_on_the_distances",
+        "tests/ops/scan/test_registration.py::test_a_scan_of_something_else_never_passes",
+        "tests/ops/scan/test_registration.py::test_a_thin_sheet_in_the_wrong_place_is_named_with_the_way_back",
+        "tests/ops/scan/test_registration.py::test_the_mirror_image_of_a_thin_cover_is_named",
+        "tests/ops/scan/test_registration.py::test_a_flange_that_is_off_by_one_hole_is_named",
+        "tests/ops/scan/test_registration.py::test_a_closed_hole_is_not_taken_for_a_turned_sheet",
+        "tests/ops/scan/test_registration.py::test_the_accuracy_covers_what_is_left_to_go",
         "tests/ops/scan/test_registration.py::test_identity",
     ],
     accepts=("mesh", "brep", "pointcloud"),
@@ -103,8 +154,9 @@ def register(
     model: SolidIn,
     init: Literal["pca", "none"] = "pca",
     max_iterations: int = 120,
-    tol_mm: PosLength = 1e-7,
+    tol_mm: PosLength = 0.001,
     trim_ratio: Ratio = 0.0,
+    max_rms_mm: PosLength | None = None,
 ) -> Result:
     """Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
@@ -113,13 +165,19 @@ def register(
         model: the reference model.
         init: pca aligns principal axes first; none starts from the identity.
         max_iterations: ICP iterations from 1 to 200.
-        tol_mm: maximum point movement at convergence.
+        tol_mm: the search stops when no point moves farther in two steps running. accuracy.abs_mm covers what was
+            left to go.
         trim_ratio: fraction of distant points to discard from fitting, less than 0.5.
+        max_rms_mm: largest rms distance of all scan points that you accept. Without it there is no verdict.
 
     Notes:
         Outputs the aligned cloud and files.residuals for all points. ICP fits up to 10,000 points after optional trimming.
-        Check convergence and equally scoring initial choices. Symmetric shapes cannot identify a unique pose.
+        Check convergence and equally scoring initial choices. Symmetric shapes cannot identify a unique pose, and
+        neither can a scan of one flat or round face, however small its distances are.
+        W_SCAN_MISMATCH means a wrong unit, another or mirrored part, or a wrong start pose. Small distances alone
+        prove neither unit nor side: a thin part fits nearly as well the other way round. The points at its details
+        are therefore also tried turned and mirrored, and the message gives the turn that fits better.
     """
     from cad_for_ai.lib.measure.registration import register as fit
 
-    return fit(ctx, cloud, model, init, max_iterations, tol_mm, trim_ratio)
+    return fit(ctx, cloud, model, init, max_iterations, tol_mm, trim_ratio, max_rms_mm)

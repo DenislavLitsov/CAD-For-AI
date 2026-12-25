@@ -2,18 +2,38 @@
 
 import math
 
+import manifold3d as md
 import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import acceptance
+from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.ops.cam import operations as _cam  # noqa:F401
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, envelope
+
+FEEDS = {"feed_mm_s": 20, "plunge_mm_s": 5, "spindle_rpm": 8000}
+CORNER = 3**2 * (1 - math.pi / 4)  # what a 6 mm cutter leaves in a right-angled inner corner
+DIP = 9 * math.asin(2 / 3) - 2 * math.sqrt(5)  # how far it reaches into a slot of 4 mm
 
 
 def plan(name, **changes):
     op = "cam." + name
     return call(op, **{**acceptance(op)[0].params, **changes})
+
+
+def block(x, y, z=10.0):
+    return md.Manifold.cube((x, y, z))
+
+
+def cut(name, solid, turn=0.0, **changes):
+    """The reply for a part made of a manifold, turned about Z, with a 6 mm cutter and real feeds."""
+    part = MeshModel.from_manifold(solid.rotate((0, 0, turn)), feature="part", roles_by_normal=True)
+    if name == "pocket":
+        changes = {"face": "part.top", "stepover_mm": 3, "depth_mm": 2, **changes}
+    return envelope(
+        "cam." + name, **{**acceptance("cam." + name)[0].params, "stepdown_mm": None, "model": part, **FEEDS, **changes}
+    )
 
 
 @pytest.mark.parametrize("name", ["face", "pocket", "contour", "drill"])
@@ -73,6 +93,80 @@ def test_contour():
     assert inside.data["levels"] == 3
     assert inside.data["path_length_mm"] == pytest.approx(3 * (2 * 44 + 2 * 24))
     assert inside.models["out"].cols["z1_mm"].min() == 0
+
+
+@pytest.mark.parametrize("name", ["face", "drill"])
+def test_a_path_that_nobody_checked_has_no_verdict(name):
+    reply = envelope(
+        "cam." + name,
+        **acceptance("cam." + name)[0].params,
+        **{k: FEEDS[k] for k in FEEDS if name == "face" or k != "plunge_mm_s"},
+    )
+    assert reply["ok"] and not reply["data"]["preview"]
+    assert "verdict" not in reply and "checks" not in reply and not reply["summary"].startswith("PASS")
+
+
+@pytest.mark.parametrize("turn", [0, 33])
+def test_rounded_inner_corners_are_no_warning(turn):
+    """A cutter rounds every inner corner. A plain pocket has four, an L-shaped outline has one."""
+    pocket = cut("pocket", block(40, 30), turn)
+    assert pocket["verdict"] == "pass" and "findings" not in pocket
+    assert pocket["data"]["uncut_area_mm2"] == pytest.approx(4 * CORNER, abs=0.02)
+    assert pocket["checks"]["rows"][0][:2] == ["cam.uncut_area_mm2", "pass"]
+    outline = cut("contour", block(50, 30) - block(40, 40, 20).translate((20, 15, -1)), turn)
+    assert outline["verdict"] == "pass" and outline["data"]["uncut_area_mm2"] == pytest.approx(CORNER, abs=0.02)
+    step = cut("contour", block(50, 30) - block(40, 40, 20).translate((20, 29, -1)), turn)  # 1 mm high
+    assert step["verdict"] == "pass" and 0 < step["data"]["uncut_area_mm2"] < CORNER
+    assert cut("contour", block(50, 30), turn)["data"]["uncut_area_mm2"] == pytest.approx(0, abs=0.02)
+    assert cut("contour", block(50, 30), turn, side="inside")["data"]["uncut_area_mm2"] == pytest.approx(
+        4 * CORNER, abs=0.02
+    )
+
+
+@pytest.mark.parametrize("turn", [0, 33])
+def test_a_slot_narrower_than_the_cutter_is_reported(turn):
+    """The slot is 4 mm wide and 20 mm deep. The cutter dips into its mouth and leaves the rest."""
+    reply = cut("contour", block(60, 40) - block(4, 21, 20).translate((28, 20, -1)), turn)
+    left = 4 * 20 - DIP
+    assert reply["verdict"] == "warn" and reply["summary"].startswith("WARN")
+    assert reply["data"]["uncut_area_mm2"] == pytest.approx(left, abs=0.02)
+    (row,) = reply["checks"]["rows"]
+    assert row[1] == "warn" and row[2] == pytest.approx(left, abs=0.02) and row[3] == pytest.approx(0, abs=0.05)
+    (found,) = reply["findings"]["top"]
+    x, y, z = found["at"]
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    assert found["code"] == "CAM_UNCUT" and z == 10
+    assert 28 < c * x + s * y < 32 and 20 < c * y - s * x < 40
+
+
+def test_a_comb_and_the_gap_between_two_bodies_are_reported():
+    comb = block(100, 6.5)
+    for k in range(7):
+        comb += block(4, 26).translate((4 + 14 * k, 5, 0))
+    pocket = cut("pocket", comb)
+    # The back of the comb has two free corners at the bottom and two at the ends. A finger is 24.5 mm long.
+    assert pocket["data"]["uncut_area_mm2"] == pytest.approx(7 * (4 * 24.5 - DIP) + 4 * CORNER, abs=0.1)
+    assert pocket["verdict"] == "warn" and pocket["findings"]["n"] == 7
+    pair = block(20, 20) + block(20, 20).translate((24, 0, 0))
+    gap = cut("contour", pair)
+    assert gap["verdict"] == "warn" and gap["data"]["uncut_area_mm2"] == pytest.approx(4 * 20 - 2 * DIP, abs=0.02)
+    assert cut("contour", block(20, 20) + block(20, 20).translate((27, 0, 0)))["verdict"] == "pass"
+
+
+def test_many_small_teeth_are_not_taken_for_corners():
+    """Each gap of the rack leaves less than a rounded corner does. None of its 30 gaps is cut."""
+    outline = [(0, 0), (60, 0), (60, 10)]
+    for i in range(30):
+        outline += [(59 - 2 * i, 11), (58 - 2 * i, 10)]
+    rack = md.Manifold.extrude(md.CrossSection([np.array(outline, float)]), 10)
+    reply = cut("contour", rack)
+    assert reply["data"]["uncut_area_mm2"] > 20 and reply["verdict"] == "warn"
+
+
+def test_a_preview_keeps_its_warning_beside_the_uncut_area():
+    reply = envelope("cam.pocket", **acceptance("cam.pocket")[0].params)
+    assert reply["verdict"] == "warn" and reply["checks"]["rows"][0][1] == "pass"
+    assert reply["data"]["uncut_area_mm2"] == pytest.approx(4 * CORNER, abs=0.02)
 
 
 def test_drill():

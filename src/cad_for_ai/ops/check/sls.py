@@ -16,6 +16,7 @@ from cad_for_ai.lib.printcheck.envelope import (
     build_volume,
     cavity_review,
     positive_dimensions,
+    powder_findings,
 )
 
 if TYPE_CHECKING:
@@ -244,23 +245,7 @@ def _findings(
     from cad_for_ai.lib.printcheck import sls as lib
     from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
 
-    out = findings_from(
-        cluster_spots(cav.trapped),
-        f"{process.upper()}_TRAPPED",
-        "fail",
-        namer=namer,
-        hint="Trapped powder. Review opening size, exit path and count in each chamber.",
-    )
-    out += findings_from(
-        cluster_spots([h for h in cav.holes if not h.value]),
-        f"{process.upper()}_ESCAPE_SMALL",
-        "warn",
-        namer=namer,
-        unit="mm",
-        value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
-        limit=min_hole,
-        hint=f"Escape hole below the effective {min_hole:g} mm minimum. Widen it.",
-    )
+    out = powder_findings(cav, namer, process, min_hole)
     close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if s.size < min_clear]
     out += findings_from(
         cluster_spots(close),

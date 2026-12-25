@@ -16,7 +16,7 @@ Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `rows` | table | table | one row per grid point: <vars> <metrics> verdict |
+| `rows` | table | table | one row per grid point: <vars> <metrics> verdict (null when the pipeline checks nothing) |
 | `evaluations` | count | scalar | pipeline runs |
 
 ## Interpretation
@@ -66,12 +66,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         [
           10,
           1000,
-          "pass"
+          null
         ],
         [
           20,
           8000,
-          "pass"
+          null
         ]
       ]
     }

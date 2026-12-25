@@ -267,10 +267,10 @@ Measurement · 24 operations
 
 Manufacturing checks · 18 operations
 
-- [`check.casting`](ops/check.casting.md) (stable) — Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
+- [`check.casting`](ops/check.casting.md) (stable) — Metal casting check: hot spots (last to solidify), the thinnest wall, draft, undercuts.
 - [`check.cnc`](ops/check.cnc.md) (stable) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 - [`check.cnc5`](ops/check.cnc5.md) (stable) — 5-axis milling access: surface no tool direction within tilt_max_deg reaches.
-- [`check.dmls`](ops/check.dmls.md) (stable) — Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
+- [`check.dmls`](ops/check.dmls.md) (stable) — Metal powder-bed (DMLS/SLM) check: overhang, unsupported down-skin, walls, trapped powder.
 - [`check.fdm`](ops/check.fdm.md) (stable) — Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 - [`check.intent`](ops/check.intent.md) (stable) — Check every design intent of a model through the ops it compiles to.
 - [`check.laser`](ops/check.laser.md) (stable) — Check laser-cut contours, web spacing, kerf and estimated cutting time.

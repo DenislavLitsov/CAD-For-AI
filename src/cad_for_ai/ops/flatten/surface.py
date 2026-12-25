@@ -9,8 +9,10 @@ from typing import Any
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Case, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import FaceSel, PosLength, SolidIn
+
+_FLAT_PCT = 1e-4  # length change below this is rounding: the surface is developable
 
 
 @op(
@@ -187,7 +189,8 @@ def flatten(ctx: Ctx, solid: Any, faces: str, tolerance: float) -> Result:
     outlines = [{"type": "polyline", "pts": ring.tolist(), "closed": True} for ring in rings]
     buffer = io.BytesIO()
     np.savez_compressed(buffer, points_mm=p, triangles=faces2, pattern_mm=uv)
-    if strain > 1e-4:
+    stretched = strain > _FLAT_PCT
+    if stretched:
         ctx.warn("W_ESTIMATE", "the surface needs distortion. Review max_strain_pct before cutting.")
     return Result(
         models={"out": _flat(outlines, meta)},
@@ -195,5 +198,16 @@ def flatten(ctx: Ctx, solid: Any, faces: str, tolerance: float) -> Result:
         files={"mapping": ctx.artifact("mapping", buffer.getvalue(), "npz")},
         method="tess" if is_brep else "sampled",
         accuracy={"abs_mm": tolerance} if is_brep else {},
-        verdict="warn" if strain > 1e-4 else "pass",
+        checks=[
+            Check(
+                "flatten.max_strain_pct",
+                strain,
+                _FLAT_PCT,
+                unit="pct",
+                sev="warn",
+                tol=0.0,
+                why="flat stock bends into the shape without being stretched",
+            )
+        ],
+        summary=f"{'WARN' if stretched else 'PASS'} pattern of {area:.6g} mm2, max strain {strain:.3g} pct",
     )

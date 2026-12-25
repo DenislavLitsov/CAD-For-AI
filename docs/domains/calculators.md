@@ -203,8 +203,9 @@ from math import isclose
 
 from cad_for_ai import call
 
-snap = call("calc.snap_fit", length_mm=10, thickness_mm=1, width_mm=5, e_mpa=2000, strain_limit_pct=2).unwrap()
-assert isclose(snap.data["allowed_deflection_mm"], 1.34)
+arm = dict(length_mm=10, thickness_mm=1, width_mm=5, e_mpa=2000, strain_limit_pct=2)
+snap = call("calc.snap_fit", **arm, deflection_mm=1).unwrap()
+assert isclose(snap.data["allowed_deflection_mm"], 1.34) and snap.verdict == "pass"
 assert snap.data["separation_force_n"] is None
 bolt = call("calc.bolt", size="M6", grade="8.8", torque_nmm="10 N*m", k_factor=0.2).unwrap()
 assert isclose(bolt.data["preload_n"], 8333.33, abs_tol=0.01)
@@ -220,8 +221,9 @@ joint = call(
 assert isclose(joint.data["pressure_mpa"], 78.75)
 ```
 
-- **Snap fit.** `strain_limit_pct=2` means 2%. The default deflection consumes the full strain allowance.
-  Pass the actual `deflection_mm` to evaluate a design. The
+- **Snap fit.** `strain_limit_pct=2` means 2%. Pass the travel that the catch needs, usually the depth of the
+  undercut, as `deflection_mm`. Without it the strain is not judged: the verdict is `incomplete`, and the reply
+  gives `allowed_deflection_mm` and the forces at that travel. The
   [rectangular cantilever model](https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf#page=9)
   uses a 0.67 deflection factor and secant modulus. A null sliding force means the ramp is self-locking in
   this friction model. The default 90° release ramp locks. A locked entry or excessive strain fails a check.
@@ -253,7 +255,8 @@ increases with friction up to self-lock. If the high end locks, the correspondin
 range is null. Inspect `entry_lock_possible` and `release_lock_possible` as well as
 the nominal result. A locked entry fails. A locked return fails when
 `require_release=true`. With `max_mating_force_n` the check uses the greatest
-insertion force. For a permanent clip the release force is still available if
+insertion force. Without `deflection_mm` that is the force at the allowed travel, so
+only a budget above it is reported as met. For a permanent clip the release force is still available if
 finite. Use measured friction and strain data for the relevant material, direction
 and operating conditions. The model describes a single stroke and excludes wear.
 
@@ -366,10 +369,16 @@ print(case["working_stress_mpa"], shape.data["outer_d_mm"])
 Use the supplier's dynamic load rating `cr_n` from `std.bearing` as `c_n` in
 [calc.bearing_life](../ops/calc.bearing_life.md). Determine the equivalent dynamic
 load `p_n` for the actual loading. A static rating or axial load alone can be misleading.
+Pass the static rating `c0r_n` as `c0_n`.
 
 ```sh
 cadforai calc.bearing_life c_n=10000 p_n=2000 speed_rpm=1000 kind=ball required_life_h=2000
 ```
+
+The relation holds for loads up to half of `c_n` and up to `c0_n`
+([JTEKT](https://www.jtekt.co.jp/products/bearing/en/support/bearing-knowledge/5-2000.html)).
+Above that the verdict is `incomplete`, whatever life the formula gives. A 608 bearing has a dynamic
+rating of 3,320 N and a static rating of 1,380 N, so 1,380 N is the largest load it can be judged for.
 
 The [SKF basic rating life relation](https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf#page=91)
 uses a power of 3 for balls and 10/3 for rollers. In this example the load ratio is

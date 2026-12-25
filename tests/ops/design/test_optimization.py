@@ -43,6 +43,21 @@ def test_constrained():
     assert all(-4 <= r[0] <= 5 and -4 <= r[1] <= 5 for r in rows)
     assert result.data["value"] == min(row[2] for row in rows if row[3])
     assert result.data["feasible_count"] == sum(bool(row[3]) for row in rows)
+    assert result.data["converged"] and result.verdict == "pass"
+    assert [(c.id, c.value, c.limit) for c in result.checks] == [("design.checks_passed", 1, 1)]
+
+
+def test_a_search_without_any_limit_has_no_verdict():
+    """The search found the lowest point, but nothing says that this design is good enough. An assertion of the
+    recipe counts like a constraint."""
+    pipe = _bowl()
+    search = {"vars": {"x": [0, 10], "y": [-4, 4]}, "objective": "cost.value", "max_evals": 140}
+    free = call("design.optimize", pipeline=pipe, **search)
+    assert free.data["converged"] and free.data["best"]["x"] == pytest.approx(3, abs=0.01)
+    assert free.data["unknown_count"] == 0 and free.verdict is None and free.checks == []
+    pipe["steps"]["cost"]["assert"] = ["value <= 100"]
+    judged = call("design.optimize", pipeline=pipe, **search)
+    assert judged.verdict == "pass" and [(c.value, c.limit) for c in judged.checks] == [(1, 1)]
 
 
 @pytest.mark.parametrize("method", ["nelder_mead", "cobyla"])

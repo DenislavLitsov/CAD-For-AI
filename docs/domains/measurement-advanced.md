@@ -120,9 +120,43 @@ every scan point. The residuals file is a NumPy archive with `points_mm`,
 `distance_mm` and `transform`. Distances refer to the triangle surface,
 including tessellation uncertainty for STEP or other B-reps.
 
+The search always ends somewhere, also when the scan does not fit. Pass
+`max_rms_mm`, the largest `rms_mm` you accept for this scanner and part, to get
+a verdict. Without it there is none. `accuracy.abs_mm` says how far aligned
+points may still be from their place on the part. It is twice the sum of the
+largest distance that remains and the way the search had left when it stopped
+at `tol_mm`. This is a cautious bound: a complete scan with even noise usually
+lies much better. Stray points raise it, so discard them with `trim_ratio`. A
+sparse scan from one side can be off a little more, because a shift along flat
+faces shows only at the points beside their edges.
+
+`W_SCAN_MISMATCH` warns about a scan that does not fit in this place. Its
+message says which of these it is:
+
+- The scan is far smaller than the model, so the unit is wrong or it shows only
+  a patch. A scan in inches read as millimetres shrinks onto one face and leaves
+  only tenths of a millimetre, so read `size_ratio` too. It is about 1 for a
+  complete scan.
+- All points stay far off for the size of the part: another part or a wrong unit.
+- The scan fits better turned or mirrored. A thin or nearly symmetric part lies
+  on itself the other way round, and only the points at one hole or notch are
+  off. Tried are the turns that keep the box of the part in place, and for a round
+  or square part those by the pitch of up to twelve holes. The message gives the
+  turn for `model.transform`. Apply it to the aligned scan and register that with
+  `init="none"`. `accuracy.abs_mm` then covers the way to that place. With only a
+  handful of points at the hole the message gives just their place, and a scan
+  without a single one cannot show its side.
+- A few points are far off while the others fit. The message gives the place of
+  the farthest one. It can be another version of the part, or stray points,
+  which `trim_ratio` leaves out.
+
+With this warning, with several equally good poses or without convergence the
+verdict is at best `warn`.
+
 Verify with `measure.deviation(a=reference, b=aligned, align="none")` and
 pass the result ID to [view.heatmap](agent-interfaces.md#read-a-wall-or-deviation-map).
-Low distance alone cannot establish scale, datum correspondence or coverage.
+Low distance alone cannot establish scale, datum correspondence or coverage,
+also when `max_rms_mm` is met.
 Confirm units and the region observed by the scanner.
 
 ## Inspect a geometric tolerance

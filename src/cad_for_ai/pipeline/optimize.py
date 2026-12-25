@@ -16,7 +16,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.expr import compile_expr, evaluate
 from cad_for_ai.core.result import Result
 from cad_for_ai.lib.intent.compile import assess, least_exact
-from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
+from cad_for_ai.pipeline.execute import checks_passed, critical_warnings, run_pipeline
 from cad_for_ai.pipeline.explore import metric_env, reject_unknown_names
 from cad_for_ai.pipeline.load import load_pipeline, load_plugins_of
 
@@ -33,6 +33,8 @@ class Trial:
     verdict: str | None
     error: str | None = None
     code: str | None = None
+    judged: int = 0  # constraints, assertions and step verdicts evaluated
+    held: int = 0  # those that pass
 
 
 class _Budget(Exception):
@@ -161,7 +163,7 @@ def optimize(
         if failed:
             message = f"{failed['step']}: {failed['error']} {failed.get('msg', '')}"
             trial = Trial(values, None, None, (), outcome.verdict, message[:180], failed["error"])
-        elif outcome.verdict in ("incomplete", None):
+        elif outcome.verdict == "incomplete" or not outcome.ran:
             trial = Trial(values, None, None, (), outcome.verdict, "no complete pipeline result", "E_PIPELINE_INVALID")
         else:
             env = metric_env(steps, {**spec.vars, **point})
@@ -173,16 +175,26 @@ def optimize(
                     )
                 margins = []
                 valid = outcome.verdict != "fail"
+                held = outcome.held
                 for expr in constraint_exprs:
                     check = assess(expr, env)
                     if check.error:
                         raise CadError("E_EXPR_INVALID", check.error, "check the constraint expression")
                     valid &= check.result
+                    held += check.result
                     if check.margin is not None and type(check.limit) in (int, float):
                         margins.append(float(check.margin) / max(1.0, abs(check.limit)))
                     else:
                         margins.append(1.0 if check.result else -1.0)
-                trial = Trial(values, float(raw), valid, tuple(margins), outcome.verdict)
+                trial = Trial(
+                    values,
+                    float(raw),
+                    valid,
+                    tuple(margins),
+                    outcome.verdict,
+                    judged=outcome.judged + len(constraint_exprs),
+                    held=held,
+                )
             except CadError as err:
                 trial = Trial(values, None, None, (), outcome.verdict, err.msg[:180], err.code)
         memo[values] = trial
@@ -309,5 +321,6 @@ def optimize(
         files=files,
         summary=summary,
         method=least_exact(list(methods)),
-        verdict="incomplete" if not best else "warn" if not data["converged"] or best.verdict == "warn" else "pass",
+        checks=checks_passed(best.held, best.judged) if best else [],
+        verdict="incomplete" if not best else "warn" if not data["converged"] else None,
     )

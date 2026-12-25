@@ -1,6 +1,6 @@
 # check.casting
 
-Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
+Metal casting check: hot spots (last to solidify), the thinnest wall, draft, undercuts.
 
 **Stable** · version 1.0.0
 
@@ -14,7 +14,7 @@ Read the measurements and findings in the result.
 | `model` | `SolidIn` | required | the cast part. |
 | `pull` | `Dir3` | `"+z"` | the pattern's pull direction. |
 | `min_wall_mm` | `float mm >0` | `3` | the thinnest wall that fills; hot spots are inscribed spheres over 1.5 x this. |
-| `min_draft_deg` | `float deg` | `1` | absolute draft threshold. |
+| `min_draft_deg` | `float deg` | `1` | least draft of a wall, whichever way it leans. A wall that leans the wrong way is an undercut. |
 | `hot_spot_factor` | `float` | `1.5` | inscribed radius threshold divided by minimum wall. |
 
 ## Results
@@ -27,13 +27,15 @@ Read the measurements and findings in the result.
 | `hot_spots` | count | scalar | local maxima of the inscribed sphere above the radius threshold |
 | `wall_min_mm` | mm | scalar | thinnest wall |
 | `area_below_draft_mm2` | mm2 | scalar | area drafted below the chosen threshold against the pull |
+| `undercut_area_mm2` | mm2 | scalar | surface the pattern cannot release along the pull |
 
 ## Interpretation
 
 Hot spots are connected peaks of the voxel distance to the surface. Reported radii have grid uncertainty.
+Undercuts are a warning, because a core or a loose piece can form them.
 This geometry screen does not simulate solidification, flow or feeding.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `CASTING_HOT_SPOT`, `CASTING_WALL`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `CASTING_HOT_SPOT`, `CASTING_WALL`, `CASTING_UNDERCUT`.
 
 ## Example 1
 
@@ -58,6 +60,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 {
   "accuracy": {
     "abs_mm": 0.5,
+    "undercut_area_mm2": 1e-06,
     "voxel_mm": 0.5,
     "wall_min_mm": 0.001
   },
@@ -90,6 +93,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         2800,
         0,
         -2800
+      ],
+      [
+        "casting.undercut_area_mm2",
+        "pass",
+        0,
+        0,
+        0
       ]
     ]
   },
@@ -113,6 +123,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         ]
       ]
     },
+    "undercut_area_mm2": 0,
     "voxel_mm": 0.5,
     "wall_min_mm": 5
   },
@@ -151,6 +162,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/check/test_processes.py::test_casting`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_casting_reports_what_the_pattern_cannot_release`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_draft_the_wrong_way_is_an_undercut`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
 - [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.casting --format json`

@@ -15,8 +15,9 @@ Output model kind is `pointcloud`.
 | `model` | `SolidIn` | required | the reference model. |
 | `init` | `pca\|none` | `"pca"` | pca aligns principal axes first; none starts from the identity. |
 | `max_iterations` | `int` | `120` | ICP iterations from 1 to 200. |
-| `tol_mm` | `float mm >0` | `1e-07` | maximum point movement at convergence. |
+| `tol_mm` | `float mm >0` | `0.001` | the search stops when no point moves farther in two steps running. accuracy.abs_mm covers what was left to go. |
 | `trim_ratio` | `float ratio` | `0.0` | fraction of distant points to discard from fitting, less than 0.5. |
+| `max_rms_mm` | `float mm >0 \| None` | `null` | largest rms distance of all scan points that you accept. Without it there is no verdict. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -32,6 +33,7 @@ Output model kind is `pointcloud`.
 | `p95_mm` | mm | scalar | 95th percentile residual |
 | `max_mm` | mm | scalar | maximum point-to-surface distance |
 | `inlier_rms_mm` | mm | scalar | RMS after trimming |
+| `size_ratio` | ratio | scalar | reach of the scan over the reach of the model, 1 for a complete scan |
 | `history` | table | table | iteration, retained RMS before step and maximum movement |
 | `rms_mm` | mm | scalar | rms distance of the moved points to the model surface |
 | `transform` | factor | list | 4 x 4 rigid transform cloud -> model (translation column in mm) |
@@ -39,9 +41,13 @@ Output model kind is `pointcloud`.
 ## Interpretation
 
 Outputs the aligned cloud and files.residuals for all points. ICP fits up to 10,000 points after optional trimming.
-Check convergence and equally scoring initial choices. Symmetric shapes cannot identify a unique pose.
+Check convergence and equally scoring initial choices. Symmetric shapes cannot identify a unique pose, and
+neither can a scan of one flat or round face, however small its distances are.
+W_SCAN_MISMATCH means a wrong unit, another or mirrored part, or a wrong start pose. Small distances alone
+prove neither unit nor side: a thin part fits nearly as well the other way round. The points at its details
+are therefore also tried turned and mirrored, and the message gives the turn that fits better.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `W_ESTIMATE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_SCAN_MISMATCH`.
 
 ## Example 1
 
@@ -65,7 +71,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "accuracy": {
-    "abs_mm": 1e-07
+    "abs_mm": 1e-08,
+    "before_rms_mm": 1e-08,
+    "inlier_rms_mm": 1e-08,
+    "max_mm": 1e-08,
+    "max_step_mm": 1e-08,
+    "p95_mm": 1e-08,
+    "rms_mm": 1e-08
   },
   "data": {
     "converged": true,
@@ -91,6 +103,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "p95_mm": 0,
     "points": 702,
     "rms_mm": 0,
+    "size_ratio": 1,
     "transform": [
       [
         0.996194698,
@@ -128,7 +141,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "ok": true,
   "op": "scan.register@1.0.0",
   "summary": "702 points, RMS 0.000000 mm, 1 iterations (estimate)",
-  "verdict": "warn",
   "warn": [
     {
       "code": "W_ESTIMATE",
@@ -142,9 +154,61 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `rms_mm` | 0.0 | 1e-06 |
 
+## Example 2
+
+A scan that already lies near its place, judged against a limit.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai scan.register --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "scan.register",
+  "params": {
+    "cloud": "fixture:box_cloud:dz_mm=0.2",
+    "init": "none",
+    "max_rms_mm": 0.05,
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `rms_mm` | 0.0 | 0.001 |
+| `size_ratio` | 1.0 | 1e-06 |
+
+## Example 3
+
+The same box in inches. Its points shrink onto one face and meet the limit. W_SCAN_MISMATCH and size_ratio show that the unit is wrong.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai scan.register --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "scan.register",
+  "params": {
+    "cloud": "fixture:box_cloud:x_mm=0.7874,y_mm=0.3937,z_mm=0.19685,step_mm=0.05",
+    "init": "none",
+    "max_rms_mm": 0.2,
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `size_ratio` | 0.03937 | 0.0001 |
+
 ## Verification
 
 - [`tests/ops/scan/test_registration.py::test_moved_cloud`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_a_verdict_needs_a_limit_on_the_distances`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_a_scan_of_something_else_never_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_a_thin_sheet_in_the_wrong_place_is_named_with_the_way_back`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_the_mirror_image_of_a_thin_cover_is_named`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_a_flange_that_is_off_by_one_hole_is_named`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_a_closed_hole_is_not_taken_for_a_turned_sheet`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_the_accuracy_covers_what_is_left_to_go`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
 - [`tests/ops/scan/test_registration.py::test_identity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
 
 [Related operations](../capabilities.md#scan) · [Agent guide](../agent-guide.md) · `cadforai describe scan.register --format json`

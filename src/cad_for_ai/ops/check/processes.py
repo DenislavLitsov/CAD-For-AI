@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Example, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import Angle, Dir3, MeshIn, NonNegLength, Point2, Point3, PosLength, ProfileRef, SolidIn
 from cad_for_ai.lib.printcheck.envelope import BED_METRICS, CAVITY_METRICS
 
@@ -97,9 +98,13 @@ register_finding("TURNING_PROFILE", unit="mm", doc="radial variation around a sp
 register_finding("TURNING_UNDERCUT", unit="mm2", doc="surface inaccessible from outside along a radial ray")
 register_finding("CASTING_HOT_SPOT", unit="mm", doc="radius of a local inscribed sphere above the screening threshold")
 register_finding("CASTING_WALL", unit="mm", doc="wall shortfall for the selected casting process")
+register_finding("CASTING_UNDERCUT", unit="mm2", doc="surface the pattern cannot release along the pull (needs a core)")
 register_finding("DMLS_WALL", unit="mm", doc="wall shortfall for metal powder-bed fusion")
 register_finding("DMLS_DOWN_SKIN", unit="mm2", doc="down-facing area beyond the angular limit without nearby support")
 register_finding("DMLS_BED_FIT", unit="mm", doc="build volume exceeded")
+register_finding("DMLS_TRAPPED", unit="mm3", doc="metal powder in a void without an escape hole of min_escape_hole_mm")
+register_finding("DMLS_ESCAPE_SMALL", unit="count", doc="an escape hole under min_escape_hole_mm (value: its width)")
+register_finding("DMLS_ESCAPE_COUNT", unit="count", doc="missing usable openings in a powder cavity with an exit")
 register_finding("MJF_TRAPPED", unit="mm3", doc="powder without an adequate escape path")
 register_finding("MJF_ESCAPE_SMALL", unit="count", doc="escape below the minimum opening width")
 register_finding("MJF_ESCAPE_COUNT", unit="count", doc="insufficient usable escape holes in a chamber")
@@ -126,6 +131,11 @@ register_finding("WELD_ACCESS", unit="count", doc="sampled torch envelope blocke
         "overhang_mm2": Metric("mm2", "projected area steeper than the printer's overhang limit", priority=0),
         "unsupported_downskin_mm2": Metric("mm2", "down-facing area without support", priority=0),
         "thin_wall_min_mm": Metric("mm", "thinnest wall"),
+        **CAVITY_METRICS,
+        # not in the short signature, which would lose the required printer
+        "min_holes_per_cavity": replace(CAVITY_METRICS["min_holes_per_cavity"], priority=1),
+        "trapped_powder_volume_mm3": Metric("mm3", "powder in voids without a large enough escape hole", priority=0),
+        "escape_holes": Metric("count", "holes of at least min_escape_hole_mm into cavities (sealed or narrow)"),
     },
     acceptance=[
         Case(
@@ -150,12 +160,29 @@ register_finding("WELD_ACCESS", unit="count", doc="sampled torch envelope blocke
         "W_LOW_RESOLUTION",
         "W_ESTIMATE",
     ],
-    keywords=["metal powder bed fusion", "DMLS", "SLM", "unsupported downskin", "laser melting"],
+    keywords=[
+        "metal powder bed fusion",
+        "DMLS",
+        "SLM",
+        "unsupported downskin",
+        "laser melting",
+        "trapped metal powder",
+        "escape holes",
+    ],
     validated_by=[
         "tests/ops/check/test_processes.py::test_dmls",
+        "tests/ops/check/test_processes.py::test_dmls_finds_powder_that_cannot_leave",
+        "tests/ops/check/test_processes.py::test_dmls_takes_the_escape_hole_of_the_metal_profile",
         "tests/ops/check/test_processes.py::test_invalid_process",
     ],
-    findings=["DMLS_WALL", "DMLS_DOWN_SKIN", "DMLS_BED_FIT"],
+    findings=[
+        "DMLS_WALL",
+        "DMLS_DOWN_SKIN",
+        "DMLS_BED_FIT",
+        "DMLS_TRAPPED",
+        "DMLS_ESCAPE_SMALL",
+        "DMLS_ESCAPE_COUNT",
+    ],
 )
 def dmls(
     ctx: Ctx,
@@ -164,17 +191,18 @@ def dmls(
     supports: MeshIn | None = None,
     support_gap_mm: NonNegLength = 0.1,
 ) -> Result:
-    """Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
+    """Metal powder-bed (DMLS/SLM) check: overhang, unsupported down-skin, walls, trapped powder.
 
     Args:
         model: the part as printed.
-        printer: metal powder-bed printer profile (layer, overhang limit, minimum wall).
+        printer: metal powder-bed printer profile (layer, overhang limit, minimum wall, min_escape_hole_mm).
         supports: separate support geometry placed in the same frame.
         support_gap_mm: maximum acceptable vertical distance to support.
 
     Notes:
         Layer offsets estimate projected overhang. Downskin area uses downward facets beyond the profile limit.
         An optional support mesh is sampled directly below these facets. The check excludes thermal and stress effects.
+        A void without an escape hole of the profile's size fails. One usable hole per void is a warning.
     """
     from cad_for_ai.lib.printcheck.foundry import dmls as analyze
 
@@ -192,6 +220,7 @@ def dmls(
         "hot_spots": Metric("count", "local maxima of the inscribed sphere above the radius threshold", priority=0),
         "wall_min_mm": Metric("mm", "thinnest wall", priority=0),
         "area_below_draft_mm2": Metric("mm2", "area drafted below the chosen threshold against the pull"),
+        "undercut_area_mm2": Metric("mm2", "surface the pattern cannot release along the pull", priority=0),
     },
     acceptance=[
         Case(
@@ -216,12 +245,14 @@ def dmls(
         "W_LOW_RESOLUTION",
         "W_ESTIMATE",
     ],
-    keywords=["casting draft", "hot spots", "foundry", "cast metal", "shrinkage"],
+    keywords=["casting draft", "hot spots", "foundry", "cast metal", "shrinkage", "pattern undercut", "core"],
     validated_by=[
         "tests/ops/check/test_processes.py::test_casting",
+        "tests/ops/check/test_processes.py::test_casting_reports_what_the_pattern_cannot_release",
+        "tests/ops/check/test_processes.py::test_draft_the_wrong_way_is_an_undercut",
         "tests/ops/check/test_processes.py::test_invalid_process",
     ],
-    findings=["CASTING_HOT_SPOT", "CASTING_WALL"],
+    findings=["CASTING_HOT_SPOT", "CASTING_WALL", "CASTING_UNDERCUT"],
 )
 def casting(
     ctx: Ctx,
@@ -231,22 +262,52 @@ def casting(
     min_draft_deg: Angle = 1,
     hot_spot_factor: float = 1.5,
 ) -> Result:
-    """Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
+    """Metal casting check: hot spots (last to solidify), the thinnest wall, draft, undercuts.
 
     Args:
         model: the cast part.
         pull: the pattern's pull direction.
         min_wall_mm: the thinnest wall that fills; hot spots are inscribed spheres over 1.5 x this.
-        min_draft_deg: absolute draft threshold.
+        min_draft_deg: least draft of a wall, whichever way it leans. A wall that leans the wrong way is an undercut.
         hot_spot_factor: inscribed radius threshold divided by minimum wall.
 
     Notes:
         Hot spots are connected peaks of the voxel distance to the surface. Reported radii have grid uncertainty.
+        Undercuts are a warning, because a core or a loose piece can form them.
         This geometry screen does not simulate solidification, flow or feeding.
     """
+    from cad_for_ai.lib.heightmap.molding import undercut
+    from cad_for_ai.lib.heightmap.visibility import direction
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from
     from cad_for_ai.lib.printcheck.foundry import casting as analyze
+    from cad_for_ai.lib.printcheck.sls import round_up
+    from cad_for_ai.ops.check.molding import _label_ref
 
-    return analyze(ctx, model, pull, min_wall_mm, min_draft_deg, hot_spot_factor)
+    result = analyze(ctx, model, pull, min_wall_mm, min_draft_deg, hot_spot_factor)
+    mesh = ctx.load(model, "mesh")
+    hidden = undercut(mesh, direction(pull))
+    result.data["undercut_area_mm2"] = hidden.area_mm2
+    result.accuracy["undercut_area_mm2"] = round_up(max(hidden.bound_mm2, 1e-6))
+    result.checks.append(
+        Check(
+            "casting.undercut_area_mm2",
+            hidden.area_mm2,
+            0.0,
+            unit="mm2",
+            sev="warn",
+            tol=0.0,
+            why="the pattern does not come out along the pull without a core or a loose piece",
+        )
+    )
+    result.findings += findings_from(
+        cluster_spots(hidden.spots),
+        "CASTING_UNDERCUT",
+        "warn",
+        namer=None,
+        ref=_label_ref(mesh),
+        hint="Hidden from both sides of the pull. Plan a core, change the pull or open the shape.",
+    )
+    return result
 
 
 @op(

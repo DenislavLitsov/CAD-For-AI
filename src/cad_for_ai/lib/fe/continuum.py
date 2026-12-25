@@ -4,22 +4,29 @@ from __future__ import annotations
 
 import io
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.result import Check, Result, expected_verdict
+from cad_for_ai.core.units import format_number
 from cad_for_ai.lib.fe import quadratic as fem
 from cad_for_ai.lib.fe.loads import parse_loads
 from cad_for_ai.lib.fe.materials import isotropic_d
+from cad_for_ai.lib.fe.peak import peak_band
 from cad_for_ai.lib.fe.recover import von_mises
 from cad_for_ai.lib.fe.solve import equilibrium, reactions
+from cad_for_ai.lib.fe.strength import explain_near, factor_checks, linear_holds
 from cad_for_ai.lib.fe.tetra import Tetrahedra, generate
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
 
 _FIX = "check the fixtures, ensure one connected part and try a different size_mm"
+_LOAD_FACTOR_REL = 0.03  # first buckling factor against Euler columns, down to half an element across the thickness
+_SPREAD = "for the spread of the material values"
 
 
 def _property(material: Any, key: str) -> float:
@@ -218,14 +225,21 @@ def _modes(
     return factors[order], fields.reshape(n, -1, 3), error
 
 
+def _plain(value: float, digits: int = 5) -> str:
+    """Significant digits without an exponent: loads and factors range over many powers of ten."""
+    return format_number(float(f"{value:.{digits}g}"))
+
+
 def mechanical(
     ctx: Ctx, ref: Any, material: str, fixtures: list[str], loads: list[dict], size: float | None, kind: str, n: int = 1
-) -> tuple[dict[str, Any], dict[str, str]]:
+) -> Result:
     if not 1 <= n <= 24:
         raise CadError("E_PARAM_RANGE", "mode count outside 1..24", "use between 1 and 24 modes", param="n")
     if kind != "modal" and not loads:
         raise CadError("E_PARAM_MISSING", "no load case", "pass at least one force or pressure", param="loads")
     mat = ctx.profile(material)
+    spread = float(mat.get("uncertainty_ratio") or 0.0)
+    uncertain = (spread, _SPREAD)
     elastic = isotropic_d(_property(mat, "e_mpa"), _property(mat, "poisson_ratio"))
     grid = generate(ctx, ref, size, divisions=3 if kind == "static" else 2)
     fixed = _fixed(ctx, grid, fixtures)
@@ -242,7 +256,7 @@ def mechanical(
         mass = fem.mass(grid, vol, density)
         freq, modes, error = _modes(ctx, a, mass[free][:, free], factor, n, free, buckling=False)
         data.update(freqs_hz=freq.tolist(), mass_g=float(vol.sum()) * density / 1000, residual_ratio=error)
-        return data, _field(ctx, grid, freqs_hz=freq, modes=modes, fixed=fixed.reshape(-1, 3))
+        return _result(data, _field(ctx, grid, freqs_hz=freq, modes=modes, fixed=fixed.reshape(-1, 3)))
     force, total = _loads(ctx, grid, loads)
     u, stress, static = _static(ctx, grid, elastic, k, factor, fixed, force)
     if kind == "buckling":
@@ -266,25 +280,62 @@ def mechanical(
             residual_ratio=max(error, static["residual_ratio"]),
             balance_error_ratio=static["balance_error_ratio"],
         )
-        return data, _field(ctx, grid, load_factors=vals, modes=modes, preload_mpa=stress, fixed=fixed.reshape(-1, 3))
+        first = float(vals[0])
+        checks = factor_checks(
+            "load_factor", first, _LOAD_FACTOR_REL + spread, "critical load / applied load of the first mode"
+        )
+        explain_near(ctx, "Load factor", first, [(_LOAD_FACTOR_REL, "for the solve"), uncertain])
+        accuracy = {"load_factor_rel": _LOAD_FACTOR_REL}
+        text = f"load factor {_plain(first)}; elastic critical load {_plain(first * total)} N"
+        # The eigenproblem knows no strength: it also gives a high factor for a short column that is crushed long before.
+        strength = _strength(ctx, mat)
+        if strength is not None:
+            # The rim of a held face yields first, but that crushes no column.
+            away = ~fixed.reshape(-1, 3)[grid.cells].any(axis=(1, 2))
+            vm = np.where(away[:, None] | ~away.any(), von_mises(stress), 0.0)
+            peak = float(vm.max())
+            safety = strength / peak
+            band, why, advice = peak_band(grid, vm, fixed)
+            checks += factor_checks(
+                "safety_factor", safety, band + spread, "yield / largest stress away from the held faces"
+            )
+            explain_near(ctx, "SF", safety, [(band, why), uncertain], advice)
+            data["safety_factor"] = safety
+            accuracy["stress_rel"] = band
+            text += f"; SF {_plain(safety, 3)}{', yields first' if safety < first else ''}"
+            if safety < 2 * first:  # where calc.column leaves Euler's formula for Johnson's
+                ctx.warn(
+                    "W_ESTIMATE",
+                    f"The part yields at about {_plain(safety * total, 3)} N. critical_load_n is an elastic value and too "
+                    "high when it lies above half of that load.",
+                )
+        return _result(
+            data,
+            _field(ctx, grid, load_factors=vals, modes=modes, preload_mpa=stress, fixed=fixed.reshape(-1, 3)),
+            checks=checks,
+            complete=strength is not None,
+            accuracy=accuracy,
+            text=text,
+        )
     vm = von_mises(stress)
     idx, point = np.unravel_index(vm.argmax(), vm.shape)
     shape, _ = fem._basis(fem.QUADRATURE)
     at = shape[point] @ grid.xyz[grid.cells[idx]]
     disp = np.linalg.norm(u.reshape(-1, 3), axis=1)
     peak = float(vm.max())
-    strength = _property(mat, "yield_mpa")
+    moved = float(disp.max())
+    safety = _property(mat, "yield_mpa") / peak if peak > 0 else None
     data.update(static)
     data.update(
-        max_disp_mm=float(disp.max()),
+        max_disp_mm=moved,
         max_von_mises_mpa=peak,
-        safety_factor=strength / peak if peak > 0 else None,
+        safety_factor=safety,
         peak_at_mm=at.tolist(),
         max_disp_at_mm=grid.xyz[disp.argmax()].tolist(),
     )
-    if data["max_disp_mm"] > 0.05 * np.ptp(grid.xyz, axis=0).max():
-        ctx.warn("W_ESTIMATE", "displacement exceeds five percent of the span, outside the small-motion assumption")
-    return data, _field(
+    band, why, advice = peak_band(grid, vm, fixed)
+    explain_near(ctx, "SF", safety, [(band, why), uncertain], advice)
+    files = _field(
         ctx,
         grid,
         displacement_mm=u.reshape(-1, 3),
@@ -292,6 +343,56 @@ def mechanical(
         von_mises_mpa=vm,
         fixed=fixed.reshape(-1, 3),
         applied_n=force.reshape(-1, 3),
+    )
+    return _result(
+        data,
+        files,
+        checks=factor_checks(
+            "safety_factor",
+            safety,
+            band + spread,
+            "yield / peak stress; tolerance from accuracy.stress_rel and the material's uncertainty_ratio",
+        ),
+        complete=linear_holds(ctx, moved, float(np.ptp(grid.xyz, axis=0).max())),
+        accuracy={"stress_rel": band},
+        text=f"SF {'-' if safety is None else _plain(safety, 3)}; max disp {moved:.4g} mm; peak {peak:.4g} MPa",
+    )
+
+
+def _strength(ctx: Ctx, mat: Any) -> float | None:
+    """The stress at which the material gives way, for a judgement that comes besides the solve: without a yield
+    strength the tensile strength, as in fe.voxel_static, and None with a warning when the profile has neither."""
+    for key in ("yield_mpa", "uts_mpa"):
+        if mat.get(key) is not None:
+            if key == "uts_mpa":
+                ctx.warn("W_ESTIMATE", "The material has no yield_mpa. Its tensile strength uts_mpa is used instead.")
+            return _property(mat, key)
+    ctx.warn("W_ESTIMATE", "The material has neither yield_mpa nor uts_mpa, so only elastic buckling is judged.")
+    return None
+
+
+def _result(
+    data: dict[str, Any],
+    files: dict[str, str],
+    checks: Sequence[Check] = (),
+    complete: bool = True,
+    accuracy: dict[str, float] = {},  # noqa: B006 - never mutated
+    text: str | None = None,
+) -> Result:
+    """The reply of a solve, judged by its checks. `text` follows the verdict in the summary line. `complete` is False
+    when the solution is no evidence or a part of the question stays open."""
+    checks = list(checks)
+    verdict = expected_verdict(checks, op_verdict=None if complete else "incomplete")
+    if verdict and text:
+        text = f"{verdict.upper()} {text}"
+    return Result(
+        data=data,
+        files=files,
+        checks=checks,
+        verdict=verdict,
+        method="quadratic_tetrahedra",
+        accuracy={"element_mm": data["size_mm"], **accuracy},
+        summary=text,
     )
 
 

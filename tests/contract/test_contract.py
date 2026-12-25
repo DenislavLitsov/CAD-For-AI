@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from cad_for_ai.core.op import acceptance
+from cad_for_ai.core.schema import analyze, sig_line
 from cad_for_ai.plugins import contract
 from cad_for_ai.testing.contract import (
     assert_errors,
@@ -44,6 +45,18 @@ def test_spec(name: str) -> None:
 def test_schema(name: str) -> None:
     """Valid JSON Schema 2020-12, examples validate, describe builds, signature line within budget."""
     assert_schema(name)
+
+
+def test_the_short_signature_shows_every_required_parameter() -> None:
+    """A search result gives this line alone. A long list of returned values must not push a parameter out of it that
+    the call cannot do without."""
+    hidden = {}
+    for name in ALL:
+        spec = contract.spec_of(name)
+        line = sig_line(spec).split(" -> ")[0]
+        if missing := [p.name for p in analyze(spec.func).params if p.required and p.name not in line]:
+            hidden[name] = missing
+    assert hidden == {}
 
 
 def _spec(name: str) -> Any:

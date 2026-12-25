@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -133,5 +134,7 @@ def pipe(ctx: Ctx, points: list, od: float, radius: float, wall: float | None, t
         data=data,
         method="tess",
         accuracy={"abs_mm": tolerance, "length_mm": 1e-7},
+        checks=[replace(check) for check in checked.checks],
         verdict=checked.verdict,
+        summary=f"{str(checked.verdict).upper()} length {length:.6g} mm, {len(bends)} bend{'s'[: len(bends) != 1]}",
     )

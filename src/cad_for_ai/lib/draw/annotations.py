@@ -9,7 +9,7 @@ import numpy as np
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.kernel.gdt import control
 from cad_for_ai.lib.draw.dims import dimension, view_groups
 from cad_for_ai.lib.draw.hlr import bbox_of
@@ -198,7 +198,17 @@ def auto_dims(target: Any, solid: Any) -> Result:
     return Result(
         models={"out": drawn(target, layers, meta)},
         data={"dims": values, "fully_dimensioned": bool(known)},
-        verdict="pass" if known else "incomplete",
+        checks=[
+            Check(
+                "draw.fully_dimensioned",
+                bool(known),
+                True,
+                "==",
+                sev="warn",
+                why="the dimensions rebuild the volume of the part, and the view shows every hole",
+            )
+        ],
+        verdict=None if known else "incomplete",
         method="exact_brep",
         accuracy={"abs_mm": 1e-6},
         summary=f"{len(values)} dimensions, {len(holes)} through holes, "

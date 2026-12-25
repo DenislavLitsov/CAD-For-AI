@@ -13,7 +13,6 @@
     "ok": true,
     "op": "scan.register@1.0.0",
     "summary": "702 points, RMS 0.000000 mm, 1 iterations (estimate)",
-    "verdict": "warn",
     "data": {
      "points": 702,
      "fit_points": 702,
@@ -23,6 +22,7 @@
      "p95_mm": 0,
      "max_mm": 0,
      "inlier_rms_mm": 0,
+     "size_ratio": 1,
      "history": {
       "cols": [
        "iteration",
@@ -73,12 +73,264 @@
     },
     "method": "sampled",
     "accuracy": {
-     "abs_mm": 1e-07
+     "abs_mm": 1e-08,
+     "rms_mm": 1e-08,
+     "p95_mm": 1e-08,
+     "max_mm": 1e-08,
+     "inlier_rms_mm": 1e-08,
+     "before_rms_mm": 1e-08,
+     "max_step_mm": 1e-08
     },
     "warn": [
      {
       "code": "W_ESTIMATE",
       "msg": "Several principal-axis poses fit equally well. The smallest rotation was selected. Check orientation against a datum."
+     }
+    ]
+   }
+  },
+  {
+   "params": {
+    "cloud": "fixture:box_cloud:dz_mm=0.2",
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+    "init": "none",
+    "max_rms_mm": 0.05
+   },
+   "envelope": {
+    "ok": true,
+    "op": "scan.register@1.0.0",
+    "summary": "PASS 702 points, RMS 0.000168 mm, 8 iterations",
+    "verdict": "pass",
+    "data": {
+     "points": 702,
+     "fit_points": 702,
+     "converged": true,
+     "iterations": 8,
+     "initial_choices": 1,
+     "p95_mm": 0.0002225,
+     "max_mm": 0.0002225,
+     "inlier_rms_mm": 0.0001684,
+     "size_ratio": 1,
+     "history": {
+      "cols": [
+       "iteration",
+       "before_rms_mm",
+       "max_step_mm"
+      ],
+      "rows": [
+       [
+        1,
+        0.1513,
+        0.1145
+       ],
+       [
+        2,
+        0.06468,
+        0.04894
+       ],
+       [
+        3,
+        0.02764,
+        0.02092
+       ],
+       [
+        4,
+        0.01181,
+        0.008939
+       ],
+       [
+        5,
+        0.005048,
+        0.00382
+       ],
+       [
+        6,
+        0.002157,
+        0.001632
+       ],
+       [
+        7,
+        0.0009219,
+        0.0006976
+       ],
+       [
+        8,
+        0.000394,
+        0.0002981
+       ]
+      ]
+     },
+     "rms_mm": 0.0001684,
+     "transform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       -0.199777514
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "scan.rms_mm",
+       "pass",
+       0.0001684,
+       0.05,
+       0.04983
+      ]
+     ]
+    },
+    "models": {
+     "out": "box-register@v2"
+    },
+    "files": {
+     "residuals": ".cadforai/out/r-<id>-residuals.npz"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.00089,
+     "rms_mm": 1e-08,
+     "p95_mm": 1e-08,
+     "max_mm": 1e-08,
+     "inlier_rms_mm": 1e-08,
+     "before_rms_mm": 1e-08,
+     "max_step_mm": 1e-08
+    }
+   }
+  },
+  {
+   "params": {
+    "cloud": "fixture:box_cloud:x_mm=0.7874,y_mm=0.3937,z_mm=0.19685,step_mm=0.05",
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+    "init": "none",
+    "max_rms_mm": 0.2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "scan.register@1.0.0",
+    "summary": "WARN 450 points, RMS 0.084286 mm, 2 iterations (doubtful fit)",
+    "verdict": "warn",
+    "data": {
+     "points": 450,
+     "fit_points": 450,
+     "converged": true,
+     "iterations": 2,
+     "initial_choices": 1,
+     "p95_mm": 0.09843,
+     "max_mm": 0.09843,
+     "inlier_rms_mm": 0.08429,
+     "size_ratio": 0.03937,
+     "history": {
+      "cols": [
+       "iteration",
+       "before_rms_mm",
+       "max_step_mm"
+      ],
+      "rows": [
+       [
+        1,
+        0.1296,
+        0.09843
+       ],
+       [
+        2,
+        0.08429,
+        0
+       ]
+      ]
+     },
+     "rms_mm": 0.08429,
+     "transform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       -0.098425
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "scan.rms_mm",
+       "pass",
+       0.08429,
+       0.2,
+       0.1157
+      ]
+     ]
+    },
+    "models": {
+     "out": "box-register@v3"
+    },
+    "files": {
+     "residuals": ".cadforai/out/r-<id>-residuals.npz"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.2,
+     "rms_mm": 1e-08,
+     "p95_mm": 1e-08,
+     "max_mm": 1e-08,
+     "inlier_rms_mm": 1e-08,
+     "before_rms_mm": 1e-08,
+     "max_step_mm": 1e-08
+    },
+    "warn": [
+     {
+      "code": "W_SCAN_MISMATCH",
+      "msg": "The scan spans 0.902 mm and the part 22.9 mm. It would fit in inches. Check the unit. A patch this small does not fix the pose."
      }
     ]
    }

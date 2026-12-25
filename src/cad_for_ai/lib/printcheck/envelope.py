@@ -95,6 +95,45 @@ def cavity_review(
     return data, [check], issues
 
 
+def powder_findings(cav: Cavities, namer: LabelNamer, process: str, limit: float) -> list[Finding]:
+    """Powder that cannot leave, and openings too narrow to count, in every powder-bed process."""
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from
+
+    out = findings_from(
+        cluster_spots(cav.trapped),
+        f"{process.upper()}_TRAPPED",
+        "fail",
+        namer=namer,
+        hint="Trapped powder. Review opening size, exit path and count in each chamber.",
+    )
+    return out + small_openings(cav, namer, f"{process.upper()}_ESCAPE_SMALL", "Escape hole", limit)
+
+
+def small_openings(cav: Cavities, namer: LabelNamer, code: str, what: str, limit: float) -> list[Finding]:
+    """Openings that are too narrow, and those that the voxels cannot tell from the limit: exactly that wide, or less."""
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from
+
+    out = []
+    for holes, hint in (
+        ([h for h in cav.holes if not h.value], f"{what} below the effective {limit:g} mm minimum. Widen it."),
+        (
+            [h for h in cav.holes if h.data["near"]],
+            f"{what} of about the {limit:g} mm minimum, read on {cav.voxel_mm:.2g} mm voxels. Measure it or widen it.",
+        ),
+    ):
+        out += findings_from(
+            cluster_spots(holes),
+            code,
+            "warn",
+            namer=namer,
+            unit="mm",
+            value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
+            limit=limit,
+            hint=hint,
+        )
+    return out
+
+
 def positive_dimensions(profile: Profile, keys: tuple[str, ...]) -> None:
     for key in keys:
         value = profile.get(key)

@@ -10,7 +10,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Case, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import Force, PosLength, ProfileRef, Rpm, Stress, Unit
-from cad_for_ai.lib.calc.common import check_finite, material_value, numeric_range, positive, require
+from cad_for_ai.lib.calc.common import check_finite, material_value, numeric_range, positive, require, shown
 
 
 @op(
@@ -179,9 +179,14 @@ def fatigue(
     ],
     stability="stable",
     cost="instant",
-    errors=["E_PARAM_RANGE", "E_PARAM_MISSING"],
+    errors=["E_PARAM_RANGE", "E_PARAM_MISSING", "W_ESTIMATE"],
     keywords=["L10 rating life", "ball bearing life", "roller bearing fatigue", "service hours", "dynamic load"],
-    validated_by=["tests/ops/calc/test_service.py::test_bearing", "tests/ops/calc/test_service.py::test_invalid"],
+    validated_by=[
+        "tests/ops/calc/test_service.py::test_bearing",
+        "tests/ops/calc/test_service.py::test_the_life_formula_ends_at_half_of_the_dynamic_rating",
+        "tests/ops/calc/test_service.py::test_a_load_above_the_static_rating_is_no_pass",
+        "tests/ops/calc/test_service.py::test_invalid",
+    ],
 )
 def bearing_life(
     ctx: Ctx,
@@ -190,18 +195,21 @@ def bearing_life(
     speed_rpm: Rpm,
     kind: Literal["ball", "roller"] = "ball",
     required_life_h: Annotated[float, Unit("h")] | None = None,
+    c0_n: Force | None = None,
 ) -> Result:
     """Estimate the basic L10 rating life of a rolling bearing.
 
     Args:
-        c_n: basic dynamic load rating.
+        c_n: basic dynamic load rating (cr_n of std.bearing).
         p_n: equivalent dynamic bearing load.
         speed_rpm: constant rotational speed.
         kind: ball or roller bearing, determining the life exponent.
         required_life_h: optional minimum basic rating life.
+        c0_n: basic static load rating (c0r_n of std.bearing). A load above it dents the raceway for good.
 
     Notes:
         Constant equivalent load and speed. Basic rating life at 90 percent reliability.
+        The formula holds up to half of c_n and up to c0_n. Above that the verdict is incomplete.
         Lubrication, contamination, preload and installation are outside this calculation.
     """
     positive("c_n", c_n)
@@ -216,11 +224,28 @@ def bearing_life(
     checks = []
     if required_life_h is not None:
         checks.append(Check("calc.l10_h", hours, positive("required_life_h", required_life_h), ">=", "h", tol=0))
+    limit, reason = c_n / 2, "half of the dynamic rating"
+    if c0_n is not None and positive("c0_n", c0_n) < limit:
+        limit, reason = c0_n, "the static rating, so it dents the raceway"
+    outside = p_n > limit
+    summary = None
+    if outside:
+        ctx.warn(
+            "W_ESTIMATE",
+            f"The load of {shown('p_n', p_n)} N is above {shown('p_n', limit)} N, {reason}. "
+            "The life formula does not hold there, and the real life can be much shorter.",
+        )
+        # A life too short by the formula is too short in reality. A sufficient one proves nothing here.
+        checks = [c for c in checks if c.value < c.limit]
+        if not checks:
+            summary = f"INCOMPLETE load above {shown('p_n', limit)} N, where the life formula ends"
     return Result(
         data={"l10_rev": revolutions, "l10_h": hours, "exponent": exponent, "reliability_pct": 90.0},
         checks=checks,
         method="analytic",
         accuracy={"rel": 1e-10},
+        verdict="incomplete" if outside else None,
+        summary=summary,
     )
 
 

@@ -97,7 +97,7 @@ def test_bad_press_fit(params: dict) -> None:
 
 def test_snap_fit() -> None:
     params = {"length_mm": 10, "width_mm": 5, "thickness_mm": 1, "strain_limit_pct": "2%", "e_mpa": 2000}
-    result = call("calc.snap_fit", **params)
+    result = call("calc.snap_fit", **params, deflection_mm=1.34)
     assert result.verdict == "pass"
     data = result.data
     assert data["allowed_deflection_mm"] == pytest.approx(1.34)
@@ -112,6 +112,39 @@ def test_snap_fit() -> None:
     locked = call("calc.snap_fit", **params, angle_deg=80)
     assert locked.verdict == "fail"
     assert locked.data["mating_force_n"] is None
+
+
+@pytest.mark.parametrize(("length", "thickness", "limit"), [(4, 1.5, 2), (6, 2, 1.5), (25, 1, 5)])
+def test_a_clip_is_not_judged_without_its_travel(length: float, thickness: float, limit: float) -> None:
+    """The strain at the allowed travel is the limit itself, so comparing the two passes every arm. Without the
+    travel that the catch needs the reply gives the allowed one and says what is missing."""
+    params = {"length_mm": length, "thickness_mm": thickness, "width_mm": 5, "strain_limit_pct": limit, "e_mpa": 2000}
+    allowed = 0.67 * limit / 100 * length**2 / thickness
+    reply = envelope("calc.snap_fit", **params)
+    assert reply["verdict"] == "incomplete"
+    assert [row[0] for row in reply["checks"]["rows"]] == ["calc.mating_possible"]
+    assert reply["summary"].startswith("INCOMPLETE") and "deflection_mm" in reply["summary"]
+    assert any("deflection_mm" in note["msg"] for note in reply["warn"])
+    assert reply["data"]["allowed_deflection_mm"] == pytest.approx(allowed, abs=6e-4)
+    assert reply["data"]["remaining_deflection_mm"] is None
+    for share, verdict in ((0.9, "pass"), (1.1, "fail")):
+        judged = call("calc.snap_fit", **params, deflection_mm=share * allowed)
+        assert judged.verdict == verdict
+        assert judged.data["remaining_deflection_mm"] == pytest.approx((1 - share) * allowed)
+
+
+def test_a_force_budget_without_the_travel_holds_or_stays_open() -> None:
+    """The insertion force grows with the travel. A budget above the force at the allowed travel holds for every
+    smaller travel. A budget below it may still be enough, so it is no failure."""
+    params = {"length_mm": 10, "width_mm": 5, "thickness_mm": 1, "strain_limit_pct": 2, "e_mpa": 2000}
+    most = 10 / 3 * math.tan(math.radians(30) + math.atan(0.3))
+    enough = call("calc.snap_fit", **params, max_mating_force_n=most + 0.1)
+    assert [c.id for c in enough.checks] == ["calc.mating_possible", "calc.mating_margin_n"]
+    assert enough.verdict == "incomplete"
+    open_ = call("calc.snap_fit", **params, max_mating_force_n=most / 2)
+    assert open_.verdict == "incomplete" and open_.data["mating_margin_n"] == pytest.approx(-most / 2)
+    assert call("calc.snap_fit", **params, max_mating_force_n=most / 2, deflection_mm=0.6).verdict == "pass"
+    assert call("calc.snap_fit", **params, max_mating_force_n=most / 2, deflection_mm=0.7).verdict == "fail"
 
 
 def test_spring() -> None:

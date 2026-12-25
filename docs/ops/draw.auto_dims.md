@@ -55,6 +55,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 1e-06
   },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "draw.fully_dimensioned",
+        "pass",
+        true,
+        true,
+        null
+      ]
+    ]
+  },
   "data": {
     "dims": {
       "cols": [

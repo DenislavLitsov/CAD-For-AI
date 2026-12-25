@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.result import VERDICT_ORDER, Result
 from cad_for_ai.lib.fe.grid import min_wall_mm
 from cad_for_ai.lib.fe.loads import parse_loads
 
@@ -24,7 +26,7 @@ def positions(
     fixtures: list[str],
     loads: list[dict],
     voxel: float | None,
-) -> dict[str, Any]:
+) -> Result:
     if not 2 <= steps <= 128:
         raise CadError(
             "E_PARAM_RANGE", "invalid number of pose samples", "use 2 to 128 inclusive samples", param="steps"
@@ -60,6 +62,7 @@ def positions(
     angles = np.linspace(limits[0], limits[1], steps)
     frames = [model.pose({joint: float(angle)})[name] for angle in angles]
     rows = []
+    solved = []
     for i, (angle, matrix) in enumerate(zip(angles, frames)):
         ctx.progress(i / steps, f"solving position {i + 1}/{steps}")
         transformed = []
@@ -90,14 +93,32 @@ def positions(
                 f"no converged safety factor at {angle:g} degrees",
                 "check that a nonzero load reaches the free part",
             )
-        rows.append([float(angle), data["max_disp_mm"], data["safety_factor"], data["max_von_mises_mpa"]])
-    worst = min(rows, key=lambda row: row[2])
-    return {
-        "at_deg": worst[0],
-        "min_safety_factor": worst[2],
-        "max_disp_mm": max(row[1] for row in rows),
-        "voxel_mm": voxel,
-        "part_name": name,
-        "evaluated": len(rows),
-        "rows": {"cols": ["angle_deg", "max_disp_mm", "safety_factor", "max_von_mises_mpa"], "rows": rows},
-    }
+        rows.append(
+            [float(angle), data["max_disp_mm"], data["safety_factor"], data["max_von_mises_mpa"], response.verdict]
+        )
+        solved.append(response)
+    least = min(range(len(rows)), key=lambda i: rows[i][2])
+    angle, _, factor, *_ = rows[least]
+    moved = max(row[1] for row in rows)
+    # The part has to hold in every position: the worst answer of all solves counts, with the check behind the
+    # smallest safety factor.
+    verdict = max((response.verdict for response in solved), key=VERDICT_ORDER.__getitem__)
+    return Result(
+        data={
+            "at_deg": angle,
+            "min_safety_factor": factor,
+            "max_disp_mm": moved,
+            "voxel_mm": voxel,
+            "part_name": name,
+            "evaluated": len(rows),
+            "rows": {
+                "cols": ["angle_deg", "max_disp_mm", "safety_factor", "max_von_mises_mpa", "verdict"],
+                "rows": rows,
+            },
+        },
+        checks=[replace(check) for check in solved[least].checks],
+        verdict=verdict,
+        method="voxel_sweep",
+        accuracy={"voxel_mm": voxel, "stress_rel": solved[least].accuracy["stress_rel"]},
+        summary=f"{str(verdict).upper()} SF {factor:.3g} at {angle:g} deg; max disp {moved:.4g} mm; {len(rows)} positions",
+    )

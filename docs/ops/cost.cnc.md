@@ -97,8 +97,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "analytic",
   "ok": true,
   "op": "cost.cnc@1.0.0",
-  "summary": "USD 130 using supplied quantities",
-  "verdict": "pass"
+  "summary": "USD 130 using supplied quantities"
 }
 ```
 

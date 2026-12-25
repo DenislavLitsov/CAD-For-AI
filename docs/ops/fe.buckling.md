@@ -12,9 +12,9 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `model` | `SolidIn` | required | the solid. |
-| `material` | `ProfileRef` | required | material profile (e_mpa, poisson_ratio). |
+| `material` | `ProfileRef` | required | material profile (e_mpa, poisson_ratio, yield_mpa or uts_mpa). |
 | `fixtures` | `list[str]` | required | faces held fixed. |
-| `loads` | `list[dict]` | required | the reference load pattern, as fe.voxel_static. |
+| `loads` | `list[dict]` | required | the load to judge, as fe.voxel_static. |
 | `n` | `int` | `1` | number of buckling modes. |
 | `size_mm` | `float mm >0 \| None` | `null` | target element size, default half the estimated thin section. |
 
@@ -32,12 +32,15 @@ Read the measurements and findings in the result.
 | `reference_load_n` | n | scalar | sum of the applied load magnitudes |
 | `balance_error_ratio` | ratio | scalar | static force and moment imbalance |
 | `load_factors` | factor | list | critical load / applied load of the first n modes |
-| `critical_load_n` | n | scalar | smallest critical load (first factor x applied load) |
+| `critical_load_n` | n | scalar | smallest elastic critical load (first factor x applied load), too high for a short part that yields before |
+| `safety_factor` | factor | scalar | yield strength / largest von Mises stress away from the held faces, at the applied load |
 
 ## Interpretation
 
-Linearized elastic instability for the applied pattern. Critical force uses the sum of input magnitudes.
-Mode shapes in files.field use unit peak magnitude. Imperfections and yielding can lower actual capacity.
+Apply the load the part has to carry. The verdict fails when the first load factor or safety_factor is below 1:
+a short column is crushed long before it buckles. Linearized elastic instability for the applied pattern.
+Critical force uses the sum of input magnitudes and holds only below the yield strength.
+Mode shapes in files.field use unit peak magnitude. Imperfections can lower actual capacity.
 Requires compression in the mean stress. General solids use the tetra extra.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_UNIT_DIMENSION`, `W_ESTIMATE`.
@@ -76,7 +79,34 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "accuracy": {
-    "element_mm": 9.996988186962039
+    "element_mm": 9.996988186962039,
+    "load_factor_rel": 0.03,
+    "stress_rel": 0.2
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "fe.load_factor",
+        "pass",
+        16304.3,
+        1,
+        16303.3
+      ],
+      [
+        "fe.safety_factor",
+        "pass",
+        74711.4,
+        1,
+        74710.4
+      ]
+    ]
   },
   "data": {
     "balance_error_ratio": 0,
@@ -90,6 +120,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "nodes": 11227,
     "reference_load_n": 1,
     "residual_ratio": 0,
+    "safety_factor": 74711,
     "size_mm": 9.997,
     "volume_error_ratio": 0.0003948
   },
@@ -100,7 +131,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.buckling@1.0.0",
-  "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997"
+  "summary": "PASS load factor 16304; elastic critical load 16304 N; SF 74700",
+  "verdict": "pass"
 }
 ```
 
@@ -111,6 +143,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/fe/test_continuum.py::test_buckling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_buckling_judges_the_first_load_factor`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_a_short_column_is_crushed_before_it_buckles`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_an_elastic_critical_load_beyond_the_yield_strength_is_named`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
 - [`tests/ops/fe/test_continuum.py::test_input_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
 
 [Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.buckling --format json`

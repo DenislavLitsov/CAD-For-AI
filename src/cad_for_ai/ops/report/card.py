@@ -7,7 +7,7 @@ from typing import Any, Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import AsmIn, ModelRef, ProfileRef, ToolpathIn
 
 
@@ -258,8 +258,12 @@ def card(
     }
     if missing_rows:
         data["incomplete"] = {"cols": ["missing", "op"], "rows": missing_rows}
+    checks = []
+    if verdict == "pass":  # a pass shows what it rests on
+        checks.append(Check("card.groups_passed", verdicts.count("pass"), len(verdicts), "=="))
     return Result(
         data=data,
+        checks=checks,
         verdict=verdict,  # type: ignore[arg-type]
         summary=_cut(f"{verdict.upper()} {'; '.join(parts_txt)}", 160),
         method=least_exact(methods),

@@ -34,6 +34,7 @@ Choose at most one of `pipeline`, `steps`.
 ## Interpretation
 
 Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
+The verdict covers assertions and steps with a verdict of their own. A run without either has none.
 
 [Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
 
@@ -71,6 +72,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ```json
 {
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "design.checks_passed",
+        "pass",
+        1,
+        1,
+        0
+      ]
+    ]
+  },
   "data": {
     "steps": {
       "cols": [

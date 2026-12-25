@@ -21,7 +21,9 @@ directories (the workspace `cadforai_plugins/`, a distribution's data directorie
   `$<step>.data.<metric>` a step's metric.
 - Each metric in `returns` needs a `from` reference starting with `$`. For a `foreach` step, `$vol.data.volume_mm3`
   collects all values in order and `$vol[0].data.volume_mm3` selects the first.
-- Check the verdict even when `ok` is true. A step error or failed assertion sets `verdict` to `fail`.
+- Check the verdict even when `ok` is true. A step error or failed assertion sets `verdict` to `fail`. It is `pass`
+  when every assertion and every step with a verdict of its own holds: `design.checks_passed` counts them. An op that
+  checks nothing has no verdict.
   A reference to a missing metric or a step with no result gives `null` and a `W_OUTPUT_UNRESOLVED` warning
   naming the return. Other resolved metrics stay available in `data`.
 - Independent steps can run in parallel. Each step uses its own cache policy.

@@ -78,8 +78,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "analytic",
   "ok": true,
   "op": "opt.parameters@1.0.0",
-  "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0",
-  "verdict": "pass"
+  "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0"
 }
 ```
 

@@ -24,7 +24,8 @@
    "envelope": {
     "ok": true,
     "op": "fe.tet_static@1.0.0",
-    "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19",
+    "summary": "PASS SF 8.19; max disp 1.997 mm; peak 5.494 MPa",
+    "verdict": "pass",
     "data": {
      "size_mm": 3.333,
      "elements": 1620,
@@ -59,13 +60,32 @@
      "max_von_mises_mpa": 5.494,
      "safety_factor": 8.19
     },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fe.safety_factor",
+       "pass",
+       8.19035,
+       1,
+       7.19035
+      ]
+     ]
+    },
     "files": {
      "field": ".cadforai/out/r-<id>-field.npz",
      "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
     },
     "method": "quadratic_tetrahedra",
     "accuracy": {
-     "element_mm": 3.3333333333333335
+     "element_mm": 3.3333333333333335,
+     "stress_rel": 0.5
     }
    }
   }

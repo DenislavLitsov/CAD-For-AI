@@ -16,6 +16,7 @@ from cad_for_ai.lib.printcheck.envelope import (
     build_volume,
     cavity_review,
     positive_dimensions,
+    small_openings,
 )
 
 if TYPE_CHECKING:
@@ -250,17 +251,7 @@ def _findings(
         namer=namer,
         hint="cavity open downward: reorient it or add a vent at its top",
     )
-    small = [h for h in cav.holes if not h.value]
-    out += findings_from(
-        cluster_spots(small),
-        "SLA_DRAIN_SMALL",
-        "warn",
-        namer=namer,
-        unit="mm",
-        value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
-        limit=min_drain,
-        hint=f"Drain hole below the effective {min_drain:g} mm minimum. Widen it.",
-    )
+    out += small_openings(cav, namer, "SLA_DRAIN_SMALL", "Drain hole", min_drain)
     thin = [Spot(x, y, z, min_wall - t, value=t) for x, y, z, t in vox.thin_rows(wall, min_wall)]
     out += findings_from(
         cluster_spots(thin),

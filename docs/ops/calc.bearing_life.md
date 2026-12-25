@@ -8,11 +8,12 @@ Estimate the basic L10 rating life of a rolling bearing.
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `c_n` | `float n` | required | basic dynamic load rating. |
+| `c_n` | `float n` | required | basic dynamic load rating (cr_n of std.bearing). |
 | `p_n` | `float n` | required | equivalent dynamic bearing load. |
 | `speed_rpm` | `float rpm` | required | constant rotational speed. |
 | `kind` | `ball\|roller` | `"ball"` | ball or roller bearing, determining the life exponent. |
 | `required_life_h` | `float h \| None` | `null` | optional minimum basic rating life. |
+| `c0_n` | `float n \| None` | `null` | basic static load rating (c0r_n of std.bearing). A load above it dents the raceway for good. |
 
 ## Results
 
@@ -26,9 +27,10 @@ Estimate the basic L10 rating life of a rolling bearing.
 ## Interpretation
 
 Constant equivalent load and speed. Basic rating life at 90 percent reliability.
+The formula holds up to half of c_n and up to c0_n. Above that the verdict is incomplete.
 Lubrication, contamination, preload and installation are outside this calculation.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`, `W_ESTIMATE`.
 
 ## Example 1
 
@@ -75,6 +77,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/calc/test_service.py::test_bearing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_the_life_formula_ends_at_half_of_the_dynamic_rating`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_a_load_above_the_static_rating_is_no_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
 - [`tests/ops/calc/test_service.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bearing_life --format json`

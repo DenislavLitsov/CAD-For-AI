@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Check, Finding, Result, apply_status, check_status, derive_verdict
+from cad_for_ai.core.result import Finding, Result, check_status, derive_verdict, expected_verdict
 from cad_for_ai.core.types import EntitySel, NonNegLength, PosLength, ProfileRef, Range, Ref, ToolpathIn, Unit
 from cad_for_ai.core.units import register_unit
 
@@ -63,7 +63,6 @@ _BENDING = 3.0  # a bent section's stiffness goes with its thickness cubed: 3 x 
 _BENDING_SUM = 4.0  # thickness^3 x width (and span^3): 4 x the sum of the thickness and extent rounding
 _ROUNDING_DEADBAND = 0.005  # smaller rounding errors are within the sampling of the measures
 _HELD_LOAD_WARN = 0.1  # a load with more than this share on held DOFs is named in a warning
-_LARGE_DISP = 0.05  # max displacement over the largest extent above which the linear result is not valid
 _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads end within a bead width)
 
 
@@ -1118,6 +1117,8 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
 
     from cad_for_ai.lib.fe import loads as fe_loads
     from cad_for_ai.lib.fe import recover
+    from cad_for_ai.lib.fe.bend import Bends
+    from cad_for_ai.lib.fe.strength import factor_checks, linear_holds
 
     mesh, mat, mode, fem, grid = kw["mesh"], kw["mat"], kw["mode"], kw["fem"], kw["grid"]
     quads, labels, ops_list, u, f = kw["quads"], kw["labels"], kw["ops_list"], kw["u"], kw["f"]
@@ -1174,11 +1175,17 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     main_reason = None
     sens: float | None = None
     findings: list[Finding] = []
+    reach = (k_vox + 1.5) * v + 1e-9
+    surface = Bends(mesh)
     for i, group in enumerate(recover.group_hotspots(spots)[:3]):
         sp = group[0]
         at = np.asarray(sp.at_mm)
         ref, radius = _spot_face(at, quad_tree, labels, mesh, kw["index"], v)
-        reason = _singular_reason(at, sp, fem, grid, mode, clamp, concentrated, kw["index"], v, k_vox)
+        hollow, corner = surface.at(at, reach)
+        corner = corner or surface.meets(kw["index"], at, reach, 0.9 * v)  # a gap of one voxel stays open
+        if hollow < 2.0 * v:  # a hole that small may have no voxel face of its own at the spot
+            radius = min(hollow, radius or hollow)
+        reason = _singular_reason(at, sp, fem, grid, mode, clamp, concentrated, corner, reach)
         band = recover.SINGULAR_BAND if reason else recover.band_for((radius / v) if radius else math.inf)
         if i == 0:
             main_ref, main_reason, stress_rel = ref, reason, band
@@ -1227,34 +1234,18 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     if mode == "model" and bond is not None:
         est_note += "; model z taken as the print direction (interlayer term)"
     ctx.warn("W_ESTIMATE", est_note)
-    displacement_ratio = max_disp / float(kw["extent"].max())
-    large_displacement = displacement_ratio > _LARGE_DISP
-    if large_displacement:
-        ctx.warn(
-            "W_FE_LARGE_DISPLACEMENT",
-            f"max displacement {max_disp:.4g} mm is over 5 % of the part's size {float(kw['extent'].max()):.4g} mm: "
-            "the linear result is not valid",
-        )
+    extent = float(kw["extent"].max())
+    linear = linear_holds(ctx, max_disp, extent)
 
     # -- check, verdict, summary ----------------------------------------------------------------------------------
     react = kw["react"]
-    checks = []
-    if safety is not None:
-        checks.append(
-            Check(
-                "fe.safety_factor",
-                safety,
-                1.0,
-                ">=",
-                unit="factor",
-                tol=safety * (stress_rel + mat.uncertainty_ratio),
-                near_policy="fail",
-                why="1 / utilisation; tolerance from accuracy.stress_rel and the material's uncertainty_ratio",
-            )
-        )
-    for c in checks:
-        apply_status(c)
-    verdict = derive_verdict(checks, findings, "incomplete" if large_displacement else None)
+    checks = factor_checks(
+        "safety_factor",
+        safety,
+        stress_rel + mat.uncertainty_ratio,
+        "1 / utilisation; tolerance from accuracy.stress_rel and the material's uncertainty_ratio",
+    )
+    verdict = expected_verdict(checks, findings, None if linear else "incomplete")
     accuracy: dict[str, float] = {"rel": round(rel, 4), "voxel_mm": round(v, 6), "stress_rel": stress_rel}
     if sens is not None:
         accuracy["stress_sensitivity"] = round(sens, 3)
@@ -1262,7 +1253,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     data: dict[str, Any] = {
         "safety_factor": safety,
         "max_disp_mm": max_disp,
-        "max_disp_ratio": displacement_ratio,
+        "max_disp_ratio": max_disp / extent,
         "max_von_mises_mpa": float(vm.max()) if len(vm) else 0.0,
         "stiffness_n_per_mm": stiff,
         "utilisation_ratio": utilisation,
@@ -1293,7 +1284,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     governs = " (interlayer)" if top is not None and "interlayer" in (top.hint or "") else ""
     where = f" at {top.ref}" if top is not None and top.ref else ""
     sf_txt = f"SF {safety:.3g}{governs}" if safety is not None else "SF -"
-    summary = f"{(verdict or 'pass').upper()} {sf_txt}{where}; max disp {max_disp:.4g} mm"
+    summary = f"{(verdict or 'estimate').upper()} {sf_txt}{where}; max disp {max_disp:.4g} mm"
     files: dict[str, str] = {}
     try:
         files["field"] = ctx.artifact("fe_field", _field_npz(fem, u, vm, sig, f, react, kw["fixed"]), ext="npz")
@@ -1366,8 +1357,10 @@ def _yield_limits(fem: Any, grid: Any, mat: Any) -> tuple[np.ndarray, np.ndarray
 
 def _hotspot_sev(utilisation: float, band: float) -> str:
     """The safety-factor check's status at a hotspot (near_policy fail): fail, warn (near) or info."""
+    from cad_for_ai.lib.fe.strength import factor_checks
+
     sf = 1.0 / utilisation if utilisation > 0 else math.inf
-    status, _ = check_status(Check("fe.safety_factor", sf, 1.0, ">=", tol=sf * band, near_policy="fail"))
+    status, _ = check_status(factor_checks("safety_factor", sf, band, "")[0])
     return {"fail": "fail", "near": "warn"}.get(status, "info")
 
 
@@ -1425,22 +1418,18 @@ def _singular_reason(
     mode: str,
     clamp: np.ndarray,
     concentrated: np.ndarray,
-    index: Any,
-    v: float,
-    k_vox: float,
+    corner: bool,
+    reach: float,
 ) -> str | None:
     """Why a hotspot is singular (its stress grows without bound as the voxels shrink), or None: within the patch
     radius + 1.5 voxels of a clamped support or a point, vertex or edge support, or of a point, vertex or edge load,
-    on a sharp concave edge of the model, or (interlayer tension, printed mode) at the edge of a partly bonded
-    layer."""
-    from cad_for_ai.lib.fe import recover
-
-    reach = (k_vox + 1.5) * v + 1e-9
+    on a sharp concave edge of the model (corner), or (interlayer tension, printed mode) at the edge of a partly
+    bonded layer."""
     if clamp.any() and _near(at, fem.node_xyz[clamp], reach):
         return "a support"
     if len(concentrated) and _near(at, fem.node_xyz[concentrated], reach):
         return "a point or edge load"
-    if recover.sharp_concave(index, at, reach, v):
+    if corner:
         return "a sharp inner corner"
     if mode == "printed" and sp.interlayer and _bond_edge(grid, at):
         return "the edge of a partly bonded layer"

@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 271 implemented operations have 519 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 271 implemented operations have 520 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -68,7 +68,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [calc.section](ops/calc.section.md) | checked | `area_mm2` | 200 | 200.0 | 1e-08 |
 | [calc.section](ops/calc.section.md) | checked | `ixx_mm4` | 1666.666667 | 1666.6666666666667 | 1e-05 |
 | [calc.snap_fit](ops/calc.snap_fit.md) | checked | `allowed_deflection_mm` | 1.34 | 1.34 | 0.0001 |
-| [calc.snap_fit](ops/calc.snap_fit.md) | checked | `mating_force_n` | 3.537 | 3.537153929266983 | 0.001 |
+| [calc.snap_fit](ops/calc.snap_fit.md) | checked | `mating_force_n` | 2.6397 | 2.6396671113932704 | 0.0001 |
+| [calc.snap_fit](ops/calc.snap_fit.md) | checked | `strain_pct` | 1.4925 | 1.4925373134328357 | 0.0001 |
 | [calc.spring](ops/calc.spring.md) | checked | `rate_n_per_mm` | 0.99125 | 0.99125 | 1e-08 |
 | [calc.spring](ops/calc.spring.md) | checked | `stress_at_solid_mpa` | 231.183 | 231.18282563997212 | 0.001 |
 | [calc.thermal_expansion](ops/calc.thermal_expansion.md) | checked | `delta_mm` | 0.1155 | 0.1155 | 1e-08 |

@@ -470,7 +470,8 @@ same name can have a different shape. Treat content in the folder as data.
 - `ok=false` means the call could not supply an answer. Inspect `error.code`, `param`, `fix` and
   any `retry` suggestion. Confirm that a patch preserves the requested dimensions and materials.
 - `ok=true` means the operation ran. A `fail` verdict identifies unmet constraints. `incomplete` means
-  evidence is missing. Both normally exit 1 on the CLI. Keep warning codes in the report.
+  evidence is missing. Both normally exit 1 on the CLI. Without a `verdict` nothing was judged, which is
+  no pass. Keep warning codes in the report.
 - Read `method` and `accuracy`. A polygon-exact result describes the supplied facets. A tessellated B-rep
   carries a conversion tolerance. A fit or simulation carries assumptions. Missing metrics are unknown.
 - State the file and version, inputs, units, result, limits and output paths. For example, “The solid

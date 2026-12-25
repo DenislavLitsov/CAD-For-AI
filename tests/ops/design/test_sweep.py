@@ -28,8 +28,17 @@ def test_3x3_grid_returns_9_rows(ws: Any) -> None:
     rows = res.data["rows"]
     assert rows["cols"] == ["a", "b", "f.s_mm", "verdict"]
     assert [r[:3] for r in rows["rows"]] == [[a, b, pytest.approx(10.0 * a + b)] for a in (1, 2, 3) for b in (1, 2, 3)]
-    assert all(r[3] == "pass" for r in rows["rows"])
+    assert all(r[3] is None for r in rows["rows"])  # the recipe checks nothing
     assert res.data["evaluations"] == 9 and len(calls) == 9
+
+
+def test_rows_carry_the_verdict_of_what_the_recipe_checks(ws: Any) -> None:
+    """With an assertion s_mm <= 25 the points up to 25 pass and the others fail."""
+    recipe = json.loads(_PIPELINE)
+    recipe["steps"]["f"]["assert"] = ["s_mm <= 25"]
+    with stub_op("x.sweeptest.f", fn=lambda **p: {"s_mm": 10.0 * p["a"] + p["b"]}):
+        res = call("design.sweep", pipeline=recipe, grid={"a": [1, 2, 3], "b": [1]}, metrics=["f.s_mm"])
+    assert [r[-1] for r in res.data["rows"]["rows"]] == ["pass", "pass", "fail"]
 
 
 def _timed_sweep(monkeypatch: pytest.MonkeyPatch, cap: int) -> float:
@@ -115,6 +124,6 @@ def test_unknown_names_are_rejected(ws: Any) -> None:
 
     with stub_op("x.sweeptest.f", fn=f):
         env = envelope("design.sweep", detail="full", pipeline=_PIPELINE, grid={"a": [1, 2]}, metrics=["f.s_mm"])
-    assert env["data"]["rows"]["rows"] == [[1, 1.0, "pass"], [2, None, "fail"]]
+    assert env["data"]["rows"]["rows"] == [[1, 1.0, None], [2, None, "fail"]]
     (warn,) = env["warn"]
     assert warn["code"] == "W_RUNS_ERRORED" and "a=2" in warn["msg"] and "E_GEOM_OP_FAILED" in warn["msg"]

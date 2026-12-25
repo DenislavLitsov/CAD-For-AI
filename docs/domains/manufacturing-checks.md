@@ -37,8 +37,8 @@ check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding
 |---|---|---|
 | Five-axis mill | [check.cnc5](../ops/check.cnc5.md) | inaccessible surface, angle samples and boundary uncertainty |
 | Lathe | [check.turning](../ops/check.turning.md) | spindle origin, radial variation, stock diameter, undercuts |
-| Casting | [check.casting](../ops/check.casting.md) | thick regions, radius estimates, wall and draft |
-| Metal powder bed | [check.dmls](../ops/check.dmls.md) | overhang layers and unsupported downskin |
+| Casting | [check.casting](../ops/check.casting.md) | thick regions, radius estimates, wall, draft and undercuts |
+| Metal powder bed | [check.dmls](../ops/check.dmls.md) | overhang layers, unsupported downskin and trapped powder |
 | Multi Jet Fusion | [check.mjf](../ops/check.mjf.md) | trapped volume, usable holes by chamber and body clearance |
 | Thermoforming | [check.thermoform](../ops/check.thermoform.md) | blank fit, draw ratio, thinning estimate and negative draw |
 | Weld preparation | [check.weld](../ops/check.weld.md) | largest root gap, approach and obstructions |
@@ -107,7 +107,8 @@ one usable opening each have a total of two, but both still need review.
 | --- | --- |
 | `cavities=0`, `min_holes_per_cavity=null` | No sealed void or narrow chamber was identified at this voxel size. The opening rule has no applicable measurement. |
 | A trapped region | No sufficiently wide route to the exterior was found. Read the failing trapped-volume finding, even when other regions have many outlets. |
-| Fewer than two usable openings on a region with an exit | Review the warning `SLA_DRAIN_COUNT` or `SLS_ESCAPE_COUNT`. The point locates the region and its reference names a nearby surface. |
+| Fewer than two usable openings on a region with an exit | Review the warning `SLA_DRAIN_COUNT`, `SLS_ESCAPE_COUNT` or `DMLS_ESCAPE_COUNT`. The point locates the region and its reference names a nearby surface. |
+| An opening of about the minimum | A round hole reads up to 1.2 voxels too narrow. One of exactly the required size counts as usable, with a warning (`SLA_DRAIN_SMALL`, `SLS_ESCAPE_SMALL`, `DMLS_ESCAPE_SMALL`) that gives the width read. Compare it with the design. |
 | Two or more usable openings on every region | The opening-count check passes. Inspect cups, islands, wall thickness and other findings independently. |
 
 Use `cad_show` with `path="data.cavity_details"` for a table of region centres,
@@ -321,6 +322,12 @@ to air, with radius and XYZ coordinates in millimetres. Inspect
 for a separate check with `measure.draft`. These geometric indicators
 do not predict solidification time or feeding.
 
+Draft counts by its size, whichever way a wall leans. A wall that leans the wrong way
+is an undercut, like a groove between two flanges or a cross hole: surface that is hidden
+from both sides of the pull. `undercut_area_mm2` gives its area as `check.molding` measures
+it, and `CASTING_UNDERCUT` its place. It is a warning, because a core or a loose piece can
+form it. Try another `pull` first.
+
 ## Inspect metal and polymer powder builds
 
 The supplied profiles are illustrative. Replace their limits with the
@@ -337,6 +344,9 @@ qualified values for the actual machine, material, orientation and process.
   `support_gap_mm`. A 10 × 20 mm horizontal projection still reports
   200 mm² overhang after support is added, while its unsupported area can
   fall to zero. Verify support anchoring and thermal behavior separately.
+  Powder in a void without an opening of the profile's `min_escape_hole_mm`
+  fails with `DMLS_TRAPPED`. The chamber table and the count of openings
+  work as in the other powder checks.
 - Use `check.mjf` and `printer="printer:mjf_generic_pa12"`. The profile
   shares the generic PA12 screening limits with SLS. A supplied SLS
   profile is explicitly identified as a proxy. Use `required_openings`

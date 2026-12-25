@@ -35,7 +35,8 @@
      "voxel_mm": 0.5,
      "hot_spots": 1,
      "wall_min_mm": 5,
-     "area_below_draft_mm2": 2800
+     "area_below_draft_mm2": 2800,
+     "undercut_area_mm2": 0
     },
     "checks": {
      "cols": [
@@ -66,6 +67,13 @@
        2800,
        0,
        -2800
+      ],
+      [
+       "casting.undercut_area_mm2",
+       "pass",
+       0,
+       0,
+       0
       ]
      ]
     },
@@ -92,7 +100,8 @@
     "accuracy": {
      "voxel_mm": 0.5,
      "wall_min_mm": 0.001,
-     "abs_mm": 0.5
+     "abs_mm": 0.5,
+     "undercut_area_mm2": 1e-06
     }
    }
   }

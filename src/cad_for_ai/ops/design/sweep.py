@@ -57,7 +57,12 @@ def evaluate_metrics(states: Any, vars_: dict[str, Any], metrics: list[str]) -> 
     "design.sweep",
     version="1.0.0",
     returns={
-        "rows": Metric("table", "one row per grid point: <vars> <metrics> verdict", shape="table", priority=0),
+        "rows": Metric(
+            "table",
+            "one row per grid point: <vars> <metrics> verdict (null when the pipeline checks nothing)",
+            shape="table",
+            priority=0,
+        ),
         "evaluations": Metric("count", "pipeline runs", priority=0),
     },
     cost="heavy",

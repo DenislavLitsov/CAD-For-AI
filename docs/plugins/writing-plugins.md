@@ -20,6 +20,8 @@ a reserved interface provider and a rule pack. Its [belt.py](../../examples/plug
 
 `--kind`: `calc` (closed form), `measure` (reads a model), `check` (verdict, checks, findings), `build` (makes a
 model), `format` (reader + writer), `tool` (wraps a program), `rules` (rule pack), `composite` (pipeline as an op).
+The verdict comes from the `checks` you return. `Result(verdict=...)` can lower it to `warn`, `incomplete` or `fail`.
+A `pass` without a check that has a limit is dropped, and the reply has no verdict.
 `--implements NAME` pre-fills an installed [interface](interfaces.md) and its acceptance cases. `--package` writes a distribution
 `cadforai-<plugin>/`; `cadforai plugin pack cadforai_plugins/belt.py` turns a workspace plugin into one.
 

@@ -6,7 +6,7 @@ from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import AsmIn, ModelRef, Pose, ToolpathIn
 
 
@@ -92,7 +92,7 @@ def intent(
 
     Notes:
         Incomplete when evidence is missing (no FE, no toolpath, an op not installed) or there are no intents
-        (W_NO_INTENTS). checks lists only what does not pass.
+        (W_NO_INTENTS). checks lists only what does not pass, or one row that counts the intents when all hold.
     """
     from cad_for_ai.kernel.model import intent_kind
     from cad_for_ai.lib.intent.compile import (
@@ -189,7 +189,10 @@ def intent(
         data["measured"] = count["measured"]
     checks = [c for r in rows for c in r.checks if c.status != "pass"]  # the passes are counted, not listed
     compared = [r for r in counted if r.status not in ("unchecked", "measured")]
-    verdict = "incomplete" if count["unchecked"] or not counted else ("pass" if compared else None)
+    verdict = "incomplete" if count["unchecked"] or not counted else None
+    if compared and not checks and verdict is None:  # a pass shows what it rests on
+        why = "intents that hold, of those compared"
+        checks = [Check("intent.passed", count["pass"], len(compared), "==", why=why)]
     accuracy: dict[str, Any] = {}
     for r in rows:
         for key, value in r.accuracy.items():
@@ -198,7 +201,7 @@ def intent(
     return Result(
         data=data,
         checks=checks,
-        verdict=verdict,  # type: ignore[arg-type]
+        verdict=verdict,
         summary=_summary(rows, counted, count, checks)[:160],
         method=least_exact([r.method for r in rows]),
         accuracy=accuracy,

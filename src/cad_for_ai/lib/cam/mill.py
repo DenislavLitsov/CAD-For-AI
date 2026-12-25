@@ -9,9 +9,10 @@ import numpy as np
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Finding, Result, expected_verdict
 from cad_for_ai.kernel.plate import project_footprint
 from cad_for_ai.lib.cam.motion import MAX_MOVES, Path, metrics
+from cad_for_ai.lib.cam.reach import leftover
 
 _QUADRANT = 256
 _LIMIT = 4000
@@ -95,8 +96,41 @@ def _result(path: Path, settings: dict, data: dict, tol: float = 1e-6) -> Result
         data=data,
         method="toolpath",
         accuracy={"abs_mm": float(tol)},
-        verdict="warn" if settings["preview"] else "pass",
+        verdict="warn" if settings["preview"] else None,
     )
+
+
+def _judge_uncut(result: Result, region: Any, swept: Any, r: float, z: float, text: str) -> Result:
+    """Compare what the cutter leaves of `region` with the inner corners that it always rounds. `text` begins the
+    summary."""
+    left = leftover(region, swept, r)
+    result.data["uncut_area_mm2"] = left.area_mm2
+    result.checks = [
+        Check(
+            "cam.uncut_area_mm2",
+            left.area_mm2,
+            left.corners_mm2,
+            unit="mm2",
+            sev="warn",
+            tol=0.0,
+            why="limit: the rounded inner corners. The rest is too narrow for the cutter",
+        )
+    ]
+    result.findings = [
+        Finding(
+            "CAM_UNCUT",
+            "warn",
+            at=(x, y, z),
+            size=area,
+            hint=f"Too narrow for the {2 * r:g} mm cutter. Cut this place with a smaller one.",
+        )
+        for x, y, area in left.places[:20]
+    ]
+    verdict = expected_verdict(result.checks, result.findings, result.verdict)
+    result.summary = f"{str(verdict).upper()} {text}, uncut {left.area_mm2:.4g} mm2"
+    if left.places:
+        result.summary += f", {left.area_mm2 - left.corners_mm2:.4g} mm2 of it too narrow for the cutter"
+    return result
 
 
 def _finish_pass(path: Path, settings: dict, xy: Any, z: float) -> None:
@@ -285,7 +319,8 @@ def pocket(ctx, ref, selection, tool, step, depth, feed, plunge, rpm, clearance,
         "coverage_ratio": min(1.0, cut.area / surface.area),
         "levels": len(levels),
     }
-    return _result(path, info, data, tolerance)
+    result = _result(path, info, data, tolerance)
+    return _judge_uncut(result, surface, cut, r, float(mesh.bbox()[1][2]), f"removed {volume:.6g} mm3")
 
 
 def contour(ctx, ref, tool, depth, side, feed, plunge, rpm, clearance, stepdown) -> Result:
@@ -296,19 +331,23 @@ def contour(ctx, ref, tool, depth, side, feed, plunge, rpm, clearance, stepdown)
     region = project_footprint(mesh)
     r = p["d_mm"] / 2
     # Follow the outer silhouettes. Internal rings are separate features.
-    polygons = [shapely.Polygon(poly.exterior) for poly in shapely.get_parts(region)]
-    offset = shapely.buffer(shapely.union_all(polygons), r if side == "outside" else -r, quad_segs=_QUADRANT)
+    outline = shapely.union_all([shapely.Polygon(poly.exterior) for poly in shapely.get_parts(region)])
+    offset = shapely.buffer(outline, r if side == "outside" else -r, quad_segs=_QUADRANT)
     if offset.is_empty:
         raise CadError("E_PARAM_RANGE", "tool diameter exceeds inside contour", "choose a smaller cutter", param="tool")
     lines = _polygon_paths(offset)
     _play(ctx, path, info, lines, levels)
     length = sum(shapely.LineString(line).length for line in lines) * len(levels)
-    return _result(
+    result = _result(
         path,
         info,
         {"path_length_mm": length, "levels": len(levels)},
         max(1e-7, r * (1 - math.cos(math.pi / (4 * _QUADRANT)))),
     )
+    # Between the outline and the centre line everything should go. Inside, what the line encloses drops out.
+    beside = offset.difference(outline) if side == "outside" else outline.difference(offset)
+    swept = shapely.buffer(offset.boundary, r, quad_segs=_QUADRANT)
+    return _judge_uncut(result, beside, swept, r, float(mesh.bbox()[1][2]), f"path {length:.6g} mm")
 
 
 def drill(ctx, ref, holes, tool, feed, rpm, clearance) -> Result:

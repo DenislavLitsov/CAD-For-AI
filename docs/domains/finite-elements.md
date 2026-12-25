@@ -52,6 +52,31 @@ four integration points of each tetrahedron. `peak_at_mm` refers to an integrati
 `max_disp_at_mm` refers to a node. Large deflections, yielding, contact, sharp corners
 and peaks at a fixed face need independent engineering review.
 
+The verdict compares `safety_factor` with 1 as `fe.voxel_static` does: below 1 it fails, and
+within SF x (`accuracy.stress_rel` + the material's `uncertainty_ratio`) of 1 it warns. The
+integration points lie inside the elements, so a coarse mesh misses part of a stress that
+rises steeply towards the surface:
+
+- in bending 33% with one element across the wall, 15% with two and 9% with three,
+- at a hole or an inner fillet about 10 to 25% when `size_mm` is as large as the radius,
+  30 to 45% when it is four times as large and up to 60% at a hole far smaller than the elements.
+  Keep `size_mm` below eight times the radius of the smallest hole that matters.
+
+`stress_rel` allows for both. It is 0.4 x `size_mm` / thinnest wall + 0.2 x
+√(`size_mm` / radius), at least 0.15 and at most 0.5. A 12 mm thick aluminium plate with a
+4.5 mm hole gets 0.4 at the default `size_mm` of 4, so that its factor passes from 1.82 on. A
+small hole or a sharp corner counts even when the peak is read elsewhere. The warning names the
+radius, the size that is enough for 0.15 and, when the element limit forbids that size, one that
+fits.
+
+At a held face and in a sharp inner corner the stress has no finite value, and `stress_rel`
+is 0.5. With a plastic whose values spread by 30% a factor of 4.6 is then still too uncertain
+to pass. A warning gives the parts of the tolerance and the factor that is enough. An edge
+between flat faces counts as a sharp corner when it turns inwards by more than 20°. It can
+read less stress than the real part has with a small fillet, so model the fillet.
+A part that moves more than 5% of its size gets `W_FE_LARGE_DISPLACEMENT` and the verdict
+`incomplete`.
+
 ### Vibration, stability and heat
 
 - For vibration use `fe.modal` with the same model, material and fixtures. Set `n` to
@@ -61,8 +86,15 @@ and peaks at a fixed face need independent engineering review.
 - For buckling apply a compressive reference load. `fe.buckling` builds an initial-stress
   stiffness from the static solution and solves the [linear stability eigenproblem](https://comet-fenics.readthedocs.io/en/latest/demo/buckling_3D/buckling_3d_solid.html).
   Multiply the first factor by the sum of input load magnitudes to obtain
-  `critical_load_n`. This model requires compression in the mean stress. Check
-  imperfections, material failure and nonlinear behaviour separately.
+  `critical_load_n`. The verdict fails when the first factor is below 1, so apply the load
+  the part has to carry. The eigenproblem knows no strength, and a short column is crushed
+  long before it buckles. The verdict therefore also needs a `safety_factor` of at least 1,
+  the yield strength over the largest stress away from the held faces. `critical_load_n` is an
+  elastic value and too high when it lies above half the load at which the part yields. A
+  warning gives that load then. For a short straight column [calc.column](../ops/calc.column.md)
+  estimates the real one with Johnson's formula.
+  This model requires compression in the mean stress. Check imperfections and nonlinear
+  behaviour separately.
 - For steady conduction set `temps` to a map of face names to temperatures. Positive
   `flux` supplies heat as total `w` or density `w_per_mm2`. Unspecified faces are
   insulated. A 100 × 10 × 10 mm bar of `material:al6061` with end temperatures of
@@ -96,7 +128,8 @@ angles, including both endpoints. Prefix every selector with the same component
 name, for example `beam/box.side[-x]`. The mesh and fixtures follow the component.
 The force vector stays fixed in the world frame and pressure follows the face.
 The operation does not transfer forces through joints or solve contacts.
-Check the entire `rows` table and repeat with more positions near a minimum.
+The verdict is the worst of all positions, and `rows` holds the verdict of each. Repeat
+with more positions near a minimum of the safety factor.
 
 ## Voxel solver
 
@@ -139,7 +172,8 @@ each names one part (`lid/hinge1.pin`), solved alone at the home pose. Without f
 - `FE_HOTSPOT`, governing first: `size` the utilisation, `value`/`limit` the stress and its limit (MPa), `ref`.
 - Singular places (a clamp's rim, point or edge loads and supports, sharp inner corners, partly bonded layers) have
   no finite peak: it grows as voxels shrink. A peak there gets `stress_rel` 0.5 and `W_LOW_RESOLUTION` naming it:
-  compare variants at one `voxel_mm`; round the corner or spread the load.
+  compare variants at one `voxel_mm`; round the corner or spread the load. An edge between flat faces is a sharp
+  corner when it turns inwards by more than 20°, also between two bodies that touch or overlap.
 - `accuracy.rel` (displacements, stiffness): 0.03 when the thinnest wall spans >= 4 voxels and walls voxelise
   whole, else more (`W_LOW_RESOLUTION` says why). `accuracy.stress_sensitivity`: the peak with a 1.5 x patch over
   the reported one.

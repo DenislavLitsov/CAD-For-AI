@@ -14,7 +14,7 @@
    "envelope": {
     "ok": true,
     "op": "cam.pocket@1.0.0",
-    "summary": "WARN removed_mm3 1961.37, min_wall_distance_mm 3, coverage_ratio 0.9807 (estimate)",
+    "summary": "WARN removed 1961.37 mm3, uncut 7.726 mm2 (estimate)",
     "verdict": "warn",
     "data": {
      "moves": 32,
@@ -26,7 +26,26 @@
      "levels": 1,
      "coverage_ratio": 0.9807,
      "removed_mm3": 1961.37,
-     "min_wall_distance_mm": 3
+     "min_wall_distance_mm": 3,
+     "uncut_area_mm2": 7.726
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "cam.uncut_area_mm2",
+       "pass",
+       7.726,
+       7.726,
+       0
+      ]
+     ]
     },
     "models": {
      "out": "box-pocket@v1"

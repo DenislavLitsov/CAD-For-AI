@@ -30,7 +30,7 @@ Check every design intent of a model through the ops it compiles to.
 ## Interpretation
 
 Incomplete when evidence is missing (no FE, no toolpath, an op not installed) or there are no intents
-(W_NO_INTENTS). checks lists only what does not pass.
+(W_NO_INTENTS). checks lists only what does not pass, or one row that counts the intents when all hold.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_PARAM_TYPE`, `W_NO_INTENTS`.
 

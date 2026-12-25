@@ -60,6 +60,17 @@ def test_fdm_without_gcode_lists_slice_run(ws: Any) -> None:
     )
 
 
+def test_a_passing_card_shows_what_it_rests_on(ws: Any) -> None:
+    """Every group was judged and holds, and nothing is missing."""
+    held = {name: {"returns": data, "checks": [Check("x.problems", 0, 0)]} for name, data in _PASS.items()}
+    with ExitStack() as stack:
+        _stubs(stack, **held)
+        reply = envelope("report.card", model="fixture:cube", process="fdm", gcode="fixture:gcode_box")
+    groups = len(reply["data"]["groups"]["rows"])
+    assert reply["verdict"] == "pass" and groups == 5
+    assert reply["checks"]["rows"][0][:4] == ["card.groups_passed", "pass", groups, groups]
+
+
 def test_failing_check_fdm_fails_the_card(ws: Any) -> None:
     """A stubbed check.fdm whose islands check fails (2 > 0) fails its group and the card (fail beats incomplete);
     the repaired check passes and the card is back to incomplete (slice.run still missing)."""

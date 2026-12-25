@@ -9,21 +9,22 @@
     "thickness_mm": 1,
     "width_mm": 5,
     "strain_limit_pct": 2,
-    "e_mpa": 2000
+    "e_mpa": 2000,
+    "deflection_mm": 1
    },
    "envelope": {
     "ok": true,
     "op": "calc.snap_fit@1.3.0",
-    "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
+    "summary": "PASS calc.strain_pct 1.493 pct, calc.mating_possible True",
     "verdict": "pass",
     "data": {
      "allowed_deflection_mm": 1.34,
-     "strain_pct": 2,
-     "deflection_force_n": 3.333,
-     "mating_force_n": 3.537,
+     "strain_pct": 1.493,
+     "deflection_force_n": 2.488,
+     "mating_force_n": 2.64,
      "separation_force_n": null,
-     "deflection_mm": 1.34,
-     "remaining_deflection_mm": 0,
+     "deflection_mm": 1,
+     "remaining_deflection_mm": 0.34,
      "entry_locked": false,
      "release_locked": true,
      "locking_angle_deg": 73.3,
@@ -42,9 +43,9 @@
       [
        "calc.strain_pct",
        "pass",
+       1.493,
        2,
-       2,
-       0
+       0.5075
       ],
       [
        "calc.mating_possible",
@@ -65,6 +66,7 @@
     "width_mm": 5,
     "strain_limit_pct": 2,
     "e_mpa": 2000,
+    "deflection_mm": 1,
     "return_angle_deg": 45,
     "require_release": true,
     "friction_ratio": 1
@@ -72,16 +74,16 @@
    "envelope": {
     "ok": true,
     "op": "calc.snap_fit@1.3.0",
-    "summary": "FAIL calc.release_possible False != True, calc.strain_pct 2 pct, calc.mating_possible True",
+    "summary": "FAIL calc.release_possible False != True, calc.strain_pct 1.493 pct, calc.mating_possible True",
     "verdict": "fail",
     "data": {
      "allowed_deflection_mm": 1.34,
-     "strain_pct": 2,
-     "deflection_force_n": 3.333,
-     "mating_force_n": 12.44,
+     "strain_pct": 1.493,
+     "deflection_force_n": 2.488,
+     "mating_force_n": 9.284,
      "separation_force_n": null,
-     "deflection_mm": 1.34,
-     "remaining_deflection_mm": 0,
+     "deflection_mm": 1,
+     "remaining_deflection_mm": 0.34,
      "entry_locked": false,
      "release_locked": true,
      "locking_angle_deg": 45,
@@ -100,9 +102,9 @@
       [
        "calc.strain_pct",
        "pass",
+       1.493,
        2,
-       2,
-       0
+       0.5075
       ],
       [
        "calc.mating_possible",
@@ -130,6 +132,7 @@
     "width_mm": 5,
     "strain_limit_pct": 2,
     "e_mpa": 2000,
+    "deflection_mm": 1.34,
     "angle_deg": 0,
     "return_angle_deg": 45,
     "friction_range": [

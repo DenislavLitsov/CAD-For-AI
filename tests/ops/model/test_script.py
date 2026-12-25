@@ -652,7 +652,7 @@ def test_default_names(ws: Any) -> None:
     assert {k: v for k, v in pair["models"].items() if k != "out"} == {"a": "my-pair-a@v1", "b": "my-pair-b@v1"}
     assert pair["models"]["out"] == "my-pair@v1" and pair["method"] == "exact_mesh"
     run = call("design.run", steps={"plate": {"op": "model.script", "with": {"script": "left.py"}}})
-    assert run.verdict == "pass" and ws.resolve("plate").version == 1
+    assert run.data["steps"]["rows"][0][1] == "ok" and ws.resolve("plate").version == 1
 
 
 @pytest.mark.brep

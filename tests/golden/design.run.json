@@ -45,6 +45,24 @@
       ]
      }
     },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "design.checks_passed",
+       "pass",
+       1,
+       1,
+       0
+      ]
+     ]
+    },
     "files": {
      "run": ".cadforai/runs/r-<id>/run.json"
     },
@@ -178,6 +196,24 @@
      "outputs": {
       "volume_mm3": 1728
      }
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "design.checks_passed",
+       "fail",
+       0,
+       1,
+       -1
+      ]
+     ]
     },
     "files": {
      "run": ".cadforai/runs/r-<id>/run.json"

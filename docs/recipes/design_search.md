@@ -34,8 +34,8 @@ cadforai measure.thickness model=fixture:box:x_mm=20,y_mm=8,z_mm=0.8 samples=500
 
 The pipeline creates a 20 × 8 mm coupon with variable thickness and measures it using 500 surface samples.
 `design.sweep` runs the 0.4, 0.8 and 1.2 mm cases. Their volumes are 64, 128 and 192 mm³. For a table
-returned by the toolkit, use the column names before reading a row. The sweep's verdict describes
-pipeline execution. Its rows have no wall constraint yet.
+returned by the toolkit, use the column names before reading a row. The `verdict` column is null,
+because the pipeline has no wall constraint yet.
 
 `design.search` applies `wall.min_mm >= 0.8mm` with a tolerance of 0.001 mm. Expect
 `data.best_mm` and `data.measured_mm` near 0.8 mm. The first is the input parameter,

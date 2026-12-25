@@ -13,7 +13,8 @@ def test_plate():
     model = build_bracket(holes=[(-18, -9), (13, 8)])
     drawing = call("draw.views", model=model, views=["top", "front", "right", "iso"], scale=1.5).models["out"]
     r = call("draw.auto_dims", model=model, target=drawing)
-    assert r.data["fully_dimensioned"]
+    assert r.data["fully_dimensioned"] and r.verdict == "pass"
+    assert [(c.id, c.status) for c in r.checks] == [("draw.fully_dimensioned", "pass")]
     assert [row["value_mm"] for row in r.data["dims"]] == pytest.approx([60, 40, 10, -18, -9, 10, 13, 8, 8, 2, 2, 2, 2])
     out = r.models["out"]
     assert out.meta["hole_ids"] == {"hole.wall[0]": "H1", "hole.wall[1]": "H2"}
@@ -33,6 +34,7 @@ def test_partial():
     view = call("draw.views", model=blind, views=["top"]).models["out"]
     r = call("draw.auto_dims", target=view, model=blind)
     assert not r.data["fully_dimensioned"] and r.verdict == "incomplete"
+    assert [(c.id, c.status) for c in r.checks] == [("draw.fully_dimensioned", "warn")]
     assert not any(d["kind"] == "diameter" for d in r.data["dims"])
     with pytest.raises(CadError):
         call("draw.auto_dims", target="fixture:flat_square", model=blind)

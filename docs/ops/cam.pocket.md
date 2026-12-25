@@ -38,13 +38,15 @@ Output model kind is `toolpath`.
 | `coverage_ratio` | ratio | scalar | fraction of the target region swept |
 | `removed_mm3` | mm3 | scalar | material volume the pocket toolpath removes |
 | `min_wall_distance_mm` | mm | scalar | smallest distance from a tool centre to the pocket wall |
+| `uncut_area_mm2` | mm2 | scalar | area of the target region that the cutter does not reach |
 
 ## Interpretation
 
 Clears one horizontal top face with parallel passes and an offset finish. Measures the intersection of stock with swept cutter volume. Inside corners keep the tool radius.
+uncut_area_mm2 counts those corners and all places too narrow for the cutter. Only such places are a warning.
 Starts at the work origin and retracts along Z. Unspecified feeds are illustrative. With no spindle speed the path is a preview and produces W_ESTIMATE. Verify setup and entry conditions separately.
 
-[Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PROFILE_INVALID`, `W_ESTIMATE`.
+[Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PROFILE_INVALID`, `W_ESTIMATE`, `CAM_UNCUT`.
 
 ## Example 1
 
@@ -72,6 +74,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 1.4118571271426461e-05
   },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "cam.uncut_area_mm2",
+        "pass",
+        7.726,
+        7.726,
+        0
+      ]
+    ]
+  },
   "data": {
     "coverage_ratio": 0.9807,
     "cut_length_mm": 210,
@@ -82,7 +102,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rapid_length_mm": 101.945,
     "removed_mm3": 1961.37,
     "safe_z_mm": 10,
-    "time_s": 35
+    "time_s": 35,
+    "uncut_area_mm2": 7.726
   },
   "method": "toolpath",
   "models": {
@@ -90,7 +111,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "cam.pocket@1.0.0",
-  "summary": "WARN removed_mm3 1961.37, min_wall_distance_mm 3, coverage_ratio 0.9807 (estimate)",
+  "summary": "WARN removed 1961.37 mm3, uncut 7.726 mm2 (estimate)",
   "verdict": "warn",
   "warn": [
     {
@@ -109,6 +130,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/cam/test_mill.py::test_pocket`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cam/test_mill.py)
+- [`tests/ops/cam/test_mill.py::test_a_comb_and_the_gap_between_two_bodies_are_reported`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cam/test_mill.py)
 - [`tests/ops/cam/test_mill.py::test_bad_tool`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cam/test_mill.py)
 
 [Related operations](../capabilities.md#cam) · [Agent guide](../agent-guide.md) · `cadforai describe cam.pocket --format json`

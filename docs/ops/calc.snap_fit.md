@@ -13,7 +13,7 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `width_mm` | `float mm >0` | required | arm width. |
 | `strain_limit_pct` | `float pct` | required | allowable strain in percent. |
 | `e_mpa` | `float mpa` | required | secant modulus. |
-| `deflection_mm` | `float mm \| None` | `null` | required travel, defaults to limit. |
+| `deflection_mm` | `float mm \| None` | `null` | travel the catch needs. Without it the strain is not judged. |
 | `angle_deg` | `float deg` | `30` | entry ramp. |
 | `friction_ratio` | `float ratio` | `0.3` | sliding friction coefficient. |
 | `return_angle_deg` | `float deg` | `90` | release ramp. |
@@ -26,12 +26,12 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `allowed_deflection_mm` | mm | scalar | tip travel at strain limit |
-| `strain_pct` | pct | scalar | root strain |
-| `deflection_force_n` | n | scalar | tip load |
+| `strain_pct` | pct | scalar | root strain at deflection_mm |
+| `deflection_force_n` | n | scalar | tip load at deflection_mm |
 | `mating_force_n` | n | scalar | insertion force, null if locked |
 | `separation_force_n` | n | scalar | release force, null if locked |
-| `deflection_mm` | mm | scalar | tip travel evaluated |
-| `remaining_deflection_mm` | mm | scalar | strain-limited travel less required tip travel |
+| `deflection_mm` | mm | scalar | tip travel evaluated, the allowed one when none was given |
+| `remaining_deflection_mm` | mm | scalar | allowed travel less the travel given, null when none was given |
 | `entry_locked` | bool | scalar | entry ramp self-locks under the supplied friction |
 | `release_locked` | bool | scalar | release ramp self-locks under the supplied friction |
 | `locking_angle_deg` | deg | scalar | self-locking threshold in the assumed sliding model |
@@ -45,6 +45,8 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
 ## Interpretation
 
+Pass deflection_mm to judge a design. Without it the forces are those at the allowed travel and the verdict
+is incomplete.
 Slender, constant rectangular arm, one stroke. A locked exit is permitted unless require_release is set.
 A force range is null if the high end locks. Nominal forces still use friction_ratio.
 Supply measured friction bounds and an appropriate strain limit for the intended conditions.
@@ -53,12 +55,15 @@ Supply measured friction bounds and an appropriate strain limit for the intended
 
 ## Example 1
 
+A 1 mm catch needs 1 mm of travel. Without deflection_mm the reply gives the allowed 1.34 mm and the verdict incomplete, because the strain was not judged.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json -` send just `params` on stdin.
 
 ```json
 {
   "op": "calc.snap_fit",
   "params": {
+    "deflection_mm": 1,
     "e_mpa": 2000,
     "length_mm": 10,
     "strain_limit_pct": 2,
@@ -84,9 +89,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       [
         "calc.strain_pct",
         "pass",
+        1.493,
         2,
-        2,
-        0
+        0.5075
       ],
       [
         "calc.mating_possible",
@@ -99,22 +104,22 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "allowed_deflection_mm": 1.34,
-    "deflection_force_n": 3.333,
-    "deflection_mm": 1.34,
+    "deflection_force_n": 2.488,
+    "deflection_mm": 1,
     "entry_locked": false,
     "entry_margin_deg": 43.3,
     "locking_angle_deg": 73.3,
-    "mating_force_n": 3.537,
+    "mating_force_n": 2.64,
     "release_locked": true,
     "release_margin_deg": -16.7,
-    "remaining_deflection_mm": 0,
+    "remaining_deflection_mm": 0.34,
     "separation_force_n": null,
-    "strain_pct": 2
+    "strain_pct": 1.493
   },
   "method": "estimate",
   "ok": true,
   "op": "calc.snap_fit@1.3.0",
-  "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
+  "summary": "PASS calc.strain_pct 1.493 pct, calc.mating_possible True",
   "verdict": "pass"
 }
 ```
@@ -122,7 +127,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `allowed_deflection_mm` | 1.34 | 0.0001 |
-| `mating_force_n` | 3.537 | 0.001 |
+| `strain_pct` | 1.4925 | 0.0001 |
+| `mating_force_n` | 2.6397 | 0.0001 |
 
 ## Example 2
 
@@ -134,6 +140,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json 
 {
   "op": "calc.snap_fit",
   "params": {
+    "deflection_mm": 1,
     "e_mpa": 2000,
     "friction_ratio": 1,
     "length_mm": 10,
@@ -162,6 +169,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json 
   "op": "calc.snap_fit",
   "params": {
     "angle_deg": 0,
+    "deflection_mm": 1.34,
     "e_mpa": 2000,
     "friction_range": [
       0.15,

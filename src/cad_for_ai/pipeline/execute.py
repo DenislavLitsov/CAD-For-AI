@@ -10,12 +10,13 @@ to the pool when the core can reproduce the op there); at most `workers` at once
 - `continue: false` on a node that fails or errors skips every node not started yet.
 - `retries` re-runs an erroring idempotent op; `repeat` N runs it N times uncached and compares the outputs
   (data, model refs, file digests): differences warn W_NONDETERMINISTIC, and the assertion `deterministic` fails.
-The run verdict: fail when a node failed or errored; else incomplete, warn, pass by the same order; null when no
-node ran (every node skipped). Record: runs/r-<hex>/run.json with every node's result (dry runs, sweeps and searches
-are not recorded), then the baseline comparison (pipeline.baseline). The trust-critical warnings of the steps'
-envelopes (W_UNITS_ASSUMED, W_VERSION_RACE, ...) are kept per node (`NodeState.notes`) and `critical_warnings`
-merges them into one warning per code naming the steps, which the calling op re-raises with ctx.warn. An output
-whose reference cannot be resolved is null with W_OUTPUT_UNRESOLVED.
+The run verdict: fail when a node failed or errored; else incomplete, warn, pass by the same order. A pass needs at
+least one assertion or step with a verdict of its own (`judged`). Without any, and when no node ran, it is null.
+Record: runs/r-<hex>/run.json with every node's result (dry runs, sweeps and searches are not recorded), then the
+baseline comparison (pipeline.baseline). The trust-critical warnings of the steps' envelopes (W_UNITS_ASSUMED,
+W_VERSION_RACE, ...) are kept per node (`NodeState.notes`) and `critical_warnings` merges them into one warning per
+code naming the steps, which the calling op re-raises with ctx.warn. An output whose reference cannot be resolved is
+null with W_OUTPUT_UNRESOLVED.
 """
 
 from __future__ import annotations
@@ -28,9 +29,10 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.result import Check
 from cad_for_ai.pipeline import baseline as baselines
 from cad_for_ai.pipeline import calls, refs
 from cad_for_ai.pipeline.plan import COST_WEIGHTS, Node, expand, select
@@ -40,7 +42,7 @@ if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.core.quantity import Ending
 
-__all__ = ["NodeState", "RunOutcome", "critical_warnings", "run_pipeline", "status_counts"]
+__all__ = ["NodeState", "RunOutcome", "checks_passed", "critical_warnings", "run_pipeline", "status_counts"]
 
 _SUMMARY_CHARS = 80
 _ERROR_CHARS = 160  # the advice of a refused formula stands in its second half
@@ -65,6 +67,8 @@ class NodeState:
     method: str | None = None  # the method of the step's result
     ms: int = 0
     deterministic: bool | None = None
+    judged: int = 0  # assertions evaluated, plus one when the op gave a verdict of its own
+    held: int = 0  # those that pass
 
     def row(self) -> list[Any]:
         """[step, status, summary, cached] (the steps table of design.run)."""
@@ -116,6 +120,21 @@ class RunOutcome:
     warnings: list[dict[str, Any]] = field(default_factory=list)
     record_path: str | None = None
 
+    @property
+    def judged(self) -> int:
+        """Assertions and step verdicts that were evaluated in this run."""
+        return sum(s.judged for s in self.states)
+
+    @property
+    def held(self) -> int:
+        """Those of `judged` that pass."""
+        return sum(s.held for s in self.states)
+
+    @property
+    def ran(self) -> bool:
+        """Whether any step has a result."""
+        return any(s.env is not None for s in self.states)
+
     def rows(self) -> list[list[Any]]:
         """The steps table rows."""
         return [s.row() for s in self.states]
@@ -134,6 +153,8 @@ class RunOutcome:
         parts = [f"{counts[k]} {k}" for k in ("ok", "warn", "incomplete", "fail", "error", "skipped") if counts.get(k)]
         head = f"{self.verdict.upper()} " if self.verdict else ""
         text = f"{head}{n} steps: {', '.join(parts)}"
+        if self.verdict is None and self.ran:
+            text += ", nothing checked"
         if self.failed:
             first = self.failed[0]
             if "assert" in first:
@@ -175,9 +196,17 @@ def _run_verdict(states: Sequence[NodeState]) -> str | None:
         return "incomplete"
     if "warn" in statuses:
         return "warn"
-    if "ok" in statuses:
+    if any(s.judged for s in states):
         return "pass"
-    return None  # no node ran (every node skipped): nothing was checked
+    return None  # the steps only built or measured, or none ran: nothing was checked
+
+
+def checks_passed(held: int, judged: int, sev: Literal["fail", "warn"] = "warn") -> list[Check]:
+    """The one check row of a run: how many of its assertions and step verdicts hold. Empty when nothing was judged."""
+    if not judged:
+        return []
+    why = "assertions and steps with a verdict that hold, of those evaluated"
+    return [Check("design.checks_passed", held, judged, "==", sev=sev, why=why)]
 
 
 def critical_warnings(states: Sequence[NodeState], runs: int = 1) -> list[dict[str, Any]]:
@@ -587,7 +616,9 @@ class _Engine:
                 msg = f"{node.id}: {step.op} gave {len(set(digests))} different outputs in {repeat} runs"
                 st.warnings.append({"code": "W_NONDETERMINISTIC", "msg": msg})
         self._absorb(st, full)
-        st.status = {"fail": "fail", "incomplete": "incomplete", "warn": "warn"}.get(str(full.get("verdict")), "ok")
+        own = full.get("verdict")
+        st.status = {"fail": "fail", "incomplete": "incomplete", "warn": "warn"}.get(str(own), "ok")
+        st.judged, st.held = int(own in ("pass", "warn", "fail")), int(own == "pass")
         if full.get("verdict") == "fail":
             st.failed.append({"step": node.id, "verdict": "fail", "summary": _one_line(full.get("summary"))})
         self._assert(node, st, full)
@@ -627,6 +658,8 @@ class _Engine:
         for src in node.step.asserts:
             out = assess(src, env, accuracy=full.get("accuracy") or {}, near_policy="warn", sev="fail")
             statuses.append(out.status)
+            st.judged += 1
+            st.held += out.status == "pass"
             if out.status != "pass":
                 suffix = f"_{out.unit}" if out.unit else ""  # unit-suffixed keys keep the unit's precision (4.2)
                 entry: dict[str, Any] = {"step": node.id, "assert": src, f"lhs{suffix}": _jsonable(out.value)}

@@ -20,7 +20,9 @@ def test_pipe():
     assert d["volume_mm3"] == pytest.approx(math.pi * 25 * d["length_mm"], rel=0.005)
     m = r.models["out"]
     assert m.bbox()[1] == pytest.approx((105, 100, 5)) and m.genus() == 0
-    assert envelope("check.solid", model=m)["verdict"] == "pass"
+    solid = envelope("check.solid", model=m)
+    assert solid["verdict"] == r.verdict == "pass"
+    assert [c.id for c in r.checks] == [row[0] for row in solid["checks"]["rows"]]  # the pass shows what it rests on
 
 
 def test_hollow_spatial():

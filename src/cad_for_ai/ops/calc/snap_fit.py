@@ -8,7 +8,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import Angle, Force, Length, Percent, PosLength, Ratio, Stress
-from cad_for_ai.lib.calc.common import check_finite, numeric_range, positive, require
+from cad_for_ai.lib.calc.common import check_finite, numeric_range, positive, require, shown
 
 
 def _ramp_force(load: float, angle: float, friction: float) -> float | None:
@@ -27,12 +27,12 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
     stability="stable",
     returns={
         "allowed_deflection_mm": Metric("mm", "tip travel at strain limit", priority=0),
-        "strain_pct": Metric("pct", "root strain", priority=0),
-        "deflection_force_n": Metric("n", "tip load"),
+        "strain_pct": Metric("pct", "root strain at deflection_mm", priority=0),
+        "deflection_force_n": Metric("n", "tip load at deflection_mm"),
         "mating_force_n": Metric("n", "insertion force, null if locked"),
         "separation_force_n": Metric("n", "release force, null if locked"),
-        "deflection_mm": Metric("mm", "tip travel evaluated"),
-        "remaining_deflection_mm": Metric("mm", "strain-limited travel less required tip travel"),
+        "deflection_mm": Metric("mm", "tip travel evaluated, the allowed one when none was given"),
+        "remaining_deflection_mm": Metric("mm", "allowed travel less the travel given, null when none was given"),
         "entry_locked": Metric("bool", "entry ramp self-locks under the supplied friction"),
         "release_locked": Metric("bool", "release ramp self-locks under the supplied friction"),
         "locking_angle_deg": Metric("deg", "self-locking threshold in the assumed sliding model"),
@@ -54,8 +54,21 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
     ),
     examples=[
         Example(
-            {"length_mm": 10, "thickness_mm": 1, "width_mm": 5, "strain_limit_pct": 2, "e_mpa": 2000},
-            expect={"allowed_deflection_mm": (1.34, 0.0001), "mating_force_n": (3.537, 0.001)},
+            {
+                "length_mm": 10,
+                "thickness_mm": 1,
+                "width_mm": 5,
+                "strain_limit_pct": 2,
+                "e_mpa": 2000,
+                "deflection_mm": 1,
+            },
+            expect={
+                "allowed_deflection_mm": (1.34, 0.0001),
+                "strain_pct": (1.4925, 0.0001),
+                "mating_force_n": (2.6397, 0.0001),
+            },
+            note="A 1 mm catch needs 1 mm of travel. Without deflection_mm the reply gives the allowed 1.34 mm and "
+            "the verdict incomplete, because the strain was not judged.",
         ),
         Example(
             {
@@ -64,6 +77,7 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
                 "width_mm": 5,
                 "strain_limit_pct": 2,
                 "e_mpa": 2000,
+                "deflection_mm": 1,
                 "return_angle_deg": 45,
                 "require_release": True,
                 "friction_ratio": 1,
@@ -78,6 +92,7 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
                 "width_mm": 5,
                 "strain_limit_pct": 2,
                 "e_mpa": 2000,
+                "deflection_mm": 1.34,
                 "angle_deg": 0,
                 "return_angle_deg": 45,
                 "friction_range": [0.15, 0.6],
@@ -115,7 +130,7 @@ def snap_fit(
         width_mm: arm width.
         strain_limit_pct: allowable strain in percent.
         e_mpa: secant modulus.
-        deflection_mm: required travel, defaults to limit.
+        deflection_mm: travel the catch needs. Without it the strain is not judged.
         angle_deg: entry ramp.
         friction_ratio: sliding friction coefficient.
         return_angle_deg: release ramp.
@@ -124,6 +139,8 @@ def snap_fit(
         max_mating_force_n: optional upper limit on the entry force at the worst friction.
 
     Notes:
+        Pass deflection_mm to judge a design. Without it the forces are those at the allowed travel and the verdict
+        is incomplete.
         Slender, constant rectangular arm, one stroke. A locked exit is permitted unless require_release is set.
         A force range is null if the high end locks. Nominal forces still use friction_ratio.
         Supply measured friction bounds and an appropriate strain limit for the intended conditions.
@@ -170,7 +187,6 @@ def snap_fit(
     if outside:
         ctx.warn("W_ESTIMATE", "Arm thickness or tip travel reaches the arm length. Verify with a nonlinear model.")
     checks = [
-        Check("calc.strain_pct", strain, strain_limit_pct, unit="pct"),
         Check(
             "calc.mating_possible",
             entry_max is not None,
@@ -179,9 +195,23 @@ def snap_fit(
             why="Self-locking entry ramp" if entry_max is None else None,
         ),
     ]
+    summary = None
+    if deflection_mm is not None:
+        checks.insert(0, Check("calc.strain_pct", strain, strain_limit_pct, unit="pct"))
+    else:
+        # The strain at the allowed travel is the limit itself: comparing the two would pass every arm.
+        allowed = shown("allowed_deflection_mm", limit)
+        ctx.warn(
+            "W_ESTIMATE",
+            f"No deflection_mm, so the strain is not judged. The forces are those at the allowed travel of {allowed} mm.",
+        )
+        if entry_max is not None and (exit_max is not None or not require_release):
+            summary = f"INCOMPLETE strain not judged without deflection_mm, allowed travel {allowed} mm"
     if max_mating_force_n is not None:
         bounds["mating_margin_n"] = None if entry_max is None else max_mating_force_n - entry_max
-        if entry_max is not None:
+        # The force grows with the travel. A budget that covers the allowed travel covers every smaller one, and
+        # a budget below it says nothing about the travel the catch needs.
+        if entry_max is not None and (deflection_mm is not None or bounds["mating_margin_n"] >= 0):
             checks.append(Check("calc.mating_margin_n", bounds["mating_margin_n"], 0, ">=", "n"))
     if require_release:
         checks.append(
@@ -201,7 +231,7 @@ def snap_fit(
             "mating_force_n": mating,
             "separation_force_n": separation,
             "deflection_mm": y,
-            "remaining_deflection_mm": limit - y,
+            "remaining_deflection_mm": None if deflection_mm is None else limit - y,
             "entry_locked": mating is None,
             "release_locked": separation is None,
             "locking_angle_deg": lock,
@@ -210,6 +240,7 @@ def snap_fit(
             **bounds,
         },
         method="estimate",
-        verdict="incomplete" if outside else None,
+        verdict="incomplete" if outside or deflection_mm is None else None,
         checks=checks,
+        summary=summary,
     )

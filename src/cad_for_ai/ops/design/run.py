@@ -115,9 +115,10 @@ def run(
 
     Notes:
         Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
+        The verdict covers assertions and steps with a verdict of their own. A run without either has none.
     """
     from cad_for_ai.lib.intent.compile import least_exact
-    from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
+    from cad_for_ai.pipeline.execute import checks_passed, critical_warnings, run_pipeline
     from cad_for_ai.pipeline.load import check_var_names, load_pipeline, load_plugins_of
 
     if workers is not None and workers < 1:
@@ -167,6 +168,7 @@ def run(
     files = {"run": outcome.record_path} if outcome.record_path else {}
     return Result(
         data={k: v for k, v in data.items() if v is not None},
+        checks=checks_passed(outcome.held, outcome.judged, "fail" if outcome.verdict == "fail" else "warn"),
         verdict=None if dry_run else outcome.verdict,  # type: ignore[arg-type]
         files=files,
         summary=outcome.summary(),

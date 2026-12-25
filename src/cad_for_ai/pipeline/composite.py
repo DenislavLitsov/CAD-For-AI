@@ -7,7 +7,7 @@ int|str|bool|list|dict, kinds, unit, default, doc}) and `returns:` (metric -> {f
 OpSpec of origin composite:<path>#<sha8> (the loader's loading_origin) whose code digest is the file's sha256; its
 params come from `inputs` (unit-suffixed names with their Unit, refs with their kinds), its metrics from `returns`.
 The body runs the steps like design.run (pipeline.execute, runs_in main, not cached itself: its steps are) with
-`$inputs.<name>` bound to the call's params, and returns the resolved `returns`; the verdict is the run's.
+`$inputs.<name>` bound to the call's params, and returns the resolved `returns`; verdict and check row are the run's.
 """
 
 from __future__ import annotations
@@ -123,18 +123,23 @@ def spec_from_document(raw: Mapping[str, Any], path: Path, data: bytes) -> OpSpe
 def _run(ctx: Any, pipeline: Any, kwargs: Mapping[str, Any]) -> Any:
     from cad_for_ai.core.result import Result
     from cad_for_ai.lib.intent.compile import least_exact
-    from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
+    from cad_for_ai.pipeline.execute import checks_passed, critical_warnings, run_pipeline
 
     outcome = run_pipeline(ctx, pipeline, inputs=kwargs, record=False)
     data = {key: outcome.outputs[key] for key in pipeline.returns}
     for w in [*outcome.warnings, *critical_warnings(outcome.states)]:
         ctx.warn(str(w.get("code")), str(w.get("msg")))
-    verdict = outcome.verdict if outcome.verdict in ("fail", "incomplete", "warn") else None
     summary = None
     if outcome.failed:
         summary = outcome.summary()
     method = least_exact([s.method for s in outcome.states])
-    return Result(data=data, verdict=verdict, summary=summary, method=method)  # type: ignore[arg-type]
+    return Result(
+        data=data,
+        checks=checks_passed(outcome.held, outcome.judged, "fail" if outcome.verdict == "fail" else "warn"),
+        verdict=outcome.verdict,  # type: ignore[arg-type]
+        summary=summary,
+        method=method,
+    )
 
 
 def load_composite(path: Path) -> OpSpec:

@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+- A `pass` always shows the check behind it. An operation that judged nothing has no verdict.
+  Some said pass on their own word before.
+  `cost.fdm`, `cost.cnc` and `cost.sheet` results changed: a price is no judgement. `cam.face`
+  and `cam.drill` have no verdict either.
+  `design.run`, `design.optimize` and `opt.parameters` results changed. A pipeline without an
+  assertion or a checking step has no verdict, and `design.checks_passed` counts what holds.
+  `design.sweep` results changed: its verdict column is null then. Operations made from a recipe
+  file say pass when the assertions of the recipe hold. They gave no verdict before.
+  `draw.auto_dims` and `route.pipe` results changed. They, `flatten.surface`, `check.intent` and
+  `report.card` list what their pass rests on. `Result(verdict="pass")` of a plugin without a check
+  that has a limit is dropped.
+
+- `scan.register` results changed. It passed as soon as the search stopped moving, also for a
+  scan in inches, the mirror image or another part. It gives a verdict only against the new
+  `max_rms_mm` now. `W_SCAN_MISMATCH` warns about such scans and names the likely unit, and
+  `size_ratio` compares the reach of scan and model. The warning also comes when the scan fits
+  better turned or mirrored, which small distances hide on thin parts, and it gives the turn.
+  `accuracy.abs_mm` covers how far points may still be from their place. `tol_mm` defaults to
+  0.001 (it was 0.0000001, which good scans often did not reach).
+
+- `cam.pocket` and `cam.contour` results changed. `uncut_area_mm2` gives the area that the cutter
+  does not reach. Slots, teeth and gaps between bodies that are too narrow for it are a warning
+  with their place (`CAM_UNCUT`). Rounded inner corners are not.
+
+- `check.casting` results changed. It reports undercuts, also walls that lean the wrong way, as a
+  warning with their area and place. They passed before.
+
+- `check.dmls` results changed. Metal powder in a void without an escape hole of the size in the
+  printer profile fails, as `check.mjf` does. The profile's limit was never read.
+
+- An escape or drain hole of exactly the size in the printer profile no longer counts as too narrow
+  in `check.sls`, `check.mjf` and `check.sla`. Voxels read such a hole up to one voxel narrower, so
+  it failed with trapped powder or resin. It is a warning at most now, which gives the width read.
+
+- `fe.tet_static`, `fe.buckling` and `fe.positions` results changed. They judge the safety factor
+  by the rule of `fe.voxel_static`. A part loaded beyond yield, or a column beyond its critical
+  load, fails instead of returning no verdict. `fe.buckling` also fails a short column that is
+  crushed before it buckles (new `safety_factor`) and warns when yielding makes the elastic
+  `critical_load_n` too high. A factor that is too uncertain to pass comes with the reason and the
+  factor that is enough. The new `accuracy.stress_rel` allows for what coarse elements miss, up to
+  half of the stress at a small hole or fillet, and the warning names its radius and a better
+  `size_mm`. `fe.positions` gives the worst verdict of all positions and lists each one.
+  `fe.tet_static` is `incomplete` when the part moves by more than 5 % of its size, with
+  `W_FE_LARGE_DISPLACEMENT` in place of `W_ESTIMATE`.
+
+- `fe.voxel_static` names the radius of a hole that spans only a few voxels, and the `voxel_mm` it
+  needs. It called the round wall a sharp inner corner. An edge between flat faces counts as sharp
+  from 20 degrees on (30 before), because its stress is read too low as well. Exact solids with a
+  small hole or inner fillet no longer need many gigabytes of memory.
+
+- `calc.snap_fit` results changed. Without `deflection_mm` the strain is not judged and the verdict
+  is `incomplete`. It compared the limit with itself and always passed.
+
+- `calc.bearing_life` is `incomplete` for loads above half of the dynamic rating or above the static
+  rating (new `c0_n`), where the life formula does not hold.
+
 - Tags and requirements stay on the faces, edges and bodies they were put on, and on the lines of
   sketches and drawings. After a boolean, a tag on one hole could mean another hole, or also the
   floor of a new pocket, and `check.intent` passed a part that was wrong. The toolkit now follows

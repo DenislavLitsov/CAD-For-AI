@@ -58,6 +58,53 @@ def test_casting():
     assert any(f.code == "CASTING_WALL" for f in thin.findings)
 
 
+def _spool():
+    """Two flanges of 40 mm joined by a core of 20 mm x 20 mm. Its groove cannot be pulled along the axis: the inner
+    faces of the flanges and the core are hidden from both sides."""
+    ring = md.Manifold.cylinder
+    body = ring(5, 20, 20, 256) + ring(30, 10, 10, 256) + ring(5, 20, 20, 256).translate((0, 0, 25))
+    return MeshModel.from_manifold(body, feature="spool", roles_by_normal=True)
+
+
+def test_casting_reports_what_the_pattern_cannot_release():
+    hidden = 2 * math.pi * (20**2 - 10**2) + 2 * math.pi * 10 * 20
+    reply = envelope("check.casting", model=_spool(), min_draft_deg=0, hot_spot_factor=5)
+    assert reply["data"]["undercut_area_mm2"] == pytest.approx(hidden, rel=0.01)
+    assert reply["verdict"] == "warn" and "undercut" in reply["summary"]
+    (found,) = [f for f in reply["findings"]["top"] if f["code"] == "CASTING_UNDERCUT"]
+    assert found["sev"] == "warn" and 5 <= found["at"][2] <= 25 and math.hypot(*found["at"][:2]) <= 20
+    # Opened sideways the groove is free, also when the whole part is turned.
+    assert run("casting", model=_spool(), pull="+x", min_draft_deg=0).data["undercut_area_mm2"] == 0
+    turned = call("model.transform", model=_spool(), rotate_deg=[90, 0, 0]).models["out"]
+    assert run("casting", model=turned, pull="+z", min_draft_deg=0).data["undercut_area_mm2"] == 0
+    assert run("casting", model=turned, pull="-y", min_draft_deg=0).data["undercut_area_mm2"] == pytest.approx(
+        hidden, rel=0.01
+    )
+
+
+def test_draft_the_wrong_way_is_an_undercut():
+    """Every wall of the tray leans by 2 degrees, the inner ones inwards. Their size of draft is fine, but what forms
+    the hollow does not come out. check.molding finds the same area."""
+    lean = math.tan(math.radians(2))
+
+    def frustum(x, y, bottom, top):
+        shift = (top - bottom) * lean
+        points = [(sx * x / 2, sy * y / 2, bottom) for sx in (-1, 1) for sy in (-1, 1)]
+        points += [(sx * (x / 2 - shift), sy * (y / 2 - shift), top) for sx in (-1, 1) for sy in (-1, 1)]
+        return md.Manifold.hull_points(points)
+
+    tray = MeshModel.from_manifold(frustum(60, 40, 0, 20) - frustum(52, 32, 4, 20), feature="tray")
+    shift = 16 * lean
+    walls = 2 * (52 + 32 - 2 * shift) * 16 / math.cos(math.radians(2))
+    floor = 52 * 32 - (52 - 2 * shift) * (32 - 2 * shift)  # the strip under the leaning walls
+    reply = run("casting", model=tray, hot_spot_factor=3)
+    assert reply.data["area_below_draft_mm2"] == 0
+    assert reply.data["undercut_area_mm2"] == pytest.approx(walls + floor, abs=reply.accuracy["undercut_area_mm2"])
+    assert reply.accuracy["undercut_area_mm2"] < 0.05 * walls
+    assert reply.data["undercut_area_mm2"] == call("check.molding", model=tray).data["undercut_area_mm2"]
+    assert reply.verdict == "warn"
+
+
 def test_dmls():
     data = run("dmls").data
     assert data["overhang_mm2"] == 0 and data["unsupported_downskin_mm2"] == 0
@@ -84,6 +131,65 @@ def test_dmls():
     assert err.value.code == "E_PARAM_CONFLICT"
     with profile("printer", "limited", {"inherits": "dmls_generic", "bed_mm": [10, 20, 10]}) as ref:
         assert not run("dmls", model=part, printer=ref).data["fits_bed"]
+
+
+def _channel(length, *holes):
+    """A 40 mm steel cube with a square channel of 14 x 14 mm on edge, so that its roof supports itself. `holes` are
+    the diameters of bores that lead from the channel to the side."""
+    void = md.Manifold.cube((length, 14, 14), center=True).rotate((45, 0, 0)).translate((0, 0, 20))
+    block = md.Manifold.cube((40, 40, 40)).translate((-20, -20, 0)) - void
+    for i, d in enumerate(holes):
+        block -= md.Manifold.cylinder(30, d / 2, d / 2, 48).rotate((-90, 0, 0)).translate((8 - 16 * i, 0, 20))
+    return MeshModel.from_manifold(block, feature="block", roles_by_normal=True)
+
+
+def test_dmls_finds_powder_that_cannot_leave():
+    """Metal powder in a closed channel of 30 mm: 30 x 14 x 14 mm3 are locked in. Everything else is in order."""
+    reply = envelope("check.dmls", model=_channel(30), printer="printer:dmls_generic")
+    assert reply["verdict"] == "fail" and "trapped_powder" in reply["summary"]
+    assert reply["data"]["trapped_powder_volume_mm3"] == pytest.approx(30 * 14 * 14, rel=0.03)
+    assert reply["data"]["unsupported_downskin_mm2"] == 0 and reply["data"]["hole_limit_mm"] == 5
+    (found,) = reply["findings"]["top"]
+    assert found["code"] == "DMLS_TRAPPED" and found["at"] == pytest.approx([0, 0, 20], abs=0.5)
+    open_ = envelope("check.dmls", model=_channel(60), printer="printer:dmls_generic")
+    assert open_["verdict"] == "pass" and open_["data"]["trapped_powder_volume_mm3"] == 0
+
+
+def test_dmls_takes_the_escape_hole_of_the_metal_profile():
+    """Holes under 5 mm do not empty the channel, one good hole is a warning, two are enough."""
+    coarse = {"inherits": "dmls_generic", "min_wall_mm": 3, "overhang_deg": 90}
+    with profile("printer", "metal", coarse) as metal:
+        narrow = run("dmls", model=_channel(30, 3, 3), printer=metal)
+        assert narrow.verdict == "fail" and narrow.data["escape_holes"] == 0
+        assert {f.code for f in narrow.findings} == {"DMLS_TRAPPED", "DMLS_ESCAPE_SMALL"}
+        single = run("dmls", model=_channel(30, 7), printer=metal)
+        assert single.data["trapped_powder_volume_mm3"] == 0 and single.data["min_holes_per_cavity"] == 1
+        assert single.verdict == "warn" and [f.code for f in single.findings] == ["DMLS_ESCAPE_COUNT"]
+        pair = run("dmls", model=_channel(30, 7, 7), printer=metal)
+        assert pair.verdict == "pass" and pair.data["min_holes_per_cavity"] == 2
+    with profile("printer", "fine_powder", {**coarse, "min_escape_hole_mm": 2}) as metal:
+        assert run("dmls", model=_channel(30, 3, 3), printer=metal).verdict == "pass"
+
+
+@pytest.mark.parametrize("turn", [0, 30])
+@pytest.mark.parametrize("process", ["dmls", "mjf", "sls"])
+def test_an_escape_hole_of_the_required_size_does_not_fail(process, turn):
+    """Everybody drills the 5 mm that the profile asks for. On voxels such a hole reads up to one voxel narrower, most of
+    all when it is turned. That is a warning at most. One that is too narrow beyond the error of the voxels fails."""
+    lenient = {"inherits": {"dmls": "dmls_generic", "mjf": "mjf_generic_pa12", "sls": "sls_generic_pa12"}[process]}
+    if process == "dmls":
+        lenient |= {"min_wall_mm": 3, "overhang_deg": 90}
+    with profile("printer", "powder", lenient) as printer:
+        for d, trapped in ((5, False), (4.2, True)):
+            part = call("model.transform", model=_channel(30, d, d), rotate_deg=[0, 0, turn]).models["out"]
+            reply = envelope("check." + process, model=part, printer=printer)
+            assert (reply["data"]["trapped_powder_volume_mm3"] > 5000) == trapped
+            assert (reply["verdict"] == "fail") == trapped and reply["data"]["escape_holes"] == (0 if trapped else 2)
+            small = [f for f in (reply.get("findings") or {"top": []})["top"] if f["code"].endswith("ESCAPE_SMALL")]
+            if trapped or reply["verdict"] == "pass":
+                continue
+            assert small and small[0]["limit"] == 5 and 4.3 < small[0]["value"] < 5
+            assert "about the 5 mm minimum" in small[0]["hint"]
 
 
 def test_mjf():

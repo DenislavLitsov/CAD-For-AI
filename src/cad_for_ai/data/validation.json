@@ -1395,9 +1395,14 @@
         "expected": 1.34
       },
       "mating_force_n": {
-        "absolute_tolerance": 0.001,
-        "actual": 3.537153929266983,
-        "expected": 3.537
+        "absolute_tolerance": 0.0001,
+        "actual": 2.6396671113932704,
+        "expected": 2.6397
+      },
+      "strain_pct": {
+        "absolute_tolerance": 0.0001,
+        "actual": 1.4925373134328357,
+        "expected": 1.4925
       }
     },
     "envelope": {
@@ -1413,9 +1418,9 @@
           [
             "calc.strain_pct",
             "pass",
+            1.493,
             2,
-            2,
-            0
+            0.5075
           ],
           [
             "calc.mating_possible",
@@ -1428,25 +1433,25 @@
       },
       "data": {
         "allowed_deflection_mm": 1.34,
-        "deflection_force_n": 3.333,
-        "deflection_mm": 1.34,
+        "deflection_force_n": 2.488,
+        "deflection_mm": 1,
         "entry_locked": false,
         "entry_margin_deg": 43.3,
         "locking_angle_deg": 73.3,
-        "mating_force_n": 3.537,
+        "mating_force_n": 2.64,
         "release_locked": true,
         "release_margin_deg": -16.7,
-        "remaining_deflection_mm": 0,
+        "remaining_deflection_mm": 0.34,
         "separation_force_n": null,
-        "strain_pct": 2
+        "strain_pct": 1.493
       },
       "method": "estimate",
       "ok": true,
       "op": "calc.snap_fit@1.3.0",
-      "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
+      "summary": "PASS calc.strain_pct 1.493 pct, calc.mating_possible True",
       "verdict": "pass"
     },
-    "example_key": "5e97766bc3e3ef3db35af84c128e097c5725c20a78431cab1ce7e774e4c565e0"
+    "example_key": "29f09e3c2cf5f50ac142ca9d5efdec52e9b423df28b15b48cf9b7ed74513ff93"
   },
   "calc.spring": {
     "checks": {
@@ -1582,6 +1587,24 @@
       "accuracy": {
         "abs_mm": 1.4118571271426461e-05
       },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "cam.uncut_area_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
       "data": {
         "cut_length_mm": 193.85,
         "levels": 1,
@@ -1590,7 +1613,8 @@
         "preview": true,
         "rapid_length_mm": 61.765,
         "safe_z_mm": 15,
-        "time_s": 22.38
+        "time_s": 22.38,
+        "uncut_area_mm2": 0
       },
       "method": "toolpath",
       "models": {
@@ -1598,7 +1622,7 @@
       },
       "ok": true,
       "op": "cam.contour@1.0.0",
-      "summary": "WARN path_length_mm 178.85, levels 1, moves 1032 (estimate)",
+      "summary": "WARN path 178.85 mm, uncut 0 mm2 (estimate)",
       "verdict": "warn",
       "warn": [
         {
@@ -1755,6 +1779,24 @@
       "accuracy": {
         "abs_mm": 1.4118571271426461e-05
       },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "cam.uncut_area_mm2",
+            "pass",
+            7.726,
+            7.726,
+            0
+          ]
+        ]
+      },
       "data": {
         "coverage_ratio": 0.9807,
         "cut_length_mm": 210,
@@ -1765,7 +1807,8 @@
         "rapid_length_mm": 101.945,
         "removed_mm3": 1961.37,
         "safe_z_mm": 10,
-        "time_s": 35
+        "time_s": 35,
+        "uncut_area_mm2": 7.726
       },
       "method": "toolpath",
       "models": {
@@ -1773,7 +1816,7 @@
       },
       "ok": true,
       "op": "cam.pocket@1.0.0",
-      "summary": "WARN removed_mm3 1961.37, min_wall_distance_mm 3, coverage_ratio 0.9807 (estimate)",
+      "summary": "WARN removed 1961.37 mm3, uncut 7.726 mm2 (estimate)",
       "verdict": "warn",
       "warn": [
         {
@@ -1880,6 +1923,7 @@
     "envelope": {
       "accuracy": {
         "abs_mm": 0.5,
+        "undercut_area_mm2": 1e-06,
         "voxel_mm": 0.5,
         "wall_min_mm": 0.001
       },
@@ -1912,6 +1956,13 @@
             2800,
             0,
             -2800
+          ],
+          [
+            "casting.undercut_area_mm2",
+            "pass",
+            0,
+            0,
+            0
           ]
         ]
       },
@@ -1935,6 +1986,7 @@
             ]
           ]
         },
+        "undercut_area_mm2": 0,
         "voxel_mm": 0.5,
         "wall_min_mm": 5
       },
@@ -2283,6 +2335,7 @@
       "accuracy": {
         "overhang_mm2": 0,
         "thin_wall_min_mm": 0.001,
+        "trapped_powder_volume_mm3": 0.00238,
         "voxel_mm": 0.13333333333333333
       },
       "checks": {
@@ -2314,6 +2367,13 @@
             0,
             0,
             0
+          ],
+          [
+            "dmls.trapped_powder_volume_mm3",
+            "pass",
+            0,
+            0,
+            0
           ]
         ]
       },
@@ -2324,11 +2384,18 @@
           250,
           325
         ],
+        "cavities": 0,
+        "cavities_below_target": 0,
         "downskin_mm2": 0,
+        "escape_holes": 0,
         "fits_bed": true,
         "fits_bed_rotated_deg": 0,
+        "hole_limit_mm": 5,
         "layer_mm": 0.04,
         "layers": 375,
+        "min_holes_per_cavity": null,
+        "opening_loss_mm": 0,
+        "opening_target": 2,
         "overhang_deg": 45,
         "overhang_layers": {
           "cols": [
@@ -2346,9 +2413,13 @@
           15
         ],
         "thin_wall_min_mm": 15,
+        "trapped_powder_volume_mm3": 0,
         "unsupported_downskin_mm2": 0
       },
       "method": "sampled",
+      "more": [
+        "data.cavity_details"
+      ],
       "ok": true,
       "op": "check.dmls@1.0.0",
       "summary": "PASS dmls.thin_wall_min_mm 15 mm, dmls.fits_bed True, dmls.unsupported_downskin_mm2 0 mm2",
@@ -4076,8 +4147,7 @@
       "method": "analytic",
       "ok": true,
       "op": "cost.cnc@1.0.0",
-      "summary": "USD 130 using supplied quantities",
-      "verdict": "pass"
+      "summary": "USD 130 using supplied quantities"
     },
     "example_key": "18c36e1acdd3c0aba3144b6a179ba391138cd1515bdcd4dc1643252677b7193d"
   },
@@ -4128,8 +4198,7 @@
       "method": "analytic",
       "ok": true,
       "op": "cost.fdm@1.0.0",
-      "summary": "USD 4.5 using supplied quantities",
-      "verdict": "pass"
+      "summary": "USD 4.5 using supplied quantities"
     },
     "example_key": "d2f07d923edb6d7fd80d28e6b8993d114c4aaf4b40aa5905086d92b84490e0d0"
   },
@@ -4180,8 +4249,7 @@
       "method": "analytic",
       "ok": true,
       "op": "cost.sheet@1.0.0",
-      "summary": "USD 3.5 using supplied quantities",
-      "verdict": "pass"
+      "summary": "USD 3.5 using supplied quantities"
     },
     "example_key": "a9b5bca2a656525b2a77924033d906c853d53a0856410283a2165467b71503dc"
   },
@@ -4194,6 +4262,24 @@
       }
     },
     "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "design.checks_passed",
+            "pass",
+            1,
+            1,
+            0
+          ]
+        ]
+      },
       "data": {
         "best": {
           "h_mm": 10
@@ -4212,140 +4298,140 @@
               1,
               1,
               false,
-              "pass",
+              null,
               null
             ],
             [
               2,
               4,
               false,
-              "pass",
+              null,
               null
             ],
             [
               3,
               9,
               false,
-              "pass",
+              null,
               null
             ],
             [
               4,
               16,
               false,
-              "pass",
+              null,
               null
             ],
             [
               5,
               25,
               false,
-              "pass",
+              null,
               null
             ],
             [
               6,
               36,
               false,
-              "pass",
+              null,
               null
             ],
             [
               7,
               49,
               false,
-              "pass",
+              null,
               null
             ],
             [
               8,
               64,
               false,
-              "pass",
+              null,
               null
             ],
             [
               9,
               81,
               false,
-              "pass",
+              null,
               null
             ],
             [
               10,
               100,
               true,
-              "pass",
+              null,
               null
             ],
             [
               11,
               121,
               true,
-              "pass",
+              null,
               null
             ],
             [
               12,
               144,
               true,
-              "pass",
+              null,
               null
             ],
             [
               13,
               169,
               true,
-              "pass",
+              null,
               null
             ],
             [
               14,
               196,
               true,
-              "pass",
+              null,
               null
             ],
             [
               15,
               225,
               true,
-              "pass",
+              null,
               null
             ],
             [
               16,
               256,
               true,
-              "pass",
+              null,
               null
             ],
             [
               17,
               289,
               true,
-              "pass",
+              null,
               null
             ],
             [
               18,
               324,
               true,
-              "pass",
+              null,
               null
             ],
             [
               19,
               361,
               true,
-              "pass",
+              null,
               null
             ],
             [
               20,
               400,
               true,
-              "pass",
+              null,
               null
             ]
           ]
@@ -4378,6 +4464,24 @@
       }
     },
     "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "design.checks_passed",
+            "pass",
+            1,
+            1,
+            0
+          ]
+        ]
+      },
       "data": {
         "steps": {
           "cols": [
@@ -4526,12 +4630,12 @@
             [
               10,
               1000,
-              "pass"
+              null
             ],
             [
               20,
               8000,
-              "pass"
+              null
             ]
           ]
         }
@@ -4574,6 +4678,24 @@
     "envelope": {
       "accuracy": {
         "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "draw.fully_dimensioned",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
       },
       "data": {
         "dims": {
@@ -4992,7 +5114,34 @@
     },
     "envelope": {
       "accuracy": {
-        "element_mm": 9.996988186962039
+        "element_mm": 9.996988186962039,
+        "load_factor_rel": 0.03,
+        "stress_rel": 0.2
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fe.load_factor",
+            "pass",
+            16304.3,
+            1,
+            16303.3
+          ],
+          [
+            "fe.safety_factor",
+            "pass",
+            74711.4,
+            1,
+            74710.4
+          ]
+        ]
       },
       "data": {
         "balance_error_ratio": 0,
@@ -5006,6 +5155,7 @@
         "nodes": 11227,
         "reference_load_n": 1,
         "residual_ratio": 0,
+        "safety_factor": 74711,
         "size_mm": 9.997,
         "volume_error_ratio": 0.0003948
       },
@@ -5016,7 +5166,8 @@
       "method": "quadratic_tetrahedra",
       "ok": true,
       "op": "fe.buckling@1.0.0",
-      "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997"
+      "summary": "PASS load factor 16304; elastic critical load 16304 N; SF 74700",
+      "verdict": "pass"
     },
     "example_key": "189ea89372f861564b86fd09e5810baa91340651fea899708c22361d84d98904"
   },
@@ -5071,7 +5222,26 @@
     },
     "envelope": {
       "accuracy": {
+        "stress_rel": 0.5,
         "voxel_mm": 2.5
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fe.safety_factor",
+            "pass",
+            6.14049,
+            1,
+            5.14049
+          ]
+        ]
       },
       "data": {
         "at_deg": 60,
@@ -5084,32 +5254,37 @@
             "angle_deg",
             "max_disp_mm",
             "safety_factor",
-            "max_von_mises_mpa"
+            "max_von_mises_mpa",
+            "verdict"
           ],
           "rows": [
             [
               0,
               1.995,
               7.973,
-              5.644
+              5.644,
+              "pass"
             ],
             [
               30,
               2,
               6.14,
-              7.328
+              7.328,
+              "pass"
             ],
             [
               60,
               2,
               6.14,
-              7.328
+              7.328,
+              "pass"
             ],
             [
               90,
               1.995,
               7.844,
-              5.644
+              5.644,
+              "pass"
             ]
           ]
         },
@@ -5118,7 +5293,8 @@
       "method": "voxel_sweep",
       "ok": true,
       "op": "fe.positions@1.0.0",
-      "summary": "min_safety_factor 6.14, at_deg 60, max_disp_mm 2 (low resolution, estimate)",
+      "summary": "PASS SF 6.14 at 60 deg; max disp 2 mm; 4 positions (low resolution, estimate)",
+      "verdict": "pass",
       "warn": [
         {
           "code": "W_LOW_RESOLUTION",
@@ -5150,7 +5326,26 @@
     },
     "envelope": {
       "accuracy": {
-        "element_mm": 3.3333333333333335
+        "element_mm": 3.3333333333333335,
+        "stress_rel": 0.5
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fe.safety_factor",
+            "pass",
+            8.19035,
+            1,
+            7.19035
+          ]
+        ]
       },
       "data": {
         "applied_force_n": [
@@ -5193,7 +5388,8 @@
       "method": "quadratic_tetrahedra",
       "ok": true,
       "op": "fe.tet_static@1.0.0",
-      "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19"
+      "summary": "PASS SF 8.19; max disp 1.997 mm; peak 5.494 MPa",
+      "verdict": "pass"
     },
     "example_key": "dbcb93a51e3054d932a13e047436df1a6b1a04b3f5387180041645a63227e61c"
   },
@@ -10176,8 +10372,7 @@
       "method": "analytic",
       "ok": true,
       "op": "opt.parameters@1.0.0",
-      "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0",
-      "verdict": "pass"
+      "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0"
     },
     "example_key": "abdc172ff197f4bae80249ad8fcbfa932d973bc9faa868580afe0ef29b6d8aee"
   },
@@ -11908,6 +12103,73 @@
         "abs_mm": 0.03,
         "length_mm": 1e-07
       },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "solid.valid",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "solid.bodies",
+            "pass",
+            1,
+            1,
+            0
+          ],
+          [
+            "solid.open_edges",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.nonmanifold_edges",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.duplicate_tris",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.self_intersections",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.slivers",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.degenerate_tris",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
       "data": {
         "arcs": {
           "cols": [
@@ -11943,7 +12205,7 @@
       },
       "ok": true,
       "op": "route.pipe@1.0.0",
-      "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+      "summary": "PASS length 191.416 mm, 1 bend",
       "verdict": "pass"
     },
     "example_key": "11f284ffd61b0ba11d9bf25e95bb674bac61feec30b21c934ce1612ea42ca920"
@@ -11958,7 +12220,13 @@
     },
     "envelope": {
       "accuracy": {
-        "abs_mm": 1e-07
+        "abs_mm": 1e-08,
+        "before_rms_mm": 1e-08,
+        "inlier_rms_mm": 1e-08,
+        "max_mm": 1e-08,
+        "max_step_mm": 1e-08,
+        "p95_mm": 1e-08,
+        "rms_mm": 1e-08
       },
       "data": {
         "converged": true,
@@ -11984,6 +12252,7 @@
         "p95_mm": 0,
         "points": 702,
         "rms_mm": 0,
+        "size_ratio": 1,
         "transform": [
           [
             0.996194698,
@@ -12021,7 +12290,6 @@
       "ok": true,
       "op": "scan.register@1.0.0",
       "summary": "702 points, RMS 0.000000 mm, 1 iterations (estimate)",
-      "verdict": "warn",
       "warn": [
         {
           "code": "W_ESTIMATE",

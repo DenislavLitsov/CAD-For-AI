@@ -49,6 +49,7 @@ def test_patch(ws):
     folded = call("flatten.surface", model="fixture:box", faces="box.top+box.side[+x]")
     assert folded.data["area_mm2"] == pytest.approx(10 * 20 + 20 * 30)
     assert folded.data["max_strain_pct"] < 1e-6
+    assert folded.verdict == "pass" and [c.id for c in folded.checks] == ["flatten.max_strain_pct"]
 
 
 def test_pyramid_needs_strain():
@@ -59,6 +60,7 @@ def test_pyramid_needs_strain():
     )
     result = envelope("flatten.surface", model=model, faces="part.sides")
     assert result["verdict"] == "warn" and result["data"]["max_strain_pct"] > 10
+    assert result["checks"]["rows"][0][:2] == ["flatten.max_strain_pct", "warn"]
     assert any(w["code"] == "W_ESTIMATE" for w in result["warn"])
 
 

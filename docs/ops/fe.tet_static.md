@@ -15,7 +15,7 @@ Read the measurements and findings in the result.
 | `material` | `ProfileRef` | required | material profile (e_mpa, poisson_ratio, yield_mpa). |
 | `fixtures` | `list[str]` | required | faces held fixed. |
 | `loads` | `list[dict]` | required | {"at": ref, "force_n": [x, y, z]} or {"at": ref, "pressure_mpa": p}, as fe.voxel_static. |
-| `size_mm` | `float mm >0 \| None` | `null` | target element size (default: thinnest wall / 3). |
+| `size_mm` | `float mm >0 \| None` | `null` | target element size (default: thinnest wall / 3). Holes and fillets with a smaller radius need less. |
 
 ## Results
 
@@ -40,11 +40,14 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
+The verdict compares the safety factor with 1 by the rule of fe.voxel_static. Coarse elements read the stress at
+small holes and fillets too low, and accuracy.stress_rel allows for that. A warning says why a factor is
+too uncertain to pass and which one is enough. Stress maxima at restraints and sharp inner corners are singular.
 Isotropic small-strain solid. Check mesh_volume_mm3 and residual_ratio at a second size_mm.
-Stress maxima at restraints or sharp corners can be singular. files.field contains nodal displacements.
+files.field contains nodal displacements.
 General solids use the tetra extra. Check sensitivity to size_mm.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_UNIT_DIMENSION`, `W_ESTIMATE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_UNIT_DIMENSION`, `W_ESTIMATE`, `W_FE_LARGE_DISPLACEMENT`, `W_LOW_RESOLUTION`.
 
 ## Example 1
 
@@ -80,7 +83,26 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "accuracy": {
-    "element_mm": 3.3333333333333335
+    "element_mm": 3.3333333333333335,
+    "stress_rel": 0.5
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "fe.safety_factor",
+        "pass",
+        8.19035,
+        1,
+        7.19035
+      ]
+    ]
   },
   "data": {
     "applied_force_n": [
@@ -123,7 +145,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.tet_static@1.0.0",
-  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19"
+  "summary": "PASS SF 8.19; max disp 1.997 mm; peak 5.494 MPa",
+  "verdict": "pass"
 }
 ```
 
@@ -134,6 +157,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/fe/test_continuum.py::test_tet_static`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_tet_static_judges_the_safety_factor`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_the_stated_accuracy_covers_what_coarse_elements_miss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_the_peak_at_a_sharp_inner_corner_is_as_uncertain_as_in_the_voxel_solver`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
 - [`tests/ops/fe/test_continuum.py::test_input_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
 
 [Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.tet_static --format json`

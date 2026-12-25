@@ -28,7 +28,7 @@
    "envelope": {
     "ok": true,
     "op": "route.pipe@1.0.0",
-    "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+    "summary": "PASS length 191.416 mm, 1 bend",
     "verdict": "pass",
     "data": {
      "straight_mm": 160,
@@ -58,6 +58,73 @@
      "length_mm": 191.416,
      "bends": 1,
      "min_bend_ratio": 2
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "solid.valid",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "solid.bodies",
+       "pass",
+       1,
+       1,
+       0
+      ],
+      [
+       "solid.open_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.nonmanifold_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.duplicate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.self_intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.slivers",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.degenerate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
     },
     "models": {
      "out": "pipe1@v1"

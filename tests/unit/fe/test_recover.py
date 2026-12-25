@@ -17,7 +17,6 @@ from cad_for_ai.lib.fe.recover import (
     group_hotspots,
     hotspots,
     patch_stresses,
-    sharp_concave,
     stiffness,
     von_mises,
 )
@@ -97,20 +96,3 @@ def test_patch_stresses_keep_constant_and_linear_fields() -> None:
     x, y, z = fem.node_xyz.T
     inner_top = (np.abs(z - z.max()) < 1e-9) & (np.abs(x) < 9.5) & (np.abs(y) < 4.5) & (x > 0)
     assert sig[inner_top, 0] == pytest.approx(x[inner_top])
-
-
-def test_sharp_concave_finds_inner_corners_only() -> None:
-    """An L of two boxes: the inner corner edge is sharp and concave; an outer (convex) box edge is not, and neither
-    is a hole of radius 10 voxels (normals of samples a voxel apart turn by 1/10 rad)."""
-    import manifold3d as m3d
-
-    from cad_for_ai.kernel.mesh import MeshModel
-
-    base = MeshModel.from_manifold(m3d.Manifold.cube((40, 10, 5)), feature="base", roles_by_normal=True)
-    post = MeshModel.from_manifold(m3d.Manifold.cube((5, 10, 30)), feature="post", roles_by_normal=True)
-    ell = base.boolean(post, "union", feature="u", expect_bodies=1)
-    index = surface_index(ell, 0.25)
-    assert sharp_concave(index, np.array([5.0, 5.0, 5.0]), 1.5, 0.5)
-    assert not sharp_concave(index, np.array([40.0, 5.0, 5.0]), 1.5, 0.5)
-    tube, _ = fixture_model("tube", od_mm=40, id_mm=20, h_mm=10)
-    assert not sharp_concave(surface_index(tube, 0.5), np.array([10.0, 0.0, 5.0]), 2.5, 1.0)

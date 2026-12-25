@@ -34,8 +34,8 @@ to [cost.cnc](manufacturing-costs.md#price-machining-time), for example
 | Operation | Geometry and path | Evidence to inspect |
 |---|---|---|
 | [cam.face](../ops/cam.face.md) | Parallel X passes across the bounding extent of the uppermost XY faces | number of passes, covered area fraction, overtravel past the edges |
-| [cam.pocket](../ops/cam.pocket.md) | One horizontal top face, raster inside the cutter offset and a perimeter pass around reachable walls and islands | removed stock volume, swept fraction, minimum wall distance |
-| [cam.contour](../ops/cam.contour.md) | Outer XY silhouette, offset outside or inside by the cutter radius | profile distance across levels, toolpath extents and remaining stock |
+| [cam.pocket](../ops/cam.pocket.md) | One horizontal top face, raster inside the cutter offset and a perimeter pass around reachable walls and islands | removed stock volume, uncut area, minimum wall distance |
+| [cam.contour](../ops/cam.contour.md) | Outer XY silhouette, offset outside or inside by the cutter radius | profile distance across levels, toolpath extents and uncut area |
 | [cam.drill](../ops/cam.drill.md) | Matching vertical cylindrical walls open at the top | each center, through status, tip allowance and maximum programmed depth |
 
 The milling operations require a flat end mill. Set `stepdown_mm` to divide
@@ -45,6 +45,14 @@ with a 6 mm end mill leaves 3 mm corner radii. Its nominal removed volume
 is about 1,961.37 mm³. The operation intersects the swept cutter extrusion
 with the stock. Round offsets use polygonal chords. The reported contour
 `path_length_mm` excludes approaches. `cut_length_mm` includes feed entries.
+
+Read `uncut_area_mm2` after a pocket or a contour. A round cutter leaves a little in
+every inner corner, 7.73 mm² in the four corners of that pocket. This is normal and
+gives no warning. A slot, a gap between two bodies or a row of teeth that is narrower
+than the cutter stays uncut. Then the verdict is `warn`, and `CAM_UNCUT` gives the
+place and size of each such spot. Run it again there with a smaller cutter. A `pass`
+says only that the cutter reaches everything else. `cam.face` and `cam.drill` have no
+such check and return no verdict.
 
 For a drilling example use `model="fixture:drill_plate"`,
 `holes="faces(type=cyl)"` and `tool="tool:drill_5"`. The tip reaches

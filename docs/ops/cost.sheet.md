@@ -96,8 +96,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "analytic",
   "ok": true,
   "op": "cost.sheet@1.0.0",
-  "summary": "USD 3.5 using supplied quantities",
-  "verdict": "pass"
+  "summary": "USD 3.5 using supplied quantities"
 }
 ```
 

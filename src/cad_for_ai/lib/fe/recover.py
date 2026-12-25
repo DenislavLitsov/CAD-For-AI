@@ -17,7 +17,7 @@
 - Accuracy of the peak stress (stress_rel) from the resolution at the hotspot: voxels per radius of the curved
   labelled face there (planes: unbounded) through the band table measured by the Kt benchmarks. Singular places get
   the widest band whatever the voxel: clamped supports, point, vertex and edge loads or supports, sharp concave
-  edges (sharp_concave) and the edges of partly bonded print layers; their stress grows without bound as the
+  edges (lib/fe/bend.py) and the edges of partly bonded print layers; their stress grows without bound as the
   voxels shrink.
 """
 
@@ -47,7 +47,6 @@ __all__ = [
     "local_radius",
     "nodal_stresses",
     "patch_stresses",
-    "sharp_concave",
     "stiffness",
     "von_mises",
 ]
@@ -192,32 +191,6 @@ def patch_stresses(
         best_zz[members] = np.maximum(best_zz[members], avg[:, 2])
     szz[surface] = best_zz[surface]
     return out, szz
-
-
-def sharp_concave(index: Any, at_mm: np.ndarray, reach_mm: float, pair_mm: float, *, angle_deg: float = 30.0) -> bool:
-    """True when the model surface within reach_mm of a point has a sharp concave (re-entrant) edge: two samples at
-    most pair_mm apart whose normals differ by more than angle_deg, each lying in front of the other's tangent plane
-    (a convex edge puts them behind). A curved face bends by pair_mm / radius between such samples, so only radii
-    under about 2 pair_mm count as sharp (those are under-resolved by the bands anyway)."""
-    from scipy.spatial import cKDTree
-
-    idx = np.asarray(index.tree.query_ball_point(np.asarray(at_mm, dtype=np.float64), float(reach_mm)), dtype=np.int64)
-    if len(idx) < 2:
-        return False
-    p, nrm = index.points[idx], index.normals[idx]
-    pairs = cKDTree(p).query_pairs(float(pair_mm), output_type="ndarray")
-    if len(pairs) == 0:
-        return False
-    a, b = pairs[:, 0], pairs[:, 1]
-    sharp = np.einsum("ij,ij->i", nrm[a], nrm[b]) < float(np.cos(np.radians(angle_deg)))
-    if not sharp.any():
-        return False
-    a, b = a[sharp], b[sharp]
-    dp = p[b] - p[a]
-    tol = 0.05 * float(pair_mm)
-    front_b = np.einsum("ij,ij->i", dp, nrm[a]) > tol  # b in front of a's tangent plane
-    front_a = np.einsum("ij,ij->i", -dp, nrm[b]) > tol
-    return bool((front_a & front_b).any())
 
 
 def ball_offsets(radius_vox: float) -> np.ndarray:

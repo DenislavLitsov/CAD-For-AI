@@ -23,7 +23,7 @@ def test_supplied(kind, expected):
     name = "cost." + kind
     e = envelope(name, **acceptance(name)[0].params)
     assert e["data"]["cost_money"] == expected
-    assert e["method"] == "analytic" and e["verdict"] == "pass"
+    assert e["method"] == "analytic" and "verdict" not in e  # a price is no judgement
     assert not e["data"]["estimated"] and not e.get("warn")
     assert e["data"]["currency"] == "USD"
     assert all(row[1] == "supplied" for row in e["data"]["basis"]["rows"])

@@ -78,6 +78,73 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "abs_mm": 0.03,
     "length_mm": 1e-07
   },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "solid.valid",
+        "pass",
+        true,
+        true,
+        null
+      ],
+      [
+        "solid.bodies",
+        "pass",
+        1,
+        1,
+        0
+      ],
+      [
+        "solid.open_edges",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "solid.nonmanifold_edges",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "solid.duplicate_tris",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "solid.self_intersections",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "solid.slivers",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "solid.degenerate_tris",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
   "data": {
     "arcs": {
       "cols": [
@@ -113,7 +180,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "route.pipe@1.0.0",
-  "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+  "summary": "PASS length 191.416 mm, 1 bend",
   "verdict": "pass"
 }
 ```

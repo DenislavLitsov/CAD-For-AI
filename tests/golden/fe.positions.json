@@ -30,7 +30,8 @@
    "envelope": {
     "ok": true,
     "op": "fe.positions@1.0.0",
-    "summary": "min_safety_factor 6.14, at_deg 60, max_disp_mm 2 (low resolution, estimate)",
+    "summary": "PASS SF 6.14 at 60 deg; max disp 2 mm; 4 positions (low resolution, estimate)",
+    "verdict": "pass",
     "data": {
      "voxel_mm": 2.5,
      "max_disp_mm": 2,
@@ -43,39 +44,63 @@
        "angle_deg",
        "max_disp_mm",
        "safety_factor",
-       "max_von_mises_mpa"
+       "max_von_mises_mpa",
+       "verdict"
       ],
       "rows": [
        [
         0,
         1.995,
         7.973,
-        5.644
+        5.644,
+        "pass"
        ],
        [
         30,
         2,
         6.14,
-        7.328
+        7.328,
+        "pass"
        ],
        [
         60,
         2,
         6.14,
-        7.328
+        7.328,
+        "pass"
        ],
        [
         90,
         1.995,
         7.844,
-        5.644
+        5.644,
+        "pass"
        ]
       ]
      }
     },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fe.safety_factor",
+       "pass",
+       6.14049,
+       1,
+       5.14049
+      ]
+     ]
+    },
     "method": "voxel_sweep",
     "accuracy": {
-     "voxel_mm": 2.5
+     "voxel_mm": 2.5,
+     "stress_rel": 0.5
     },
     "warn": [
      {

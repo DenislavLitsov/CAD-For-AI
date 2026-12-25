@@ -33,6 +33,14 @@ def require(condition: bool, param: str, constraint: str) -> None:
         raise CadError("E_PARAM_RANGE", f"{param} must be {constraint}", f"use {param} {constraint}", param=param)
 
 
+def shown(key: str, value: float) -> str:
+    """The number as the reply prints it under `key`, for warnings and summaries that repeat it."""
+    from cad_for_ai.core.render import round_value
+    from cad_for_ai.core.units import format_number
+
+    return format_number(round_value(key, float(value)))
+
+
 def positive(name: str, value: float | None) -> float:
     if value is None:
         raise CadError("E_PARAM_MISSING", f"missing {name}", f"pass {name}", param=name)

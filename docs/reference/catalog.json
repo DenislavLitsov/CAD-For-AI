@@ -637,7 +637,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md",
       "requires": [],
-      "signature": "calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None) -> l10_rev l10_h [stable]",
+      "signature": "calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None, c0_n=None) -> l10_rev l10_h [stable]",
       "stability": "stable",
       "summary": "Estimate the basic L10 rating life of a rolling bearing.",
       "verification": {
@@ -958,7 +958,8 @@
         "live_tools": false,
         "recorded_fields": [
           "allowed_deflection_mm",
-          "mating_force_n"
+          "mating_force_n",
+          "strain_pct"
         ],
         "replay": "cadforai meta.validation op=calc.snap_fit"
       }
@@ -1092,7 +1093,7 @@
       "produces": "toolpath",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.contour.md",
       "requires": [],
-      "signature": "cam.contour(model, tool, depth_mm, side=outside|inside, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, ...) -> path_length_mm [stable]",
+      "signature": "cam.contour(model, tool, depth_mm, side=outside|inside, feed_mm_s=None, plunge_mm_s=None, ...) -> path_length_mm uncut_area_mm2 [stable]",
       "stability": "stable",
       "summary": "Contour toolpath along the outline of a part, offset by the tool radius.",
       "verification": {
@@ -1182,7 +1183,7 @@
       "produces": "toolpath",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.pocket.md",
       "requires": [],
-      "signature": "cam.pocket(model, face, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, ...) -> removed_mm3 [stable]",
+      "signature": "cam.pocket(model, face, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, ...) -> removed_mm3 uncut_area_mm2 [stable]",
       "stability": "stable",
       "summary": "Pocket toolpath clearing the region of one face down to a depth.",
       "verification": {
@@ -1269,15 +1270,17 @@
         "hot spots",
         "foundry",
         "cast metal",
-        "shrinkage"
+        "shrinkage",
+        "pattern undercut",
+        "core"
       ],
       "name": "check.casting",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.casting.md",
       "requires": [],
-      "signature": "check.casting(model, pull=+z, min_wall_mm=3, min_draft_deg=1, hot_spot_factor=1.5) -> verdict hot_spots wall_min_mm [stable]",
+      "signature": "check.casting(model, pull=+z, min_wall_mm=3, min_draft_deg=1, ...) -> verdict hot_spots wall_min_mm undercut_area_mm2 [stable]",
       "stability": "stable",
-      "summary": "Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.",
+      "summary": "Metal casting check: hot spots (last to solidify), the thinnest wall, draft, undercuts.",
       "verification": {
         "examples": 1,
         "live_tools": false,
@@ -1365,15 +1368,17 @@
         "DMLS",
         "SLM",
         "unsupported downskin",
-        "laser melting"
+        "laser melting",
+        "trapped metal powder",
+        "escape holes"
       ],
       "name": "check.dmls",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.dmls.md",
       "requires": [],
-      "signature": "check.dmls(model, printer, supports=None, support_gap_mm=0.1) -> verdict fits_bed overhang_mm2 unsupported_downskin_mm2 [stable]",
+      "signature": "check.dmls(model, printer, supports=None, ...) -> verdict fits_bed overhang_mm2 unsupported_downskin_mm2 trapped_powder_volume_mm3 [stable]",
       "stability": "stable",
-      "summary": "Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.",
+      "summary": "Metal powder-bed (DMLS/SLM) check: overhang, unsupported down-skin, walls, trapped powder.",
       "verification": {
         "examples": 1,
         "live_tools": false,
@@ -2362,7 +2367,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.buckling.md",
       "requires": [],
-      "signature": "fe.buckling(model, material, fixtures, loads, n=1, size_mm=None) -> load_factors critical_load_n [stable]",
+      "signature": "fe.buckling(model, material, fixtures, loads, n=1, size_mm=None) -> load_factors critical_load_n safety_factor [stable]",
       "stability": "stable",
       "summary": "Linear buckling load factors of a fixed, loaded solid.",
       "verification": {
@@ -6671,11 +6676,11 @@
       "produces": "pointcloud",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md",
       "requires": [],
-      "signature": "scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=1e-07, trim_ratio=0) -> rms_mm [stable]",
+      "signature": "scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=0.001, trim_ratio=0, max_rms_mm=None) -> rms_mm [stable]",
       "stability": "stable",
       "summary": "Register a point cloud to a model with a rigid transform (initial alignment, then ICP).",
       "verification": {
-        "examples": 1,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "rms_mm"

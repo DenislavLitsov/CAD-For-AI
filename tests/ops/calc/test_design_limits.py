@@ -90,7 +90,7 @@ _SNAP = {"length_mm": 10, "thickness_mm": 1, "width_mm": 5, "strain_limit_pct": 
 
 @pytest.mark.parametrize("entry", [0, 20, 45])
 def test_snap_force_range_and_lock_transition(entry):
-    case = _SNAP | {"angle_deg": entry, "return_angle_deg": 45, "require_release": True}
+    case = _SNAP | {"deflection_mm": 1.34, "angle_deg": entry, "return_angle_deg": 45, "require_release": True}
     coeffs = (0.15, 0.6)
     trial = call("calc.snap_fit", **case, friction_range=coeffs)
     assert trial.verdict == "pass"

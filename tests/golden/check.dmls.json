@@ -42,7 +42,15 @@
      },
      "overhang_mm2": 0,
      "unsupported_downskin_mm2": 0,
-     "thin_wall_min_mm": 15
+     "thin_wall_min_mm": 15,
+     "cavities": 0,
+     "min_holes_per_cavity": null,
+     "hole_limit_mm": 5,
+     "opening_target": 2,
+     "cavities_below_target": 0,
+     "opening_loss_mm": 0,
+     "trapped_powder_volume_mm3": 0,
+     "escape_holes": 0
     },
     "checks": {
      "cols": [
@@ -73,6 +81,13 @@
        0,
        0,
        0
+      ],
+      [
+       "dmls.trapped_powder_volume_mm3",
+       "pass",
+       0,
+       0,
+       0
       ]
      ]
     },
@@ -80,8 +95,12 @@
     "accuracy": {
      "voxel_mm": 0.13333333333333333,
      "overhang_mm2": 0,
-     "thin_wall_min_mm": 0.001
-    }
+     "thin_wall_min_mm": 0.001,
+     "trapped_powder_volume_mm3": 0.00238
+    },
+    "more": [
+     "data.cavity_details"
+    ]
    }
   }
  ]

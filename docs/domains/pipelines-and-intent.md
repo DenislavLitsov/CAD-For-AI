@@ -28,6 +28,9 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
   grid keys) and metric names are errors.
 - An op error skips its dependents, a failed assertion does not. `matrix: {r_mm: [1, 2]}` runs every step per
   combination (`plate@0..1`, `save: b` -> `b-0..1`); `foreach` expands one step (`load[0]`, `load[1]`).
+- The verdict covers the assertions and the steps with a verdict of their own. `design.checks_passed` counts how many
+  were evaluated and how many hold. A run that only builds or measures has no verdict, and its summary says "nothing
+  checked". In a sweep the `verdict` column is null then. For the best design of an optimizer its constraints count too.
 - `baseline: last` compares with the previous run (`vs_baseline`: the 10 largest changes).
 - Sweep points run in parallel; search bisects (`boundary`) or uses golden section (`min`, `max`).
 

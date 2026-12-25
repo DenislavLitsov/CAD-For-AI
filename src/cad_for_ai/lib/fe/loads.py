@@ -69,11 +69,12 @@ class Load:
 
 @dataclass
 class SurfaceIndex:
-    """Surface samples of the model (points, labels, unit normals) and their KD-tree."""
+    """Surface samples of the model (points, labels, unit normals, the triangle each lies on) and their KD-tree."""
 
     points: np.ndarray
     labels: np.ndarray
     normals: np.ndarray
+    facets: np.ndarray
     tree: Any = field(repr=False)
 
 
@@ -89,6 +90,7 @@ def surface_index(mesh: Any, spacing_mm: float) -> SurfaceIndex:
     cross = np.cross(b - a, c - a)
     norm = np.linalg.norm(cross, axis=1)
     good = norm > 0
+    facets = np.flatnonzero(good)
     a, b, c, cross, norm, labels = a[good], b[good], c[good], cross[good], norm[good], labels[good]
     normals = cross / norm[:, None]
     longest = np.maximum(
@@ -98,7 +100,7 @@ def surface_index(mesh: Any, spacing_mm: float) -> SurfaceIndex:
     total = int(((n_sub + 1) * (n_sub + 2) // 2).sum())
     if total > _MAX_SAMPLES:
         n_sub = np.maximum(1, np.floor(n_sub * np.sqrt(_MAX_SAMPLES / total))).astype(np.int64)
-    pts, labs, nrm = [], [], []
+    pts, labs, nrm, own = [], [], [], []
     for n in np.unique(n_sub):
         idx = np.flatnonzero(n_sub == n)
         i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij")
@@ -114,8 +116,9 @@ def surface_index(mesh: Any, spacing_mm: float) -> SurfaceIndex:
         pts.append(p.reshape(-1, 3))
         labs.append(np.repeat(labels[idx], len(bary)))
         nrm.append(np.repeat(normals[idx], len(bary), axis=0))
-    points = np.concatenate(pts)
-    return SurfaceIndex(points=points, labels=np.concatenate(labs), normals=np.concatenate(nrm), tree=cKDTree(points))
+        own.append(np.repeat(facets[idx], len(bary)))
+    points, labels, normals, facets = (np.concatenate(parts) for parts in (pts, labs, nrm, own))
+    return SurfaceIndex(points=points, labels=labels, normals=normals, facets=facets, tree=cKDTree(points))
 
 
 def label_quads(

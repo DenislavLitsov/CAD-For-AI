@@ -24,7 +24,8 @@
    "envelope": {
     "ok": true,
     "op": "fe.buckling@1.0.0",
-    "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997",
+    "summary": "PASS load factor 16304; elastic critical load 16304 N; SF 74700",
+    "verdict": "pass",
     "data": {
      "size_mm": 9.997,
      "elements": 5814,
@@ -38,7 +39,33 @@
      "load_factors": [
       16304
      ],
-     "critical_load_n": 16304.3
+     "critical_load_n": 16304.3,
+     "safety_factor": 74711
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fe.load_factor",
+       "pass",
+       16304.3,
+       1,
+       16303.3
+      ],
+      [
+       "fe.safety_factor",
+       "pass",
+       74711.4,
+       1,
+       74710.4
+      ]
+     ]
     },
     "files": {
      "field": ".cadforai/out/r-<id>-field.npz",
@@ -46,7 +73,9 @@
     },
     "method": "quadratic_tetrahedra",
     "accuracy": {
-     "element_mm": 9.996988186962039
+     "element_mm": 9.996988186962039,
+     "load_factor_rel": 0.03,
+     "stress_rel": 0.2
     }
    }
   }

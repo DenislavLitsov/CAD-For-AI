@@ -15,7 +15,6 @@
     "ok": true,
     "op": "cost.cnc@1.0.0",
     "summary": "USD 130 using supplied quantities",
-    "verdict": "pass",
     "data": {
      "currency": "USD",
      "estimated": false,

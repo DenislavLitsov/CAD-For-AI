@@ -60,7 +60,7 @@ def test_dag_from_refs_needs_and_expression_names(ws: Any) -> None:
     assert order.index("base") < order.index("mass") < order.index("report") < order.index("after")
     assert mass_calls[0]["area"] == pytest.approx(2400.0)
     assert after_calls == [{}]
-    assert res.verdict == "pass"
+    assert {row["status"] for row in _rows(res).values()} == {"ok"} and res.verdict is None
     cyclic = {
         "a": {"op": "x.pipetest.base", "with": {"x": "$b.data.v"}},
         "b": {"op": "x.pipetest.base", "with": {"y": "=steps.a.data.v + 1"}},
@@ -187,7 +187,7 @@ def test_matrix_33_steps_and_saves(ws: Any) -> None:
     for k in range(3):
         handle = ws.resolve(f"bracket-{k}")
         assert handle.name == f"bracket-{k}" and handle.version == 1
-    assert res.verdict == "pass"
+    assert {row["status"] for row in rows.values()} == {"ok"}
 
 
 def test_baseline_last_compares_second_with_first(ws: Any) -> None:
@@ -378,6 +378,36 @@ def test_composite_failed_and_skipped_returns_are_null(ws: Any) -> None:
     assert any("gap_mm" in msg and "$measure" in msg for msg in warnings)
 
 
+def test_composite_has_the_verdict_of_its_run(ws: Any) -> None:
+    """An operation made from a recipe passes on the assertions of the recipe and shows how many hold. Without any it
+    has judged nothing."""
+    from cad_for_ai.core.registry import Registry, use_registry
+    from cad_for_ai.pipeline.composite import load_composite
+
+    path = Path(ws.root) / "judged.cadforai.json"
+    for rules, verdict, counted in (
+        (["value_mm <= 5"], "pass", [1, 1]),
+        (["value_mm <= 5", "value_mm >= 4"], "fail", [1, 2]),
+        ([], None, None),
+    ):
+        composite = {
+            "cadforai": 1,
+            "op": {"name": "x.pipetest.judged", "version": "0.1.0"},
+            "steps": {"length": {"op": "x.pipetest.read", "assert": rules}},
+            "returns": {"length_mm": {"from": "$length.data.value_mm"}},
+        }
+        path.write_text(json.dumps(composite), encoding="utf-8")
+        with (
+            use_registry(Registry(packages=(), plugins=False)) as reg,
+            stub_op("x.pipetest.read", returns={"value_mm": 3}),
+        ):
+            reg.register(load_composite(path))
+            env = envelope("x.pipetest.judged")
+        assert env["ok"] and env["data"] == {"length_mm": 3} and env.get("verdict") == verdict
+        rows = [[row[0], *row[2:4]] for row in env.get("checks", {"rows": []})["rows"]]
+        assert rows == ([["design.checks_passed", *counted]] if counted else [])
+
+
 def test_composite_keeps_resolved_returns(ws: Any) -> None:
     """An absent metric only nulls that return. Inputs, indexed values and lists use pipeline resolution."""
     from cad_for_ai.core.registry import Registry, use_registry
@@ -481,8 +511,8 @@ def test_var_typo(ws: Any) -> None:
         assert info.value.did_you_mean == ("scale",) and calls == []
         res = call("design.run", pipeline=pipe, vars={"scale": 2, "t": 3})
         text = call("design.run", pipeline=json.dumps(pipe), vars={"scale": 2, "t": 3})
-    assert calls[0] == {"k": 2, "t": 3} and res.verdict == text.verdict == "pass"
-    assert _rows(res)["a"]["status"] == "ok"
+    assert calls[0] == {"k": 2, "t": 3}
+    assert _rows(res)["a"]["status"] == _rows(text)["a"]["status"] == "ok"
 
 
 def test_step_warnings(ws: Any) -> None:
@@ -490,7 +520,7 @@ def test_step_warnings(ws: Any) -> None:
     and survives detail=summary (it used to stay inside the step summaries)."""
     steps = {"a": {"op": "x.runtest.warner"}, "b": {"op": "x.runtest.warner", "with": {"v_mm": 2.0}}}
     env = envelope("design.run", detail="summary", steps=steps)
-    assert env["verdict"] == "pass"
+    assert env["ok"] and "verdict" not in env
     assert "W_UNITS_ASSUMED" in [w if isinstance(w, str) else w["code"] for w in env["warn"]]
     full = envelope("design.run", detail="full", steps=steps)
     (warn,) = [w for w in full["warn"] if w["code"] == "W_UNITS_ASSUMED"]
@@ -508,7 +538,8 @@ def test_a_recipe_does_not_report_what_a_step_resolved(ws: Any) -> None:
         "halves": {"op": "mesh.split", "with": {"model": box, "plane": "plane:z=10"}},
     }
     env = envelope("design.run", steps=steps, detail="full")
-    assert env["verdict"] == "pass" and "lost" not in env["summary"] and not env.get("warn")
+    assert [row[1] for row in env["data"]["steps"]["rows"]] == ["ok", "ok"]
+    assert "lost" not in env["summary"] and not env.get("warn")
     tool = call("mesh.primitive", shape="box", size_mm=[40, 40, 10]).models["out"]
     tool = call("model.transform", model=tool, translate_mm=[0, 0, 30], save_as="tool").models["out"]
     steps["lower"] = {"op": "mesh.boolean", "with": {"a": "$halves.models.above", "b": tool, "op": "cut"}}
@@ -560,6 +591,32 @@ def test_candidates(ws: Any) -> None:
         ("steps.info.save", "check.regress produces no model; drop save"),
         ("defaults.materal", "no step's op takes this parameter"),
     }
+
+
+def test_a_run_passes_only_on_what_it_checked(ws: Any) -> None:
+    """Steps that only build or measure say nothing about the part, so such a run has no verdict. An assertion or a
+    step with a verdict of its own does, and the reply counts how many were evaluated and how many hold."""
+    plate = {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [10, 10, 10]}}
+    plain = envelope("design.run", steps={"plate": plate})
+    assert plain["ok"] and "verdict" not in plain and "checks" not in plain
+    assert plain["summary"] == "1 steps: 1 ok, nothing checked"
+    solid = {"plate": plate, "solid": {"op": "check.solid", "with": {"model": "$plate"}}}
+    exact = {"plate": {**plate, "assert": ["volume_mm3 == 1000", "area_mm2 == 600"]}}
+    heavy = {"mass": {"op": "measure.mass", "with": {"model": "$plate"}, "assert": ["mass_g <= 1"]}}
+    for steps, held, judged, verdict in (
+        (solid, 1, 1, "pass"),
+        (exact, 2, 2, "pass"),
+        ({**solid, **heavy}, 1, 2, "fail"),
+        ({**solid, "late": {"op": "measure.mass", "with": {"model": "no_such_part"}}}, 1, 1, "fail"),
+    ):
+        env = envelope("design.run", steps=steps)
+        assert env["verdict"] == verdict and env["summary"].startswith(verdict.upper())
+        (row,) = env["checks"]["rows"]
+        assert row[0] == "design.checks_passed" and row[2:4] == [held, judged]
+        assert row[1] == ("pass" if held == judged else "fail")
+    with stub_op("x.pipetest.near", fn=lambda **p: Result(data={"v_mm": 1.0}, verdict="warn")):
+        near = envelope("design.run", steps={**solid, "near": {"op": "x.pipetest.near"}})
+    assert near["verdict"] == "warn" and near["checks"]["rows"][0][1:4] == ["warn", 1, 2]
 
 
 def test_outputs_and_null_verdict(ws: Any) -> None:

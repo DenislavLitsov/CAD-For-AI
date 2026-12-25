@@ -61,7 +61,7 @@ def _result(
         data=data,
         method="estimate" if derived else "analytic",
         accuracy=accuracy or {},
-        verdict="warn" if derived else "pass",
+        verdict="warn" if derived else None,
         summary=f"{currency} {total:.8g}" + (" estimated" if derived else " using supplied quantities"),
     )
 

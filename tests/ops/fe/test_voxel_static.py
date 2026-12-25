@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import time
+import tracemalloc
 from collections.abc import Iterator
 
 import manifold3d as m3d
@@ -292,6 +293,72 @@ def test_low_resolution_warns_and_widens_the_band(mat: str) -> None:
     ok = envelope("fe.voxel_static", model=plate, material=mat, voxel_mm=1.25, **args)
     assert "W_LOW_RESOLUTION" not in [w["code"] for w in ok.get("warn", [])]
     assert ok["accuracy"]["stress_rel"] == 0.25 and ok["accuracy"]["rel"] == 0.03
+
+
+def test_a_hole_of_a_few_voxels_is_no_sharp_corner(mat: str) -> None:
+    """A 3.2 mm hole at voxel 2 mm: the peak is as uncertain as in a corner (stress_rel 0.5), but finer voxels help. The
+    reply names the radius instead of calling the round wall a sharp inner corner."""
+    env = envelope(
+        "fe.voxel_static",
+        model=_plate_hole(60.0, 40.0, 12.0, 3.2),
+        material=mat,
+        voxel_mm=2.0,
+        fixtures=["plate.side[-x]"],
+        loads=[{"at": "plate.side[+x]", "force_n": [1000, 0, 0]}],
+    )
+    assert env["accuracy"]["stress_rel"] == 0.5
+    (msg,) = [w["msg"] for w in env["warn"] if w["code"] == "W_LOW_RESOLUTION"]
+    assert "hotspot radius 1.6 mm spans 0.8 voxels" in msg and "corner" not in msg
+    assert "corner" not in env["findings"]["top"][0]["hint"]
+
+
+def test_a_small_fillet_counts_beside_a_wide_round_face(mat: str) -> None:
+    """A post of 40 mm with a fillet of 1 mm at its foot. The voxels at the peak belong to the wall of the post, whose
+    radius spans 10 voxels, but the stress goes with the fillet, which spans half of one."""
+    turn = np.linspace(0, math.pi / 2, 24)
+    fillet = [(21 - math.sin(t), 11 - math.cos(t)) for t in turn]
+    outline = [(0, 0), (32, 0), (32, 10), *fillet, (20, 34), (0, 34)]
+    post = MeshModel.from_manifold(m3d.CrossSection([outline]).revolve(128), feature="post", roles_by_normal=True)
+    env = envelope(
+        "fe.voxel_static",
+        model=post,
+        material=mat,
+        voxel_mm=2.0,
+        fixtures=["post.bottom"],
+        loads=[{"at": "faces(max=z)", "force_n": [3000, 0, 0]}],
+    )
+    assert env["accuracy"]["stress_rel"] == 0.5 and env["verdict"] == "warn"
+    (msg,) = [w["msg"] for w in env["warn"] if "hotspot" in w["msg"]]
+    assert "hotspot radius 1 mm spans 0.5 voxels" in msg and "corner" not in msg
+
+
+@pytest.mark.brep
+def test_a_ball_shaped_pit_keeps_its_radius(mat: str) -> None:
+    """A pit of 6 mm spans 7.5 voxels. Some facets of an exact ball are narrow and askew, but they do not make a tight
+    hollow of it."""
+    block = call("part.primitive", shape="box", size_mm=[50, 40, 20], feature="block").models["out"]
+    ball = call("part.primitive", shape="sphere", r_mm=6, feature="ball").models["out"]
+    top = block.bbox()[1][2] - sum(z for _, _, z in ball.bbox()) / 2
+    ball = call("model.transform", model=ball, translate_mm=[0, 0, top]).models["out"]
+    pit = call("part.boolean", a=block, b=ball, op="cut").models["out"]
+    load = [{"at": "block.side[+x]", "force_n": [8000, 0, 0]}]
+    env = envelope("fe.voxel_static", model=pit, material=mat, voxel_mm=0.8, fixtures=["block.side[-x]"], loads=load)
+    assert env["accuracy"]["stress_rel"] == 0.25 and env["findings"]["top"][0]["sev"] == "info"
+    assert "hotspot radius" not in " ".join(w["msg"] for w in env["warn"])
+
+
+@pytest.mark.brep
+def test_an_exact_solid_with_a_small_hole_needs_little_memory(mat: str) -> None:
+    """The narrow facets of an exact round face lie so close together that a list of all their pairs took 38 GB."""
+    block = call("part.primitive", shape="box", size_mm=[50, 40, 20], feature="block").models["out"]
+    drilled = call("part.hole", model=block, face="block.top", at_mm=[[0, 0]], diameter_mm=3).models["out"]
+    load = [{"at": "block.side[+x]", "force_n": [100, 0, 0]}]
+    tracemalloc.start()
+    try:
+        env = envelope("fe.voxel_static", model=drilled, material=mat, fixtures=["block.side[-x]"], loads=load)
+        assert env["ok"] and tracemalloc.get_traced_memory()[1] < 1e9
+    finally:
+        tracemalloc.stop()
 
 
 def test_reactions_balance(mat: str) -> None:
@@ -593,6 +660,40 @@ def test_singular_places_are_flagged(mat: str) -> None:
     assert env["accuracy"]["stress_rel"] == 0.5
     assert "sharp inner corner" in env["findings"]["top"][0]["hint"]
     assert any("sharp inner corner" in w["msg"] for w in env["warn"] if w["code"] == "W_LOW_RESOLUTION")
+
+
+def _bodies(*solids: MeshModel) -> MeshModel:
+    """The solids as separate bodies of one model, as STEP and STL files hold parts that touch or overlap."""
+    verts, tris, labels = [], [], []
+    for solid in solids:
+        v, t, lab = solid.arrays()
+        tris.append(t.astype(np.int64) + sum(map(len, verts)))
+        labels.append(lab.astype(np.int64) + max((int(x.max()) for x in labels), default=0))
+        verts.append(v)
+    return MeshModel.from_arrays(np.vstack(verts), np.vstack(tris), np.concatenate(labels), feature="part")
+
+
+@pytest.mark.parametrize("start", [10, -10], ids=["touching", "overlapping"])
+def test_an_inner_corner_between_two_bodies_is_singular_too(mat: str, start: float) -> None:
+    """The bracket of the test above with post and arm as separate bodies. The voxels join them, so the corner between
+    them is as sharp as in one solid, although the bodies share no edge there."""
+
+    def block(size, at, feature):
+        return MeshModel.from_manifold(m3d.Manifold.cube(size).translate(at), feature=feature, roles_by_normal=True)
+
+    post, arm = block((20, 10, 40), (-10, -5, 0), "post"), block((50 - start, 10, 5), (start, -5, 35), "arm")
+    joined, apart = post.boolean(arm, "union", feature="u1", expect_bodies=1), _bodies(post, arm)
+    assert apart.bodies() == 2
+    held = {"material": mat, "voxel_mm": 1.25, "fixtures": ["faces(min=z)"]}
+    load = [{"at": "faces(max=x)", "force_n": [0, 0, -20]}]
+    one, two = (envelope("fe.voxel_static", model=model, loads=load, **held) for model in (joined, apart))
+    factor = two["data"]["safety_factor"]
+    assert factor == pytest.approx(one["data"]["safety_factor"], rel=1e-6)
+    assert factor * (1 - 0.15 - 0.3) > 1  # with the certainty of a flat face this would pass
+    assert two["accuracy"]["stress_rel"] == one["accuracy"]["stress_rel"] == 0.5
+    assert two["verdict"] == one["verdict"] == "warn"
+    assert "sharp inner corner" in two["findings"]["top"][0]["hint"]
+    assert any("sharp inner corner" in w["msg"] for w in two["warn"] if w["code"] == "W_LOW_RESOLUTION")
 
 
 def test_point_load_is_singular_and_a_face_load_is_not(mat: str) -> None:

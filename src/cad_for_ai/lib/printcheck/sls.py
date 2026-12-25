@@ -3,7 +3,8 @@
 
 Cavities. The model is voxelised by kernel.voxel (occupancy of voxel centres inside the exact sections); c is the
 air's Euclidean distance transform in voxels (distance to the nearest solid voxel centre); a passage whose
-narrowest clearance is e voxels is (2 e + HOLE_BIAS) v wide (calibrated on round holes: +- 0.65 v).
+narrowest clearance is e voxels is (2 e + HOLE_BIAS) v wide. Round holes of 2 to 8 mm read up to HOLE_ERROR voxels too
+narrow, most of all when they are turned against the grid, and up to 1.3 voxels too wide.
 - Sealed voids (air components that do not reach the grid's border) are trapped in full, whatever their width.
 - Escape level e(x): the largest c that a path from outside the model's box to x keeps everywhere (grayscale
   reconstruction by dilation of c, seeded with c outside the solid's box, where moving away from the box only
@@ -12,8 +13,9 @@ narrowest clearance is e voxels is (2 e + HOLE_BIAS) v wide (calibrated on round
   constriction. A watershed of -c flooded from every core and from outside the box assigns each air voxel to a
   cavity or to the outside, so a cavity keeps its thin parts and concave edges; a thin void or a groove that only
   widens towards the outside has no core and is no cavity.
-- A cavity is trapped when its widest way out (the largest e in it) lets no ball of the minimum hole diameter pass;
-  its holes are the connected parts of its border with the outside region, each as wide as its widest passage.
+- A cavity is trapped when its widest way out (the largest e in it) is narrower than the minimum hole by more than
+  that error; its holes are the connected parts of its border with the outside region, each as wide as its widest
+  passage. A hole that reads narrower than the minimum, but not by more than the error, counts and is marked near.
   A cavity counts for the hole checks when its widest way out is narrower than HOLE_SPAN x the minimum (wider
   openings make it an open pocket, not a cavity).
 
@@ -74,7 +76,8 @@ __all__ = [
 MAX_CELLS = 6_000_000  # voxels per grid; the voxel grows (W_LOW_RESOLUTION) beyond
 HOLE_SPAN = 3.0  # a cavity whose widest way out is narrower than HOLE_SPAN x the minimum hole counts for hole checks
 MIN_CAVITY_VOXELS = 8  # sealed air smaller than this is voxelisation noise
-HOLE_BIAS = 0.5  # voxels: a passage of escape level e is (2 e + HOLE_BIAS) v wide (calibrated, +- 0.65 v)
+HOLE_BIAS = 0.5  # voxels: a passage of escape level e is (2 e + HOLE_BIAS) v wide (calibrated)
+HOLE_ERROR = 1.2  # voxels: a hole of exactly the minimum width reads up to this much narrower and must not fail
 CORE_DELTA = 1.0  # voxels: air this much wider than its way out is a cavity core (staircase noise stays below)
 OPPOSITE_DEG = 30.0  # a chord crosses a wall when its exit normal lies within this angle of the ray
 MAX_RAYS = 60_000  # surface samples cast inward for the thinnest walls
@@ -103,7 +106,7 @@ class Cavities:
     trapped_volume_mm3: float = 0.0
     trapped_bound_mm3: float = 0.0
     trapped: list[Spot] = field(default_factory=list)  # one per trapped cavity: size = volume (mm3), value = bound
-    holes: list[Spot] = field(default_factory=list)  # one per hole: value 1 when big enough, 0 when too small
+    holes: list[Spot] = field(default_factory=list)  # one per hole: value 1 when big enough, 0 when surely too small
     regions: list[Cavity] = field(default_factory=list)
     cavity_volume_mm3: float = 0.0  # cavities that count for the hole checks (sealed or narrow ways out)
     outside: Any = None  # bool grid: air connected to the border
@@ -219,17 +222,14 @@ def _region_spot(grid: VoxelGrid, mask: np.ndarray, offset: tuple[int, int, int]
 
 
 def passage_mm(e_vox: float, voxel_mm: float) -> float:
-    """The width of a passage whose escape level is e_vox voxels: (2 e + HOLE_BIAS) v. Calibrated on round holes
-    of radius 0.6 to 3 mm at voxels of 0.2 and 0.3 mm: within +- 0.65 v of the hole's diameter."""
+    """The width of a passage whose escape level is e_vox voxels: (2 e + HOLE_BIAS) v."""
     return max(0.0, (2.0 * float(e_vox) + HOLE_BIAS) * float(voxel_mm))
 
 
 def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
-    """Trapped air (sealed voids and cavities whose every way out is narrower than min_hole_mm) and the holes of
+    """Trapped air (sealed voids and cavities whose every way out is surely narrower than min_hole_mm) and the holes of
     every cavity (see the module doc)."""
     from scipy.ndimage import binary_dilation, distance_transform_edt, find_objects, label
-    from skimage.morphology import reconstruction
-    from skimage.segmentation import watershed
 
     v = float(grid.voxel_mm)
     out = Cavities(voxel_mm=v)
@@ -239,6 +239,7 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
     out.outside = _border_connected(air)
     vol = v**3
     hole_min = float(min_hole_mm)
+    sure = hole_min - HOLE_ERROR * v  # what reads narrower is too narrow, whatever the voxels cut off
     # sealed voids: trapped in full
     lab, _ = label(air & ~out.outside, _cross())
     for i, sl in enumerate(find_objects(lab), start=1):
@@ -259,8 +260,13 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
     if not out.outside.any() or not solid.any():
         return out
     # open air: escape levels, cavity cores, watershed
-    c = distance_transform_edt(air)
     frame = _box_frame(solid)
+    if not (out.outside & ~frame).any():
+        return out  # a box or a rod: no open air inside its bounds
+    from skimage.morphology import reconstruction
+    from skimage.segmentation import watershed
+
+    c = distance_transform_edt(air)
     open_c = np.where(out.outside, c, 0.0)
     seed = np.where(frame, open_c, 0.0)
     with warnings.catch_warnings():  # skimage sets an array's shape, deprecated by numpy 2.5 (harmless)
@@ -285,7 +291,8 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
         owner = int(np.bincount(ws[sl][comp]).argmax())
         width = passage_mm(float(e[sl][comp].max()), v)
         offset = tuple(s.start for s in sl)
-        spot = _region_spot(grid, comp, offset, 1.0, value=1.0 if width >= hole_min else 0.0, data={"d_mm": width})  # type: ignore[arg-type]
+        data = {"d_mm": width, "near": sure <= width < hole_min}
+        spot = _region_spot(grid, comp, offset, 1.0, value=1.0 if width >= sure else 0.0, data=data)  # type: ignore[arg-type]
         holes_of.setdefault(owner, []).append((width, spot))
     for k, sl in enumerate(find_objects(ws), start=1):
         if k < 2 or sl is None:
@@ -300,7 +307,7 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
         out.cavity_volume_mm3 += count * vol
         openings = [spot for _, spot in holes_of.get(k, [])]
         out.holes.extend(openings)
-        trapped = way_out < hole_min
+        trapped = way_out < sure
         bound = _surface_faces(region) * vol / 2.0 if trapped else 0.0
         offset = tuple(s.start for s in sl)
         spot = _region_spot(grid, region, offset, count * vol, value=bound, data={"way_out_mm": way_out})  # type: ignore[arg-type]

@@ -313,7 +313,7 @@ def test_a_pipeline_follows_the_folder_rules_of_a_single_command(
         assert code != 0 and b"E_SCRIPTS_DISABLED" in out and b"ask the user to review and trust this folder" in out
         assert [w["code"] for w in json.loads(out)["warn"]] == ["W_FOLDER_ASSUMED"]
     code, out, _ = cli("run", "part.cadforai.json", "--ws", str(owner))
-    assert code == 0 and json.loads(out)["verdict"] == "pass"
+    assert code == 0 and json.loads(out)["data"]["steps"]["rows"][0][1] == "ok"
 
 
 def test_commands_are_discovered_by_listing_modules() -> None:

@@ -1,4 +1,4 @@
-"""Casting section modulus indicators and metal powder-bed support checks."""
+"""Casting section modulus indicators and metal powder-bed checks: supports, walls and trapped powder."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.kernel.layers import LayerPlan
 from cad_for_ai.lib.printcheck import fdm, sls
 from cad_for_ai.lib.printcheck.cluster import LabelNamer, surface_samples
-from cad_for_ai.lib.printcheck.envelope import build_volume, positive_dimensions
+from cad_for_ai.lib.printcheck.envelope import build_volume, cavity_review, positive_dimensions, powder_findings
 
 
 def _wall_data(ctx, mesh, limit, process, key):
@@ -154,7 +154,7 @@ def dmls(ctx: Ctx, ref: Any, printer: str, supports: Any, gap: float) -> Result:
         raise CadError(
             "E_PROFILE_INVALID", "a DMLS printer profile is required", "use printer:dmls_generic", param="printer"
         )
-    positive_dimensions(profile, ("layer_mm", "min_wall_mm"))
+    positive_dimensions(profile, ("layer_mm", "min_wall_mm", "min_escape_hole_mm"))
     h = profile["layer_mm"]
     angle = profile.get("overhang_deg")
     if type(angle) not in (int, float) or not 0 <= angle <= 90:
@@ -172,7 +172,20 @@ def dmls(ctx: Ctx, ref: Any, printer: str, supports: Any, gap: float) -> Result:
     support = ctx.load(supports, "mesh") if supports is not None else None
     down, unsupported, at, name = _unsupported(mesh, angle, support, gap, h)
     grid, wall, checks, issues = _wall_data(ctx, mesh, profile["min_wall_mm"], "dmls", "thin_wall_min_mm")
-    checks.extend([bed_check, Check("dmls.unsupported_downskin_mm2", unsupported, 0.0, "<=", "mm2", tol=0.0)])
+    hole = float(profile["min_escape_hole_mm"])
+    powder = sls.cavities(grid, hole)
+    namer = LabelNamer(mesh)
+    chambers, outlets, too_few = cavity_review(powder, namer, "dmls", hole)
+    trapped = powder.trapped_volume_mm3
+    checks.extend(
+        [
+            bed_check,
+            Check("dmls.unsupported_downskin_mm2", unsupported, 0.0, "<=", "mm2", tol=0.0),
+            Check("dmls.trapped_powder_volume_mm3", trapped, 0.0, "<=", "mm3", tol=0.0),
+            *outlets,
+        ]
+    )
+    issues += powder_findings(powder, namer, "dmls", hole) + too_few
     if bed_issue:
         issues.append(bed_issue)
     if at is not None:
@@ -192,6 +205,9 @@ def dmls(ctx: Ctx, ref: Any, printer: str, supports: Any, gap: float) -> Result:
     return Result(
         data={
             **capacity,
+            **chambers,
+            "trapped_powder_volume_mm3": trapped,
+            "escape_holes": sum(bool(opening.value) for opening in powder.holes),
             "overhang_mm2": projected,
             "thin_wall_min_mm": wall.min_mm,
             "unsupported_downskin_mm2": unsupported,
@@ -207,6 +223,11 @@ def dmls(ctx: Ctx, ref: Any, printer: str, supports: Any, gap: float) -> Result:
         checks=checks,
         findings=issues,
         method="sampled",
-        accuracy={"voxel_mm": grid.voxel_mm, "overhang_mm2": bound, "thin_wall_min_mm": wall.min_accuracy_mm},
+        accuracy={
+            "voxel_mm": grid.voxel_mm,
+            "overhang_mm2": bound,
+            "thin_wall_min_mm": wall.min_accuracy_mm,
+            "trapped_powder_volume_mm3": sls.round_up(max(powder.trapped_bound_mm3, grid.voxel_mm**3)),
+        },
         verdict="incomplete" if wall.min_mm is None else None,
     )

@@ -104,6 +104,19 @@ def test_verdict_rule() -> None:
     assert derive_verdict([], [Finding("FDM_ISLAND", "info")]) is None
 
 
+def test_a_pass_comes_only_from_an_evaluated_check() -> None:
+    """An op can lower its verdict on its own word. A pass needs a check that compared a value with a limit: without
+    one there is no verdict, whatever the op says."""
+    held = apply_status(Check("a.n", 0, 0))
+    measured = apply_status(Check("a.gap_mm", 0.3, None, unit="mm"))
+    assert derive_verdict([], [], "pass") is None
+    assert derive_verdict([], [Finding("FDM_ISLAND", "info")], "pass") is None
+    assert derive_verdict([measured], [], "pass") is None
+    assert derive_verdict([measured, held], []) == "pass"
+    for own in ("warn", "incomplete", "fail"):
+        assert derive_verdict([], [], own) == derive_verdict([held], [], own) == own
+
+
 def test_findings_sort_fail_warn_info_then_size() -> None:
     findings = [
         Finding("A_X", "info", size=9.0),

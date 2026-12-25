@@ -96,7 +96,19 @@ def test_negative_control_clearance(ws: Any) -> None:
     ref = _save(ws, "box", (_clearance(),))
     for gap, verdict in ((0.2, "fail"), (0.5, "pass")):
         with stub_op("measure.clearance", returns={"min_gap_mm": gap, "interference_mm3": 0.0}):
-            assert call("check.intent", model=ref).verdict == verdict
+            res = call("check.intent", model=ref)
+        assert res.verdict == verdict
+    # The intents that hold are counted, not listed one by one. The pass still shows what it rests on.
+    assert [(c.id, c.status, c.value, c.limit) for c in res.checks] == [("intent.passed", "pass", 1, 1)]
+
+
+def test_a_measured_dimension_alone_is_no_pass(ws: Any) -> None:
+    """A dimension without a nominal is reported, not compared: there is no verdict and no check."""
+    width = Intent("width", "dimension", ("box.side[-x]", "box.side[+x]"), {}, "info")
+    ref = _save(ws, "box", (width,))
+    with stub_op("measure.distance", returns={"distance_mm": 20.0}):
+        res = call("check.intent", model=ref)
+    assert res.data["measured"] == 1 and res.verdict is None and res.checks == []
 
 
 def test_compiles_kinds_to_their_ops(ws: Any) -> None:

@@ -120,6 +120,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_PRINT_RELIEF_REDUCED` | 0 | print.relieve_first_layer: walls too thin for the inset keep their full width and their elephant foot | repeat with the smaller inset_mm on the part before the relief (the message names both), or trim it by hand |
 | `W_REF_UNSTABLE` | 0 | resolved by fingerprint or raw index | use stable names or tags |
 | `W_RUNS_ERRORED` | 0 | pipeline runs of a sweep or search errored; their values are unknown | read msg: fix the step named there, or narrow the range or grid |
+| `W_SCAN_MISMATCH` | 0 | the scan does not fit the model in this place: far smaller, too far off, or better when turned or mirrored | follow the message: check unit, side and version of the scan, or turn it as given and pass init=none |
 | `W_SKETCH_POLYLINE` | 0 | the result lost its true arcs: polylines at tess_tol_mm | offset by less, or simplify the outline, to keep exact arcs |
 | `W_SLICER_PROBE` | 0 | the version probe slice of an installed slicer failed; its version is unknown | run slice.run once to see the slicer's own error, or check tools.<slicer>.exe in cadforai.json |
 | `W_SLICER_UNTESTED` | 0 | the installed slicer version is not among the versions its quirks file was tested with | slice anyway and check the result (gcode.compare, gcode.twin), or install a tested version |
@@ -137,7 +138,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 
 | Code | Unit | Meaning |
 | --- | --- | --- |
+| `CAM_UNCUT` | mm2 | a place too narrow for the cutter, beyond the inner corners it rounds |
 | `CASTING_HOT_SPOT` | mm | radius of a local inscribed sphere above the screening threshold |
+| `CASTING_UNDERCUT` | mm2 | surface the pattern cannot release along the pull (needs a core) |
 | `CASTING_WALL` | mm | wall shortfall for the selected casting process |
 | `CNC5_ACCESS` | mm2 | surface beyond all tested spindle directions |
 | `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
@@ -151,6 +154,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `CNC_TRAVEL` | mm | a requested setup exceeds the machine travel in its reference frame |
 | `DMLS_BED_FIT` | mm | build volume exceeded |
 | `DMLS_DOWN_SKIN` | mm2 | down-facing area beyond the angular limit without nearby support |
+| `DMLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
+| `DMLS_ESCAPE_SMALL` | count | an escape hole under min_escape_hole_mm (value: its width) |
+| `DMLS_TRAPPED` | mm3 | metal powder in a void without an escape hole of min_escape_hole_mm |
 | `DMLS_WALL` | mm | wall shortfall for metal powder-bed fusion |
 | `FDM_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `FDM_BELOW_BED` | mm | with place=false, geometry below the bed plane z = 0 |

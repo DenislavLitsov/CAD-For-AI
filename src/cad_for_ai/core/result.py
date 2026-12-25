@@ -31,6 +31,7 @@ __all__ = [
     "check_status",
     "check_tol",
     "derive_verdict",
+    "expected_verdict",
     "sort_findings",
 ]
 
@@ -91,7 +92,7 @@ class Result:
     data: dict[str, Any] = field(default_factory=dict)  # metrics; keys from spec.returns
     checks: list[Check] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
-    verdict: Verdict | None = None  # None -> derived; measurement ops leave it None
+    verdict: Verdict | None = None  # to lower it (warn, incomplete, fail); a pass comes from the checks alone
     models: dict[str, Model | str] = field(default_factory=dict)  # role -> Model (saved by the runtime) or ref
     files: dict[str, str] = field(default_factory=dict)  # role -> workspace-relative path
     method: str | None = None  # exact_brep exact_mesh tess voxel sampled analytic toolpath estimate
@@ -182,8 +183,9 @@ def derive_verdict(
     checks: Sequence[Check], findings: Sequence[Finding], op_verdict: str | None = None
 ) -> Verdict | None:
     """The runtime rule: any check or finding `fail` -> fail; else incomplete if the op set it; else any warn/near
-    check or warn finding -> warn; else pass if the op has checks; else None. An op verdict worse than the derived
-    one (warn, fail) is kept."""
+    check or warn finding -> warn; else pass if a check compared a value with a limit; else None. An op verdict worse
+    than the derived one (warn, fail) is kept. A pass is never taken from the op: without an evaluated check nobody
+    can tell what was judged."""
     statuses = [c.status for c in checks]
     sevs = [f.sev for f in findings]
     if "fail" in statuses or "fail" in sevs or op_verdict == "fail":
@@ -192,11 +194,23 @@ def derive_verdict(
         derived = "incomplete"
     elif "warn" in statuses or "near" in statuses or "warn" in sevs or op_verdict == "warn":
         derived = "warn"
-    elif checks or op_verdict == "pass":
+    elif any(c.limit is not None for c in checks):
         derived = "pass"
     else:
         derived = None
     return derived  # type: ignore[return-value]
+
+
+def expected_verdict(
+    checks: Sequence[Check],
+    findings: Sequence[Finding] = (),
+    op_verdict: str | None = None,
+    accuracy: Mapping[str, float] | None = None,
+) -> Verdict | None:
+    """The verdict the runtime will derive for a result, for an op that writes it into its own summary line."""
+    for check in checks:
+        apply_status(check, accuracy)
+    return derive_verdict(checks, findings, op_verdict)
 
 
 def sort_findings(findings: Sequence[Finding]) -> list[Finding]:

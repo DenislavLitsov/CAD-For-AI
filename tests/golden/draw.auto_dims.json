@@ -75,6 +75,24 @@
      },
      "fully_dimensioned": true
     },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "draw.fully_dimensioned",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
     "models": {
      "out": "bracket-auto_dims@v1"
     },

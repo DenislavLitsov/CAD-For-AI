@@ -5,7 +5,7 @@ import math
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, envelope
 
 
 @pytest.mark.parametrize(("kind", "power"), [("ball", 3), ("roller", 10 / 3)])
@@ -17,6 +17,37 @@ def test_bearing(kind, power):
     assert r.data["reliability_pct"] == 90 and r.verdict == "pass"
     faster = call("calc.bearing_life", **{**inputs, "speed_rpm": 2000}, required_life_h=2000)
     assert faster.data["l10_h"] * 2 == pytest.approx(r.data["l10_h"]) and faster.verdict == "fail"
+
+
+@pytest.mark.parametrize("kind", ["ball", "roller"])
+@pytest.mark.parametrize("share", [0.4, 0.5, 0.501, 0.9, 1.0, 2.0])
+def test_the_life_formula_ends_at_half_of_the_dynamic_rating(kind, share):
+    load = {"c_n": 3320, "p_n": share * 3320, "speed_rpm": 5, "kind": kind}
+    lasts = envelope("calc.bearing_life", **load, required_life_h=100)
+    assert lasts["data"]["l10_h"] > 100  # what the formula says, also where it does not hold
+    if share <= 0.5:
+        assert lasts["verdict"] == "pass" and "warn" not in lasts
+        assert "verdict" not in envelope("calc.bearing_life", **load)
+        return
+    assert lasts["verdict"] == "incomplete" and "checks" not in lasts
+    assert lasts["summary"].startswith("INCOMPLETE") and "1660 N" in lasts["summary"]
+    assert "1660 N" in lasts["warn"][0]["msg"] and "half" in lasts["warn"][0]["msg"]
+    assert envelope("calc.bearing_life", **load)["verdict"] == "incomplete"
+    # The real life is shorter still, so a life that is too short remains a failure.
+    assert envelope("calc.bearing_life", **load, required_life_h=1e6)["verdict"] == "fail"
+
+
+def test_a_load_above_the_static_rating_is_no_pass():
+    """A 608 bearing holds 1380 N at rest, less than half of its dynamic rating of 3320 N."""
+    ratings = call("std.bearing", designation="608", kernel="mesh").data
+    load = {"c_n": ratings["cr_n"], "p_n": 1500, "speed_rpm": 60, "required_life_h": 100}
+    assert call("calc.bearing_life", **load).verdict == "pass"
+    dented = envelope("calc.bearing_life", **load, c0_n=ratings["c0r_n"])
+    assert dented["verdict"] == "incomplete"
+    assert "static" in dented["warn"][0]["msg"] and "1380 N" in dented["warn"][0]["msg"]
+    assert call("calc.bearing_life", **{**load, "p_n": 1380}, c0_n=ratings["c0r_n"]).verdict == "pass"
+    # A static rating above half of the dynamic one does not widen the range.
+    assert call("calc.bearing_life", **{**load, "p_n": 1700}, c0_n=3000).verdict == "incomplete"
 
 
 @pytest.mark.parametrize("kind", ["goodman", "gerber", "soderberg"])
@@ -70,6 +101,7 @@ def test_weld():
         ("calc.bearing_life", {"c_n": 100, "p_n": 0, "speed_rpm": 1000}),
         ("calc.bearing_life", {"c_n": 1e300, "p_n": 0.001, "speed_rpm": 1200}),
         ("calc.bearing_life", {"c_n": 100, "p_n": 10, "speed_rpm": 0}),
+        ("calc.bearing_life", {"c_n": 100, "p_n": 10, "speed_rpm": 10, "c0_n": 0}),
         ("calc.fatigue", {"sigma_a_mpa": -1, "sigma_m_mpa": 10, "se_mpa": 200, "uts_mpa": 400}),
         (
             "calc.fatigue",

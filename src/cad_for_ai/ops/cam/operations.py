@@ -6,6 +6,7 @@ import math
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import register_finding
 from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, op
 from cad_for_ai.core.result import Result
@@ -23,6 +24,8 @@ from cad_for_ai.core.types import (
 )
 from cad_for_ai.plugins import index as _index  # noqa: F401 - registers the plugin-index-1 schema
 from cad_for_ai.plugins import scaffold as _scaffold  # noqa: F401 - registers E_SCAFFOLD_EXISTS
+
+register_finding("CAM_UNCUT", unit="mm2", doc="a place too narrow for the cutter, beyond the inner corners it rounds")
 
 
 @fixture("drill_plate", kernels=("mesh",))
@@ -189,6 +192,7 @@ def face(
         "coverage_ratio": Metric("ratio", "fraction of the target region swept"),
         "removed_mm3": Metric("mm3", "material volume the pocket toolpath removes", priority=0),
         "min_wall_distance_mm": Metric("mm", "smallest distance from a tool centre to the pocket wall"),
+        "uncut_area_mm2": Metric("mm2", "area of the target region that the cutter does not reach", priority=0),
     },
     acceptance=[
         Case(
@@ -219,7 +223,12 @@ def face(
         "W_ESTIMATE",
     ],
     keywords=["CNC pocket milling", "clear a pocket", "router", "inside corners"],
-    validated_by=["tests/ops/cam/test_mill.py::test_pocket", "tests/ops/cam/test_mill.py::test_bad_tool"],
+    findings=["CAM_UNCUT"],
+    validated_by=[
+        "tests/ops/cam/test_mill.py::test_pocket",
+        "tests/ops/cam/test_mill.py::test_a_comb_and_the_gap_between_two_bodies_are_reported",
+        "tests/ops/cam/test_mill.py::test_bad_tool",
+    ],
     accepts=("mesh", "brep"),
 )
 def pocket(
@@ -251,6 +260,7 @@ def pocket(
 
     Notes:
         Clears one horizontal top face with parallel passes and an offset finish. Measures the intersection of stock with swept cutter volume. Inside corners keep the tool radius.
+        uncut_area_mm2 counts those corners and all places too narrow for the cutter. Only such places are a warning.
         Starts at the work origin and retracts along Z. Unspecified feeds are illustrative. With no spindle speed the path is a preview and produces W_ESTIMATE. Verify setup and entry conditions separately.
     """
     from cad_for_ai.lib.cam import mill
@@ -273,6 +283,7 @@ def pocket(
         "safe_z_mm": Metric("mm", "rapid transfer height"),
         "levels": Metric("count", "depth levels"),
         "path_length_mm": Metric("mm", "length of the tool-centre path", priority=0),
+        "uncut_area_mm2": Metric("mm2", "area beside the outline that the cutter does not reach", priority=0),
     },
     acceptance=[
         Case(
@@ -302,7 +313,12 @@ def pocket(
         "W_ESTIMATE",
     ],
     keywords=["CNC profile milling", "contour milling", "cutter offset", "tool centerline"],
-    validated_by=["tests/ops/cam/test_mill.py::test_contour", "tests/ops/cam/test_mill.py::test_bad_tool"],
+    findings=["CAM_UNCUT"],
+    validated_by=[
+        "tests/ops/cam/test_mill.py::test_contour",
+        "tests/ops/cam/test_mill.py::test_a_slot_narrower_than_the_cutter_is_reported",
+        "tests/ops/cam/test_mill.py::test_bad_tool",
+    ],
     accepts=("mesh", "brep"),
 )
 def contour(
@@ -332,6 +348,7 @@ def contour(
 
     Notes:
         Offsets the projected outer boundary. Inside cuts the inward offset of that outline. Internal holes are separate features. path_length_mm excludes approaches.
+        uncut_area_mm2 counts rounded inner corners and all slots and gaps too narrow for the cutter. Only such places are a warning.
         Starts at the work origin and retracts along Z. Unspecified feeds are illustrative. With no spindle speed the path is a preview and produces W_ESTIMATE. Verify setup and entry conditions separately.
     """
     from cad_for_ai.lib.cam import mill

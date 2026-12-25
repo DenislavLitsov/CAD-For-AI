@@ -83,6 +83,8 @@ def _fe_spin_beam(kernel: str, length_mm: float = 100.0, side_mm: float = 10.0) 
         "E_DEP_MISSING",
         "E_UNIT_DIMENSION",
         "W_ESTIMATE",
+        "W_FE_LARGE_DISPLACEMENT",
+        "W_LOW_RESOLUTION",
     ],
     keywords=[
         "tetrahedral FEA",
@@ -94,6 +96,9 @@ def _fe_spin_beam(kernel: str, length_mm: float = 100.0, side_mm: float = 10.0) 
     ],
     validated_by=[
         "tests/ops/fe/test_continuum.py::test_tet_static",
+        "tests/ops/fe/test_continuum.py::test_tet_static_judges_the_safety_factor",
+        "tests/ops/fe/test_continuum.py::test_the_stated_accuracy_covers_what_coarse_elements_miss",
+        "tests/ops/fe/test_continuum.py::test_the_peak_at_a_sharp_inner_corner_is_as_uncertain_as_in_the_voxel_solver",
         "tests/ops/fe/test_continuum.py::test_input_errors",
     ],
     mem_mb=2500,
@@ -113,17 +118,19 @@ def tet_static(
         material: material profile (e_mpa, poisson_ratio, yield_mpa).
         fixtures: faces held fixed.
         loads: {"at": ref, "force_n": [x, y, z]} or {"at": ref, "pressure_mpa": p}, as fe.voxel_static.
-        size_mm: target element size (default: thinnest wall / 3).
+        size_mm: target element size (default: thinnest wall / 3). Holes and fillets with a smaller radius need less.
 
     Notes:
+        The verdict compares the safety factor with 1 by the rule of fe.voxel_static. Coarse elements read the stress at
+        small holes and fillets too low, and accuracy.stress_rel allows for that. A warning says why a factor is
+        too uncertain to pass and which one is enough. Stress maxima at restraints and sharp inner corners are singular.
         Isotropic small-strain solid. Check mesh_volume_mm3 and residual_ratio at a second size_mm.
-        Stress maxima at restraints or sharp corners can be singular. files.field contains nodal displacements.
+        files.field contains nodal displacements.
         General solids use the tetra extra. Check sensitivity to size_mm.
     """
     from cad_for_ai.lib.fe.continuum import mechanical
 
-    data, files = mechanical(ctx, model, material, fixtures, loads, size_mm, "static")
-    return Result(data=data, files=files, method="quadratic_tetrahedra", accuracy={"element_mm": data["size_mm"]})
+    return mechanical(ctx, model, material, fixtures, loads, size_mm, "static")
 
 
 @op(
@@ -197,8 +204,7 @@ def modal(
     """
     from cad_for_ai.lib.fe.continuum import mechanical
 
-    data, files = mechanical(ctx, model, material, fixtures, [], size_mm, "modal", n)
-    return Result(data=data, files=files, method="quadratic_tetrahedra", accuracy={"element_mm": data["size_mm"]})
+    return mechanical(ctx, model, material, fixtures, [], size_mm, "modal", n)
 
 
 @op(
@@ -292,7 +298,16 @@ def thermal(
         "reference_load_n": Metric("n", "sum of the applied load magnitudes"),
         "balance_error_ratio": Metric("ratio", "static force and moment imbalance"),
         "load_factors": Metric("factor", "critical load / applied load of the first n modes", shape="list", priority=0),
-        "critical_load_n": Metric("n", "smallest critical load (first factor x applied load)", priority=0),
+        "critical_load_n": Metric(
+            "n",
+            "smallest elastic critical load (first factor x applied load), too high for a short part that yields before",
+            priority=0,
+        ),
+        "safety_factor": Metric(
+            "factor",
+            "yield strength / largest von Mises stress away from the held faces, at the applied load",
+            priority=0,
+        ),
     },
     accepts=("brep", "mesh"),
     acceptance=[
@@ -324,7 +339,13 @@ def thermal(
         "W_ESTIMATE",
     ],
     keywords=["buckling", "critical load", "stability", "column", "prestress", "eigenvalue"],
-    validated_by=["tests/ops/fe/test_continuum.py::test_buckling", "tests/ops/fe/test_continuum.py::test_input_errors"],
+    validated_by=[
+        "tests/ops/fe/test_continuum.py::test_buckling",
+        "tests/ops/fe/test_continuum.py::test_buckling_judges_the_first_load_factor",
+        "tests/ops/fe/test_continuum.py::test_a_short_column_is_crushed_before_it_buckles",
+        "tests/ops/fe/test_continuum.py::test_an_elastic_critical_load_beyond_the_yield_strength_is_named",
+        "tests/ops/fe/test_continuum.py::test_input_errors",
+    ],
     mem_mb=2500,
 )
 def buckling(
@@ -340,21 +361,22 @@ def buckling(
 
     Args:
         model: the solid.
-        material: material profile (e_mpa, poisson_ratio).
+        material: material profile (e_mpa, poisson_ratio, yield_mpa or uts_mpa).
         fixtures: faces held fixed.
-        loads: the reference load pattern, as fe.voxel_static.
+        loads: the load to judge, as fe.voxel_static.
         n: number of buckling modes.
         size_mm: target element size, default half the estimated thin section.
 
     Notes:
-        Linearized elastic instability for the applied pattern. Critical force uses the sum of input magnitudes.
-        Mode shapes in files.field use unit peak magnitude. Imperfections and yielding can lower actual capacity.
+        Apply the load the part has to carry. The verdict fails when the first load factor or safety_factor is below 1:
+        a short column is crushed long before it buckles. Linearized elastic instability for the applied pattern.
+        Critical force uses the sum of input magnitudes and holds only below the yield strength.
+        Mode shapes in files.field use unit peak magnitude. Imperfections can lower actual capacity.
         Requires compression in the mean stress. General solids use the tetra extra.
     """
     from cad_for_ai.lib.fe.continuum import mechanical
 
-    data, files = mechanical(ctx, model, material, fixtures, loads, size_mm, "buckling", n)
-    return Result(data=data, files=files, method="quadratic_tetrahedra", accuracy={"element_mm": data["size_mm"]})
+    return mechanical(ctx, model, material, fixtures, loads, size_mm, "buckling", n)
 
 
 _POSITION_CASE = Case(
@@ -383,7 +405,9 @@ _POSITION_CASE = Case(
         "evaluated": Metric("count", "number of completed pose solves"),
         "min_safety_factor": Metric("factor", "smallest safety factor over the poses", priority=0),
         "at_deg": Metric("deg", "joint angle of the smallest safety factor", priority=0),
-        "rows": Metric("table", "angle_deg, max_disp_mm, safety_factor per pose", shape="table"),
+        "rows": Metric(
+            "table", "angle_deg, max_disp_mm, safety_factor, max_von_mises_mpa and verdict per pose", shape="table"
+        ),
     },
     accepts=("asm",),
     acceptance=[_POSITION_CASE],
@@ -413,6 +437,7 @@ _POSITION_CASE = Case(
     keywords=["sweep load cases", "stress at different angles", "assembly stress", "maximum deflection", "positions"],
     validated_by=[
         "tests/ops/fe/test_continuum.py::test_positions",
+        "tests/ops/fe/test_continuum.py::test_positions_takes_the_worst_verdict_of_all_poses",
         "tests/ops/fe/test_continuum.py::test_input_errors",
     ],
     mem_mb=2500,
@@ -442,9 +467,9 @@ def positions(
 
     Notes:
         Runs fe.voxel_static on one part in its own frame, transforming world forces at every pose.
+        The verdict is the worst of all poses.
         Supports move with the part. Contact and joint reactions are excluded. Compare voxel sizes.
     """
     from cad_for_ai.lib.fe.positions import positions
 
-    data = positions(ctx, asm, joint, range_deg, steps, material, fixtures, loads, voxel_mm)
-    return Result(data=data, method="voxel_sweep", accuracy={"voxel_mm": data["voxel_mm"]})
+    return positions(ctx, asm, joint, range_deg, steps, material, fixtures, loads, voxel_mm)

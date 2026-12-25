@@ -22,6 +22,13 @@ Keep the envelope until you know whether execution succeeded and the requirement
 | `warn` | Read the near-limit values and warnings. Explain why the result may change with resolution or assumptions. |
 | `fail` | Show the unmet limit, actual value, location or entity, and a way to verify a revision. |
 | `incomplete` | List the missing inputs or checks. Obtain that evidence before recommending acceptance. |
+| no `verdict` | Nothing was judged. Report the numbers, and do not call the result a pass. |
+
+A `pass` always comes with at least one row in `checks` that compares a value with a limit. The row says what
+was judged, and nothing else was. A path for a milling machine passes when the cutter reaches the whole outline.
+That says nothing about clamps or collisions. Operations that build, measure, plan or price something have no
+verdict. Some judge only when they get a limit: `scan.register` needs `max_rms_mm`, `calc.weld` needs
+`allowable_mpa`. A pipeline without an assertion or a checking step has none either.
 
 CLI status 1 covers a failed or incomplete check. Preserve standard output even on nonzero
 exit. See [diagnostic codes](../errors.md) for execution errors and other exit statuses.
