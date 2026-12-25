@@ -152,6 +152,25 @@ def test_assembly_model_checks_each_part(ws: Any) -> None:
     assert res.data["checks_run"] == 8 and res.verdict == "incomplete"
 
 
+def test_a_warning_that_its_check_resolved_is_not_repeated(ws: Any) -> None:
+    """check.solid reports open edges of its input and says that they no longer matter: the card repeats the same code
+    only for the group where it is still true."""
+    from cad_for_ai.kernel import guards
+
+    def solid(**params: Any) -> Any:
+        guards.warn("W_NOT_SOLID", "3 open edges", resolved="closed before the check")
+        return {"valid": True}
+
+    def walls(**params: Any) -> Any:
+        guards.warn("W_NOT_SOLID", "3 open edges")
+        return {"min_mm": 2.0}
+
+    with ExitStack() as stack:
+        _stubs(stack, **{"check.solid": {"fn": solid}, "measure.thickness": {"fn": walls}})
+        env = envelope("report.card", detail="full", model="fixture:cube", process="fdm")
+    assert [w["msg"] for w in env["warn"] if w["code"] == "W_NOT_SOLID"] == ["walls: 3 open edges"]
+
+
 def test_missing_op(ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """A process check op that is not installed here (E_OP_UNKNOWN, found by the serial lookup before the groups
     fan out) makes its group incomplete with a row naming that op, never fail; a group whose op errors

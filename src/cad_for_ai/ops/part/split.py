@@ -43,7 +43,8 @@ def split(ctx: Ctx, model: BrepIn, plane: PlaneSpec, keep: Literal["both", "abov
         keep: both (models above and below), above or below (model out).
 
     Notes:
-        The new faces are <feature>.cut; other faces keep their names on both sides.
+        The new faces are <feature>.cut; other faces keep their names on both sides. A tag whose faces are on one
+        side only stays there.
     """
     from cad_for_ai.lib.part import features
 

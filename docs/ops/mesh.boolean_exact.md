@@ -27,7 +27,8 @@ Output model kind is `mesh`.
 
 Plane cuts and volume use exact input coordinates. The output mesh uses float64.
 Supports 8192 input triangles total and bounded partition work. Rejects zero-volume results.
-Faces keep labels. Vertex attributes are dropped. Use mesh.boolean for larger inputs.
+Faces keep their names, numbered and tagged as by mesh.boolean. Vertex attributes are dropped. Use
+mesh.boolean for larger inputs.
 
 [Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `W_ATTRIBUTES_LOST`.
 

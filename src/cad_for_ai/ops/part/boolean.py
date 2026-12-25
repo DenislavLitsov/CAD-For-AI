@@ -50,8 +50,9 @@ def boolean(ctx: Ctx, a: BrepIn, b: BrepIn | list[BrepIn], op: Literal["union", 
         op: union, cut or intersect.
 
     Notes:
-        Faces keep the names they had in a or b (several faces of one name are numbered ~k). A cut that splits a
-        into pieces warns W_BODIES_CHANGED; one that changes no volume warns W_PART_NO_EFFECT.
+        Faces keep the names they had in a or b. Several faces of one name are numbered ~1, ~2 (centroid x, y, z),
+        and a tag stays on the face it was put on. A cut that splits a into pieces warns W_BODIES_CHANGED; one that
+        changes no volume warns W_PART_NO_EFFECT.
     """
     from cad_for_ai.lib.part import features
 

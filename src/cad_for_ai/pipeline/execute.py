@@ -597,7 +597,7 @@ class _Engine:
 
         for w in warnings:
             info = code_info(str(w.get("code"))) if isinstance(w, Mapping) else None
-            if info is not None and info.critical:
+            if info is not None and info.critical and not w.get("resolved"):
                 st.notes.append({"code": info.code, "msg": str(w.get("msg") or "")})
 
     def _absorb(self, st: NodeState, full: Mapping[str, Any]) -> None:

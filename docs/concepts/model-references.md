@@ -49,6 +49,64 @@ If a model named `pin` already existed, use the actual version in `models.out`.
 The selector in [model.tag](../ops/model.tag.md) is relative to the supplied model.
 The `entity` parameter in [measure.radius](../ops/measure.radius.md) needs the model prefix.
 
+## What a tag means after the next step
+
+A tag means the faces, edges or bodies it was put on, and so does a target of a requirement
+([model.intent](../ops/model.intent.md)). It stays on them through cuts, fillets, moves, mirrors
+and conversions, and in an assembly.
+
+- The stored selector is kept while it still picks exactly these faces. Else it is written anew.
+  `faces(normal=+z)` becomes `plate.top` when the part is turned over. `primitive1.wall` becomes
+  `primitive1.wall~2` when a second hole of that name is drilled to the left of the first. A tag
+  on many holes, `faces(type=cyl)`, becomes `faces(type=cyl)-extra.wall` when one more is drilled.
+- `all` and `faces(all)` name no faces in particular. They mean whatever the model has.
+- A pick by a point (`near=`) or by an index is stored by name at once. It means the face found
+  there, not the place. On a sketch it stays a place, because `e1` is another line after the next
+  fillet. A sketch operation takes the tag along to the line it was on.
+- In an assembly, `box::lid/mount` is the tag `mount` of the part `lid`. It is the same face as on
+  the part, however the part stands there and at every pose of a joint. So is the target of a
+  requirement. A direction or a place that you write after the part yourself, such as
+  `box::lid/faces(normal=+z)`, is read in the coordinates of the assembly. In a requirement on the
+  assembly it means what it picks while the joints are at home.
+- A filter in a requirement can match faces that a later step adds. `faces(type=cyl)` in a
+  `min_wall` is a rule: a bore that is drilled later belongs to it, and so does a bore of the other
+  part when two parts are united. The same holds for the other kinds that look at every face of a
+  region (`no_seam`, `draft`, `min_radius`, `clearance`, `keep_out`, `solid_zone`,
+  `max_deflection`), and in an `assert` for a `region` or a `select`, for example to count the
+  bores. A load, a support, a fit or a dimension stays on its faces, and so does an `assert` about
+  one face, such as the `entity` of `measure.radius`. `W_INTENT_PARTIAL` names the new faces that
+  match but do not belong to it. A filter by a direction or a place becomes names when the part is
+  turned, and takes in nothing more after that. A tag never takes in new faces.
+- Directions in a requirement turn with the part: a force, a pull direction, a plane of symmetry.
+- A requirement of kind `assert` holds the call of another operation. The selectors, directions
+  and points in its `with` stay with the part in the same way. Write them without a model in
+  front, also for operations that need one there, such as [measure.radius](../ops/measure.radius.md):
+  `{"entity": "bore.wall"}`. The model that is checked is meant. For these operations a single word
+  means the model of that name. When there is none, it means a tag, a line such as `e1`, or a part
+  of the assembly. To compare with an earlier version, pin that one: `{"a": "lid", "b": "lid@v3"}`.
+  A direction that you leave out is the default of the operation, mostly `+z`, as the part stands
+  when it is checked. Write it down when it belongs to the part.
+- When its faces are gone, the tag is dropped, and `W_TAG_LOST` names it. The same happens when its
+  face was merged with another one and goes on under the name of that one. When some of its faces
+  are left, the tag stays on these and the warning gives the count. `W_INTENT_LOST` says the same
+  about requirements. A distance needs both of its faces, so it goes when one of them does.
+- The name of a lost tag stays free. When the tool of a boolean has a tag of the same name, that
+  one is called `lid_2`.
+- A step can make several models, such as the halves of [part.split](../ops/part.split.md). A tag
+  that belongs to one of them is not lost. The warning is marked as resolved and says which model
+  has it. A distance between the two halves is lost, since no model has both faces. A drawing of
+  the part has no tags, but the part keeps its own.
+- A tool that only cuts leaves nothing but its faces. What it asks about them is about these faces
+  alone, and what is about all of the tool, such as its largest mass, stays with the tool.
+- A warning about "tag lid of b" speaks of the second operand. It is marked as resolved when `b`
+  only cut something away and the part has a tag `lid` of its own.
+- Corners of a mesh and loose bodies have no names. A tag on them keeps their places, at most 200.
+  It is lost with a warning when there are more and its filter does not pick just these any more,
+  as after a turn or a cut that adds corners.
+
+A name with a number, such as `top~2`, is different. It belongs to one revision, because a cut that
+adds or removes a piece numbers all pieces of that name again.
+
 ## Recover when selection fails
 
 1. Check the [workspace and revision](workspace-and-cache.md). A raw reference with

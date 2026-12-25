@@ -17,6 +17,7 @@ from cad_for_ai.core.errors import CadError
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
 
 Point = tuple[int, int, int, int]
 Plane = tuple[int, int, int, int]
@@ -31,7 +32,7 @@ _FIX = "check the meshes with check.solid and avoid zero-thickness contacts"
 class Polygon(NamedTuple):
     vertices: list[Point]
     plane: Plane
-    name: str
+    label: int  # of its face in the result
 
 
 def _point(x: float, y: float, z: float) -> Point:
@@ -99,8 +100,8 @@ def _split(
             left.append(p)
         if value <= 0:
             right.append(p)
-    front.append(Polygon(left, poly.plane, poly.name))
-    back.append(Polygon(right, poly.plane, poly.name))
+    front.append(Polygon(left, poly.plane, poly.label))
+    back.append(Polygon(right, poly.plane, poly.label))
 
 
 def _clip(ctx: Ctx, source: list[Polygon], boundary: list[Polygon], *, inside: bool, keep_facing: int) -> list[Polygon]:
@@ -164,12 +165,11 @@ def _tetrahedron(a: Point, b: Point, c: Point) -> Fraction:
     return Fraction(x * (j * r - k * q) + y * (k * p - i * r) + z * (i * q - j * p), 6 * u * v * w)
 
 
-def _assemble(ctx: Ctx, polygons: list[Polygon]) -> tuple[MeshModel, float]:
+def _assemble(ctx: Ctx, polygons: list[Polygon], table: NameTable) -> tuple[MeshModel, float]:
     """Conform T-junctions before triangulation. Reject non-manifold boundaries before rounding."""
     import numpy as np
 
     from cad_for_ai.kernel.mesh import MeshModel
-    from cad_for_ai.kernel.names import NameTable
 
     if not polygons:
         raise CadError("E_GEOM_EMPTY", "the boolean has no remaining volume", "check the overlap and operation")
@@ -187,9 +187,8 @@ def _assemble(ctx: Ctx, polygons: list[Polygon]) -> tuple[MeshModel, float]:
     edges: Counter[tuple[int, int]] = Counter()
     triangles = []
     labels = []
-    names: dict[str, int] = {}
     volume = Fraction()
-    for index, (points, _, name) in enumerate(polygons):
+    for index, (points, _, label) in enumerate(polygons):
         if index % 256 == 0:
             ctx.check_cancel()
         loop = []
@@ -200,7 +199,6 @@ def _assemble(ctx: Ctx, polygons: list[Polygon]) -> tuple[MeshModel, float]:
             loop.extend(seq[lo:hi] if lo < hi else seq[hi + 1 : lo + 1][::-1])
         mid = _fan_point(points[0], points[1], points[2]) if len(loop) > 3 else loop[0]
         origin = indices.setdefault(mid, len(indices))
-        label = names.setdefault(name, len(names) + 1)
         for j, q in enumerate(loop):
             p = loop[j - 1]
             i = indices.setdefault(p, len(indices))
@@ -232,7 +230,6 @@ def _assemble(ctx: Ctx, polygons: list[Polygon]) -> tuple[MeshModel, float]:
                 kept.append((i, j, k))
                 tags.append(tag)
         triangles, labels = kept, tags
-    table = NameTable({label: name for name, label in names.items()})
     out = MeshModel.from_arrays(
         np.asarray(verts), np.asarray(triangles), np.asarray(labels), table, feature=ctx.feature
     )
@@ -242,26 +239,45 @@ def _assemble(ctx: Ctx, polygons: list[Polygon]) -> tuple[MeshModel, float]:
     return out, exact
 
 
-def _polygons(model: MeshModel) -> list[Polygon]:
+def _polygons(model: MeshModel, became: dict[int, int]) -> list[Polygon]:
     vertices, triangles, labels = model.arrays()
     pts = [_point(float(x), float(y), float(z)) for x, y, z in vertices]
     polys = []
     for tri, label in zip(triangles, labels):
         a, b, c = (pts[i] for i in tri)
-        polys.append(Polygon([a, b, c], _plane(a, b, c), model.names.name(int(label)) or "mesh.surface"))
+        polys.append(Polygon([a, b, c], _plane(a, b, c), became[int(label)]))
     return polys
 
 
 def boolean(ctx: Ctx, a: MeshModel, b: MeshModel, op: str) -> tuple[MeshModel, float]:
-    from cad_for_ai.lib.meshops.labels import number_pieces, separate_names
+    from cad_for_ai.kernel.mesh import number_pieces
+    from cad_for_ai.kernel.names import NameTable, piece_base
+    from cad_for_ai.kernel.trace import note, rows
 
     if a.tris() + b.tris() > _MAX_TRIANGLES:
         raise CadError("E_TOO_LARGE", f"exact booleans accept up to {_MAX_TRIANGLES} input triangles in total", _REDUCE)
-    operands, temps = separate_names([a, b])
-    left, right = map(_polygons, operands)
+    # Equal names of the two operands are different faces: every operand and name gets a label of its own.
+    table = NameTable()
+    became: list[dict[int, int]] = []
+    for model in (a, b):
+        faces: dict[str, int] = {}
+        became.append({})
+        for label in sorted(model.label_groups()):
+            name = model.names.name(label) or "mesh.surface"
+            if name not in faces:
+                faces[name] = table.next_label()
+                table.add(name, [faces[name]])
+            became[-1][label] = faces[name]
+    left, right = map(_polygons, (a, b), became)
     first = _clip(ctx, left, right, inside=op == "intersect", keep_facing=-1 if op == "cut" else 1)
     second = _clip(ctx, right, left, inside=op != "union", keep_facing=0)
     if op == "cut":
-        second = [Polygon(p.vertices[::-1], p.plane, p.name) for p in second]
-    output, volume = _assemble(ctx, first + second)
-    return number_pieces(output, temps), volume
+        second = [Polygon(p.vertices[::-1], p.plane, p.label) for p in second]
+    output, volume = _assemble(ctx, first + second, table)
+    left_over = {i for i, _ in output.names.items()}
+    ours, theirs = ({piece_base(str(table.name(i))) for i in faces.values()} for faces in became)
+    names = number_pieces(table, ours & theirs, output.manifold.to_mesh64(), [faces.values() for faces in became])
+    out = output.evolve(names=names.subset(left_over))
+    left_of = [rows((old, new) for old, new in faces.items() if old and new in left_over) for faces in became]
+    note(out, *zip((a, b), left_of))
+    return out, volume

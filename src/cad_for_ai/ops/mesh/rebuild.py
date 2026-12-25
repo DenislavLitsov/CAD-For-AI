@@ -113,7 +113,8 @@ def boolean_exact(ctx: Ctx, a: MeshIn, b: MeshIn, op: Literal["union", "cut", "i
     Notes:
         Plane cuts and volume use exact input coordinates. The output mesh uses float64.
         Supports 8192 input triangles total and bounded partition work. Rejects zero-volume results.
-        Faces keep labels. Vertex attributes are dropped. Use mesh.boolean for larger inputs.
+        Faces keep their names, numbered and tagged as by mesh.boolean. Vertex attributes are dropped. Use
+        mesh.boolean for larger inputs.
     """
     from cad_for_ai.lib.meshops.rational import boolean
 

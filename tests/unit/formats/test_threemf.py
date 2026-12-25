@@ -163,3 +163,22 @@ def test_not_a_package_is_model_load(tmp_path: Path) -> None:
     with pytest.raises(CadError) as info:
         threemf.read_3mf(_write(tmp_path, "y.3mf", buf.getvalue()), ctx=Ctx(op="io.read"))
     assert info.value.code == "E_MODEL_LOAD"
+
+
+def test_edge_tags_of_a_turned_mesh_survive_3mf(tmp_path: Path) -> None:
+    """The top edge of a plate in two pieces between the same faces; after half a turn ~~1 is the piece at x 33.5. It
+    still is after writing and reading the file."""
+    from cad_for_ai.kernel.select import select
+    from cad_for_ai.testing import call
+
+    part = call("mesh.primitive", shape="box", size_mm=[80, 30, 8], feature="plate").models["out"]
+    slot = call("mesh.primitive", shape="box", size_mm=[10, 40, 6], feature="slot").models["out"]
+    slot = call("model.transform", model=slot, translate_mm=[-22, 0, 4]).models["out"]
+    part = call("mesh.boolean", a=part, b=slot, op="cut").models["out"]
+    part = call("model.transform", model=part, rotate_deg=[0, 0, 180]).models["out"]
+    first = "plate.side[-y]^plate.top~~1"
+    assert part.edge_names()[first].mean(axis=0) == pytest.approx([33.5, 15, 4])
+    threemf.write_3mf(part.evolve(tags={"rim": first}), tmp_path / "part.3mf", ctx=Ctx(op="io.write"))
+    back = threemf.read_3mf(tmp_path / "part.3mf", ctx=Ctx(op="io.read"))
+    (name,) = select(back, "rim").names
+    assert back.edge_names()[name].mean(axis=0) == pytest.approx([33.5, 15, 4])

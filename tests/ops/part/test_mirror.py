@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from cad_for_ai.kernel.select import select
 from cad_for_ai.ops.part import mirror as _mirror  # noqa: F401 - registers part.mirror
 from cad_for_ai.ops.part import primitive as _primitive  # noqa: F401 - registers part.primitive
 from cad_for_ai.testing import approx, call
@@ -56,3 +57,24 @@ def test_a_face_given_as_plane_gets_a_retry() -> None:
     assert err.value.code == "E_PARAM_TYPE" and err.value.retry == {"plane": "plane(box.side[+x])"}
     res = call("part.mirror", model="fixture:box:kernel=brep", **err.value.retry)
     assert res.data["volume_mm3"] == approx(12000.0, rel=REL)
+
+
+def test_the_pieces_of_a_mirrored_face_are_numbered() -> None:
+    """A groove cuts the top of a 60 x 20 x 10 box into 10 and 40 mm. The image alone has two faces mir.mirror[box.top]:
+    they are ~1 and ~2 by their position in the image (x first), as they are when the image is united with the
+    original. A tag on the short piece is on the short piece of the image."""
+    box = call("part.primitive", shape="box", size_mm=[60, 20, 10], feature="box").models["out"]
+    slot = call("part.primitive", shape="box", size_mm=[10, 30, 6], feature="slot").models["out"]
+    slot = call("model.transform", model=slot, translate_mm=[-15, 0, 5]).models["out"]
+    box = call("part.boolean", a=box, b=slot, op="cut").models["out"]
+    short = min(box.names.ids("box.top"), key=lambda i: box.face_props(i).area_mm2)
+    box = call("model.tag", model=box, name="short", select=box.names.name(short)).models["out"]
+    alone = call("part.mirror", model=box, plane="plane:x=50", keep_original=False, feature="mir").models["out"]
+    both = call("part.mirror", model=box, plane="plane:x=50", feature="mir").models["out"]
+    for model in (alone, both):
+        faces = [model.face_props(model.names.ids(f"mir.mirror[box.top]~{k}")[0]) for k in (1, 2)]
+        assert [f.area_mm2 for f in faces] == approx([800.0, 200.0], rel=REL)
+        assert [f.centroid_mm[0] for f in faces] == pytest.approx([90, 125], abs=1e-6)
+    assert [alone.face_props(i).area_mm2 for i in select(alone, "short").ids] == approx([200.0], rel=REL)
+    (kept,) = (both.face_props(i) for i in select(both, "short").ids)
+    assert kept.area_mm2 == approx(200.0, rel=REL) and kept.centroid_mm[0] == pytest.approx(-25, abs=1e-6)

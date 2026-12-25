@@ -31,6 +31,7 @@ __all__ = [
     "ModelRefAst",
     "SelectorAst",
     "TermAst",
+    "brief_selector",
     "format_name",
     "is_file_ref",
     "parse_entity_ref",
@@ -410,6 +411,21 @@ def format_name(parts: Sequence[str], *, free: bool = False, k: int | None = Non
     if k is not None:
         text += f"~~{int(k)}"
     return text
+
+
+def brief_selector(text: str, limit: int = 100) -> str:
+    """A stored selector as a reply shows it: a long sum of names with the first ones and how many there are."""
+    if len(text) <= limit:
+        return text
+    depth, ends = 0, []  # where the names end
+    for i, c in enumerate(text):
+        depth += (c in "([") - (c in ")]")
+        if c == "+" and depth == 0:
+            ends.append(i)
+    shown = max((end for end in ends if end <= limit), default=0)
+    if not shown:
+        return f"{text[:limit]}..."
+    return f"{text[:shown]}+... ({len(ends) + 1} in all)"
 
 
 def _depth0_find(s: str, ch: str) -> int:

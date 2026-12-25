@@ -173,7 +173,10 @@ bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, 
 material), envelope (max_size_mm*), dimension (a [, b]; nominal_mm, plus_mm, minus_mm), min_radius (min_mm*),
 draft (min_deg, pull): measure.*; solid_zone (region; direction): gcode.coverage; no_seam: gcode.seams; load
 (force_n* or pressure_mpa*, case), fixture (dofs: z is a roller), max_deflection (max_mm*): fe.voxel_static;
-assert (op*, with, assert*, sev): any op.
+assert (op*, with, assert*, sev): any op. Its `with` leaves the model out, for example `{"entity": "bore.wall"}` for
+measure.radius: the model that is checked is meant, and the selector stays on its face. A filter such as
+`faces(type=cyl)` takes in faces that are added later where the check looks at all of them; `W_INTENT_PARTIAL` says
+where it does not ([more](../concepts/model-references.md#what-a-tag-means-after-the-next-step)).
 
 A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
 missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.

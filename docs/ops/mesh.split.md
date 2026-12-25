@@ -28,8 +28,9 @@ Choose at most one of `plane`, `cutter`.
 ## Interpretation
 
 Returns models.above + models.below, or models.inside + models.outside. The new cut faces are named
-<feature>.cut (cutter faces are renamed so), every other name is kept. A side with nothing on it is
-E_GEOM_EMPTY (an axis plane outside the model gets a retry through the model's middle).
+<feature>.cut (cutter faces are renamed so; ~1, ~2 when the model has faces of that name), every other name
+is kept. A tag whose faces are on one side only stays there. A side with nothing on it is E_GEOM_EMPTY (an
+axis plane outside the model gets a retry through the model's middle).
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`.
 

@@ -7,6 +7,7 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.model import raw_ref
+from cad_for_ai.kernel.select import select
 from cad_for_ai.testing import call, envelope, fixture_model
 
 pytestmark = pytest.mark.brep
@@ -114,3 +115,16 @@ def test_invalid_miter(bad):
     with pytest.raises(CadError) as err:
         call("sheet.miter", **{**params, **bad})
     assert err.value.code != "E_INTERNAL"
+
+
+def test_a_miter_keeps_the_tag_on_its_flange():
+    """The flange that is cut keeps its tag, with the area that is left; the tag on the base stays there."""
+    model = call("model.tag", model=WALL, name="wall", select="face(near=(28, 0, 12))").models["out"]
+    model = call("model.tag", model=model, name="floor", select="base.face").models["out"]
+    before = model.face_props(select(model, "wall").ids[0])
+    r = call("sheet.miter", model=model, vertices="fl.edge[tip]", angle_deg=30)
+    after = r.models["out"]
+    (wall,) = (after.face_props(i) for i in select(after, "wall").ids)
+    assert before.name.startswith("fl.") and wall.name == before.name
+    assert wall.area_mm2 == pytest.approx(r.data["flange_area_mm2"]) and wall.area_mm2 < before.area_mm2
+    assert select(after, "floor").names == ("base.face",)

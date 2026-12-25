@@ -306,6 +306,8 @@ def _brep_fingerprints(model: Model) -> list[dict[str, Any]]:
 
 
 def _record(model: Model, path: Path, units: str) -> dict[str, Any]:
+    parts = {n: model.part_model(n) for n in model.parts} if model.kind == "asm" else {}  # type: ignore[attr-defined]
+    turns = {n: list(part.names.turn) for n, part in parts.items() if part.names.turn is not None}
     return {
         "cadforai": sidecar.RECORD_VERSION,
         "kind": model.kind,
@@ -315,7 +317,16 @@ def _record(model: Model, path: Path, units: str) -> dict[str, Any]:
         "faces": _brep_fingerprints(model) if model.kind == "brep" else [],
         "tags": dict(sorted((str(k), str(v)) for k, v in model.tags.items())),
         "intents": [i.to_dict() for i in model.intents],
+        **({"turns": turns} if turns else {}),
     }
+
+
+def _turned_names(model: BrepModel, turn: Any) -> BrepModel:
+    """The model with its edges numbered (a^b~~k) as the writer had them: tags and intents name them so."""
+    try:
+        return model if turn is None else model.evolve(names=model.names.with_turn(turn))
+    except (TypeError, ValueError):  # a foreign or broken record
+        return model
 
 
 def _finish(
@@ -339,6 +350,8 @@ def _finish(
         how = how_names if how_names != "none" else "none"
         if model.kind == "brep" and record.get("faces"):
             model = _rematch_brep(model, record, feature=feature, ctx=ctx, name=sidecar.display_name(path))
+    if model.kind == "brep":
+        model = _turned_names(model, dict(record.get("names") or {}).get("turn"))  # type: ignore[arg-type]
     tags, intents = sidecar.record_tags_intents(record)
     if tags or intents:
         model = sidecar.check_tags_intents(model.evolve(tags=tags, intents=intents), ctx)
@@ -662,6 +675,7 @@ def _step_asm(
             place = np.array(place)
             place[:3, 3] *= factor
         named += sum(1 for _, nm in model.names.items() if not nm.startswith(f"{feature}.f"))
+        model = _turned_names(model, dict((record or {}).get("turns") or {}).get(part))
         part_meta = _meta("step", path, u, "embedded" if named else "none", unknown=unknown)
         model = model.evolve(meta=part_meta)  # type: ignore[assignment]
         h = model.version_hash()

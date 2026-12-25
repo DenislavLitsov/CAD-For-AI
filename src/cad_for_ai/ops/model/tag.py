@@ -1,4 +1,4 @@
-"""model.tag: name a set of entities with an agent tag, re-resolved on every later version."""
+"""model.tag: name a set of entities with an agent tag that stays on them in later versions."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef
 
 _TAG_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-_FINGERPRINT_TERMS = re.compile(r"(?:^|[^a-z_])(?:face|edge|vertex|body):\d+@|point\(|near=")
 
 
 @op(
@@ -41,7 +40,7 @@ _FINGERPRINT_TERMS = re.compile(r"(?:^|[^a-z_])(?:face|edge|vertex|body):\d+@|po
     ],
 )
 def tag(ctx: Ctx, model: ModelRef, name: str, select: str) -> Result:
-    """Store a tag that names the entities a selector matches; later versions re-resolve it.
+    """Store a tag for the entities a selector matches; it stays on them in later versions.
 
     Args:
         model: the model to tag.
@@ -49,9 +48,12 @@ def tag(ctx: Ctx, model: ModelRef, name: str, select: str) -> Result:
         select: a selector of section 4.9 relative to the model, e.g. "faces(type=cyl,r=2.2)".
 
     Notes:
-        The selector itself is stored and re-resolved on every new version (W_TAG_LOST when it resolves to
-        nothing). Selectors with a point, near= or a raw index store the faces' fingerprints instead. A tag name
-        already on the model is E_PARAM_CONFLICT: tags are carried through every op, never replaced.
+        A tag means these entities, not the rule that found them (only all and faces(all) mean whatever there is).
+        After a cut or a move it is still on them: the selector is kept while it picks exactly these, else it is
+        written anew, with names. A pick by a point (near=) or a raw index is stored by name (faces: with their
+        fingerprints; a line of a sketch: by its place). W_TAG_LOST names a tag whose faces are gone, or were merged
+        with other ones. A tag name already on the model is E_PARAM_CONFLICT: tags are carried through every op,
+        never replaced.
     """
     if not isinstance(name, str) or not _TAG_RE.match(name):
         raise CadError(
@@ -77,11 +79,15 @@ def tag(ctx: Ctx, model: ModelRef, name: str, select: str) -> Result:
         raise CadError(
             "E_REF_NOT_FOUND", f"{select!r} matches nothing on the model", "check the selector", param="select"
         )
-    value = select
-    if _FINGERPRINT_TERMS.search(select) and selection.kind == "face" and ids:
-        from cad_for_ai.kernel.carry import fingerprint_tag
+    from cad_for_ai.core.refs import parse_entity_ref
+    from cad_for_ai.kernel.carry import fingerprint_tag
+    from cad_for_ai.kernel.follow import picked_by_place, stored_target
 
+    measured = selection.kind == "face" and hasattr(loaded, "face_props")
+    if measured and picked_by_place(parse_entity_ref(select).selector):
         value = fingerprint_tag(loaded, ids)
+    else:
+        value = stored_target(loaded, select)
     out = loaded.evolve(tags={**dict(loaded.tags), name: value})
     count = len(ids) if ids else len(names)
     return Result(

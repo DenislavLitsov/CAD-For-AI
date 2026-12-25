@@ -32,7 +32,12 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-A dimension without nominal_mm stores the value measured now. Intents are never replaced.
+Targets stay on the entities they select now, as tags do (model.tag), and directions in params (force_n,
+pull, direction, plane) turn with the part. So do the selectors, directions and points in params.with of an
+assert; write them without a model: the one that is checked is meant. A filter such as faces(type=cyl) also
+takes in faces that are added later, for kinds that look at every face (min_wall, no_seam, ...) and for the
+region or select of an assert; else W_INTENT_PARTIAL names them. A dimension without nominal_mm stores the
+value measured now. Intents are never replaced.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`.
 

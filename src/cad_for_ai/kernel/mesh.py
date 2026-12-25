@@ -4,8 +4,8 @@ Every triangle carries a uint32 label in face_id (0 = unnamed) mapped to names b
 survive booleans, transforms, decompose, simplify, refine, warp_batch and mirror. split_by_plane / trim_by_plane cut
 faces (label 0) are relabelled "<feature>.cut"; hull and minkowski_sum drop labels (relabelled "<feature>.surface"
 with W_NAMES_RESET); colliding label ids of a second operand are remapped before a boolean; as_original() is never
-called (it clears face_id). UV and colour ride as extra vertex properties (num_prop > 3). manifold3d is imported at
-module level (it costs < 0.01 s after numpy).
+called (it clears face_id). kernel.trace is told which label became which. UV and colour ride as extra vertex
+properties (num_prop > 3). manifold3d is imported at module level (it costs < 0.01 s after numpy).
 
 Property channels: `props` names the extra vertex properties after xyz, in groups: ("u", "v") texture coordinates,
 ("r", "g", "b", "a") colour, ("nx", "ny", "nz") normals; other names are kept as single channels. Surfaces carry
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -28,13 +28,14 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel import fitting, guards
 from cad_for_ai.kernel.model import FaceProps, Model, read_npz, register_model_kind, write_npz
-from cad_for_ai.kernel.names import Name, NameTable, edge_name, sort_names
+from cad_for_ai.kernel.names import Name, NameTable, edge_name, piece_base, sort_names
+from cad_for_ai.kernel.trace import note, note_move, relabelled, rows
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.kernel.surface import SurfaceModel
 
-__all__ = ["FACET_DEG", "FIT_TOL_MM", "PROP_GROUPS", "Material", "MeshModel", "RayHits"]
+__all__ = ["FACET_DEG", "FIT_TOL_MM", "PROP_GROUPS", "Material", "MeshModel", "RayHits", "number_pieces"]
 
 # Property channel groups (names of the extra vertex properties) and their surface attribute keys.
 PROP_GROUPS: dict[str, tuple[str, ...]] = {
@@ -250,24 +251,47 @@ def _tri_geometry(verts: np.ndarray, tris: np.ndarray) -> tuple[np.ndarray, np.n
     return cr / safe[:, None], 0.5 * norm, (a + b + c) / 3.0
 
 
-def _piece_base(name: str) -> str:
-    """A face name without its ~k piece number."""
-    base, sep, k = name.rpartition("~")
-    return base if sep and k.isdigit() and not base.endswith("~") else name
-
-
-def _number_pieces(names: NameTable, bases: set[str], present: set[int]) -> NameTable:
-    """Rename the surviving labels of each base name held by several boolean operands: one survivor keeps the bare
-    name, several become base~1, base~2, ... in label order (the first operand's labels come first)."""
+def number_pieces(
+    names: NameTable, bases: Collection[str], mesh: Any, operands: Sequence[Collection[int]] = ()
+) -> NameTable:
+    """The names of the faces of `mesh` (a Mesh64) that got one base name from several operands: base~1, base~2, ...
+    by area-weighted centroid (x, then y, then z, rounded to 1e-6 mm; section 2.6), the bare name for a single one.
+    When what is left are all the faces of that name of one operand (`operands`: the labels of each), they keep the
+    names they had there."""
+    labels = _face_ids(mesh)
+    held: dict[str, list[int]] = {}
+    present = {int(x) for x in np.unique(labels)}
+    for label, name in names.items():
+        held.setdefault(piece_base(name), []).append(label)
+    left = {base: [i for i in held.get(base, ()) if i in present] for base in bases}
+    renumber = {
+        base: ids
+        for base, ids in left.items()
+        if ids and not any(set(ids) == own.intersection(held[base]) for own in map(set, operands))
+    }
+    if not renumber:
+        return names
+    use = np.isin(labels, [i for ids in renumber.values() for i in ids])
+    tris = np.asarray(mesh.tri_verts, dtype=np.int64)[use]
+    _, area, cen = _tri_geometry(np.asarray(mesh.vert_properties, dtype=np.float64)[:, :3], tris)
+    ids, inv = np.unique(labels[use], return_inverse=True)
+    inv = inv.reshape(-1)
+    weight = np.where(np.bincount(inv, weights=area)[inv] > 0, area, 1.0)  # a face without area: its triangles
+    total = np.bincount(inv, weights=weight)
+    centroids = np.column_stack([np.bincount(inv, weights=weight * cen[:, k]) / total for k in range(3)])
+    at = {int(i): tuple(round(float(c), 6) + 0.0 for c in p) for i, p in zip(ids, centroids)}
     out = names.copy()
-    for base in sorted(bases):
-        labels = [i for i, n in names.items() if i in present and _piece_base(n) == base]
-        if len(labels) == 1:
-            out.add(base, labels)
-        else:
-            for k, label in enumerate(labels, start=1):
-                out.add(f"{base}~{k}", [label])
+    for base, found in renumber.items():
+        found.sort(key=lambda i: (at[i], i))
+        for k, label in enumerate(found, start=1):
+            out.add(base if len(found) == 1 else f"{base}~{k}", [label])
     return out
+
+
+def _left(became: dict[int, int], names: NameTable) -> np.ndarray:
+    """The rows of a kernel.trace step: old label -> new label of the faces that are left (named in `names`)."""
+    left = {i for i, _ in names.items()}
+    return rows((old, new) for old, new in became.items() if old and new in left)
 
 
 def _merge_materials(
@@ -497,13 +521,16 @@ class MeshModel(Model):
 
     # --- derived models --------------------------------------------------------------------------------------------
 
-    def _derived(self, m: manifold3d.Manifold, names: NameTable | None = None, **changes: Any) -> MeshModel:
+    def _derived(
+        self, m: manifold3d.Manifold, names: NameTable | None = None, *, mesh: Any = None, **changes: Any
+    ) -> MeshModel:
         """A result of a geometry op: same props, materials, tags, intents and meta unless changed, names pruned to
-        the labels present, no provenance (the runtime records how the new version was made)."""
+        the labels present, no provenance (the runtime records how the new version was made). mesh: m.to_mesh64()
+        when the caller has it."""
         table = self.names if names is None else names
-        labels = _face_ids(m.to_mesh64())
+        labels = _face_ids(m.to_mesh64() if mesh is None else mesh)
         present = {int(x) for x in np.unique(labels)} - {0}
-        return MeshModel(
+        out = MeshModel(
             manifold=m,
             names=table.subset(present),
             props=changes.pop("props", self.props),
@@ -513,6 +540,8 @@ class MeshModel(Model):
             provenance=changes.pop("provenance", None),
             meta=changes.pop("meta", self.meta),
         )
+        note(out, (self, rows((i, i) for i in present)))
+        return out
 
     def relabel(self, labels: np.ndarray, names: NameTable) -> MeshModel:
         """A copy whose triangles (in arrays() order) carry `labels` named by `names` (segmentation, sidecars)."""
@@ -524,7 +553,9 @@ class MeshModel(Model):
             raise ValueError(f"labels {missing[:5]} have no name")
         m = _rebuild(self.manifold, lab)
         present = {int(x) for x in np.unique(lab)} - {0}
-        return self.evolve(manifold=m, names=names.subset(present), provenance=None)  # type: ignore[return-value]
+        out = self.evolve(manifold=m, names=names.subset(present), provenance=None)
+        note(out, (self, relabelled(self.arrays()[2], lab)))
+        return out
 
     def boolean(
         self,
@@ -537,9 +568,9 @@ class MeshModel(Model):
     ) -> MeshModel:
         """Boolean with labels merged (colliding ids remapped) and guards applied (kernel.guards.checked). A name
         present in two operands names different faces (two primitive1.top), so each operand keeps its own label:
-        when faces of both survive, they become pieces name~1, name~2, ... (this model's first; 2.6: the bare name
-        selects every piece), else the survivor keeps the bare name. cut subtracts every other operand from this
-        one. The result has this model's props (channels missing in an operand are zero) and no tags, intents or
+        when faces of both survive, they become pieces name~1, name~2, ... by position (number_pieces; 2.6: the bare
+        name selects every piece), else a single survivor has the bare name. cut subtracts every other operand from
+        this one. The result has this model's props (channels missing in an operand are zero) and no tags, intents or
         meta (kernel.carry restores them)."""
         _check_word(feature, "feature")
         ops = {
@@ -559,10 +590,12 @@ class MeshModel(Model):
         if not rest:
             raise CadError("E_PARAM_MISSING", "a boolean needs a second operand", "pass at least one other model")
         names = self.names.copy()
+        names.turn = None  # the result is numbered as it stands
         collided: set[str] = set()  # base names that several operands hold (numbered as pieces in the result)
         mats = list(self.materials)
         props = self.props
         own = self.arrays()[2]
+        became = [(self, {int(x): int(x) for x in np.unique(own)})]  # each operand's labels in the result
         stray = {int(x): 0 for x in np.unique(own) if x and names.name(int(x)) is None}
         manifolds = [_rebuild(self.manifold, _map_labels(own, stray)) if stray else self.manifold]
         for other in rest:
@@ -581,14 +614,16 @@ class MeshModel(Model):
             for x in np.unique(olabels):
                 if x and onames.name(int(x)) is None:
                     mapping[int(x)] = 0  # a label without a name stays unnamed
+            held = {piece_base(text) for _, text in names.items()}
             for label, text in onames.items():
                 mat = onames.material(label)
-                if names.ids(_piece_base(text)):
-                    collided.add(_piece_base(text))  # another operand has faces of this name: kept apart
+                if piece_base(text) in held:
+                    collided.add(piece_base(text))  # another operand has faces of this name: kept apart
                 new = label if names.name(label) is None else names.next_label()
                 names.add(text, [new], material=mat)
                 if new != label:
                     mapping[label] = new
+            became.append((other, {int(x): mapping.get(int(x), int(x)) for x in np.unique(olabels)}))
             om = other.manifold
             if mapping:
                 om = _rebuild(om, _map_labels(olabels, mapping))
@@ -600,10 +635,12 @@ class MeshModel(Model):
         result = guards.checked(result, op=f"{feature}: boolean {op}", expect_bodies=expect_bodies, ctx=ctx)
         n_prop = result.num_prop()
         props = tuple(props[:n_prop]) + tuple(f"p{i}" for i in range(len(props), n_prop))
+        mesh = result.to_mesh64()
         if collided:
-            present = {int(x) for x in np.unique(_face_ids(result.to_mesh64()))} - {0}
-            names = _number_pieces(names, collided, present)
-        return self._derived(result, names, props=props, materials=tuple(mats), tags={}, intents=(), meta={})
+            names = number_pieces(names, collided, mesh, [faces.values() for _, faces in became])
+        out = self._derived(result, names, mesh=mesh, props=props, materials=tuple(mats), tags={}, intents=(), meta={})
+        note(out, *((operand, _left(faces, out.names)) for operand, faces in became))
+        return out
 
     def transform(self, m4: np.ndarray) -> MeshModel:
         """Apply a 4x4 affine transform (a mirror flips the triangles so the result stays outward); labels, props,
@@ -616,12 +653,18 @@ class MeshModel(Model):
         if abs(np.linalg.det(a[:, :3])) <= 1e-12 * float(np.linalg.norm(a[:, :3])) ** 3:
             raise CadError("E_GEOM_OP_FAILED", "the transform is singular", "use a non-zero scale")
         m = self.manifold.transform(np.ascontiguousarray(a))
-        return self.evolve(manifold=m, provenance=None)  # type: ignore[return-value]
+        out = self.evolve(manifold=m, names=self.names.turned(a[:, :3].tolist()), provenance=None)
+        note_move(out, self, np.vstack([a, [0.0, 0.0, 0.0, 1.0]]))
+        return out  # type: ignore[return-value]
 
     def translate(self, offset_mm: Vec3) -> MeshModel:
         """Move by an offset; labels, tags, intents and meta kept; no provenance (a new version)."""
         moved = self.manifold.translate(tuple(float(c) for c in offset_mm))
-        return self.evolve(manifold=moved, provenance=None)  # type: ignore[return-value]
+        out = self.evolve(manifold=moved, provenance=None)
+        m4 = np.eye(4)
+        m4[:3, 3] = offset_mm
+        note_move(out, self, m4)
+        return out  # type: ignore[return-value]
 
     def body_manifolds(self) -> list[manifold3d.Manifold]:
         """The bodies (connected components) in the model's one body order: by bbox min corner (x, then y, then z),
@@ -671,8 +714,8 @@ class MeshModel(Model):
 
     def split_plane(self, normal: Vec3, offset_mm: float, *, feature: str) -> tuple[MeshModel, MeshModel]:
         """(above, below) the plane normal . x = offset_mm (above = on the normal's side); cut faces named
-        "<feature>.cut". A side with nothing on it raises E_GEOM_EMPTY. Tags and intents are not copied (carry
-        re-resolves them per side); meta is kept."""
+        "<feature>.cut" (a piece ~k of it when the model has such a face already). A side with nothing on it raises
+        E_GEOM_EMPTY. Tags and intents are not copied (carry finds them per side); meta is kept."""
         _check_word(feature, "feature")
         n = np.asarray(normal, dtype=np.float64)
         if n.shape != (3,) or not np.isfinite(n).all() or np.linalg.norm(n) == 0:
@@ -680,6 +723,7 @@ class MeshModel(Model):
         n = n / np.linalg.norm(n)
         base = self.manifold
         names = self.names.copy()
+        names.turn = None  # the sides are numbered as they stand
         labels = _face_ids(self._mesh64())
         temp = 0
         if (labels == 0).any():  # keep old unnamed triangles apart from the new cut faces
@@ -687,11 +731,10 @@ class MeshModel(Model):
             base = _rebuild(base, np.where(labels == 0, temp, labels).astype(np.uint32))
         above, below = base.split_by_plane(tuple(float(c) for c in n), float(offset_mm))
         cut_text = f"{feature}.cut"
-        existing = [i for i in names.ids(cut_text) if names.name(i) == cut_text]
-        cut_label = existing[0] if existing else names.next_label()
-        if cut_label == temp:
-            cut_label += 1
+        again = bool(names.ids(cut_text))
+        cut_label = names.next_label()
         names.add(cut_text, [cut_label])
+        own = {int(x): int(x) for x in np.unique(labels)}
         out = []
         for side, part in (("above", above), ("below", below)):
             if part.is_empty():
@@ -705,7 +748,11 @@ class MeshModel(Model):
             if temp:
                 lab = np.where(lab == temp, 0, lab)
             part = guards.checked(_rebuild(part, lab.astype(np.uint32)), op=f"{feature}: split {side}")
-            out.append(self._derived(part, names, tags={}, intents=()))
+            mesh = part.to_mesh64()
+            table = number_pieces(names, [cut_text], mesh, [own]) if again else names
+            half = self._derived(part, table, mesh=mesh, tags={}, intents=())
+            note(half, (self, _left(own, half.names)))
+            out.append(half)
         return out[0], out[1]
 
     def hull(
@@ -878,7 +925,7 @@ class MeshModel(Model):
 
     def edge_names(self) -> dict[str, np.ndarray]:
         """Edge name "a^b" -> boundary polyline (k, 3) between the label groups named a and b (2.6); a pair sharing
-        several separate boundaries gets "a^b~~1", "a^b~~2", ... by arc-length midpoint (x, then y, then z).
+        several separate boundaries gets "a^b~~1", "a^b~~2", ... by edge_centre (NameTable.place).
         Closed boundaries repeat their first point at the end; unnamed triangles (label 0) bound no named edge."""
         got = self._cache.get("edge_names")
         if got is not None:
@@ -910,8 +957,8 @@ class MeshModel(Model):
             if len(polys) == 1:
                 out[base] = polys[0]
                 continue
-            mids = [_arc_midpoint(p) for p in polys]
-            ranked = sorted(range(len(polys)), key=lambda j: tuple(round(float(x), 6) for x in mids[j]))
+            mids = [edge_centre(p) for p in polys]
+            ranked = sorted(range(len(polys)), key=lambda j: self.names.place(mids[j]))
             for k, j in enumerate(ranked, start=1):
                 out[f"{base}~~{k}"] = polys[j]
         self._cache["edge_names"] = out
@@ -934,7 +981,7 @@ class MeshModel(Model):
             uniform = bool(np.array_equal(per_vertex[welded], corner))
             for key, cols in _group_props(self.props):
                 attrs[key] = np.ascontiguousarray((per_vertex if uniform else corner)[:, cols])
-        return SurfaceModel(
+        out = SurfaceModel(
             verts=np.array(verts),
             tris=np.array(tris),
             labels=np.array(labels),
@@ -946,6 +993,8 @@ class MeshModel(Model):
             provenance=self.provenance,
             meta=self.meta,
         )
+        note(out, (self, None))
+        return out
 
     # --- storage ---------------------------------------------------------------------------------------------------
 
@@ -1231,13 +1280,17 @@ def _chains(segments: list[tuple[int, int]]) -> list[np.ndarray]:
     return chains
 
 
-def _arc_midpoint(p: np.ndarray) -> np.ndarray:
+def edge_centre(p: np.ndarray) -> np.ndarray:
+    """The place of an edge: the point half way along it, or the centre of a closed one. Where a closed one starts is up to
+    the order of the vertices, which is another one when the model is read again."""
     if len(p) == 1:
         return p[0]
     seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
     total = seg.sum()
     if total == 0:
         return p[0]
+    if len(p) > 2 and (p[0] == p[-1]).all():
+        return (p[:-1] + p[1:]).T @ seg / (2 * total)  # type: ignore[no-any-return]
     cum = np.concatenate([[0.0], np.cumsum(seg)])
     half = total / 2
     i = int(np.searchsorted(cum, half, side="right") - 1)

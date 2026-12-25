@@ -28,8 +28,9 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-Faces keep the names they had in a or b (several faces of one name are numbered ~k). A cut that splits a
-into pieces warns W_BODIES_CHANGED; one that changes no volume warns W_PART_NO_EFFECT.
+Faces keep the names they had in a or b. Several faces of one name are numbered ~1, ~2 (centroid x, y, z),
+and a tag stays on the face it was put on. A cut that splits a into pieces warns W_BODIES_CHANGED; one that
+changes no volume warns W_PART_NO_EFFECT.
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `W_PART_NO_EFFECT`.
 

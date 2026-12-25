@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.select import select
 from cad_for_ai.ops.part import split as _split  # noqa: F401 - registers part.split
 from cad_for_ai.testing import approx, call, envelope
 
@@ -62,3 +63,34 @@ def test_a_model_far_from_the_origin_is_split_where_it_lies() -> None:
     assert res.data["volumes_mm3"]["below"] == approx(5000.0, rel=REL)
     env = envelope("part.split", model=BOX, plane="plane:z=10", detail="summary")
     assert env["summary"] == "above 4000 mm3, below 2000 mm3"
+
+
+def test_what_one_half_keeps_is_not_lost() -> None:
+    """A tag on the top and a rule for the bottom of the box, split at z = 10: each half keeps the one of its faces, so
+    the summary does not say that anything is lost; the warnings are marked as resolved and say which half has them.
+    With keep=above the bottom is thrown away with its rule: then it is lost, and the summary says so."""
+    box = call("model.tag", model=BOX, name="lid", select="box.top").models["out"]
+    box = call("model.intent", model=box, kind="no_seam", targets=["box.bottom"], id="seam").models["out"]
+    both = envelope("part.split", model=box, plane="plane:z=10")
+    assert both["summary"] == "above 4000 mm3, below 2000 mm3"
+    assert [(w["code"], w["msg"].split(" (resolved")[0]) for w in both["warn"]] == [
+        ("W_TAG_LOST", "part.split: tag lid only on above"),
+        ("W_INTENT_LOST", "part.split: intent seam only on below"),
+    ]
+    halves = call("part.split", model=box, plane="plane:z=10").models
+    assert dict(halves["above"].tags) == {"lid": "box.top"} and not halves["above"].intents
+    assert not halves["below"].tags and [i.targets for i in halves["below"].intents] == [("box.bottom",)]
+    one = envelope("part.split", model=box, plane="plane:z=10", keep="above")
+    assert one["summary"].endswith("(intent lost)")
+    assert [w["msg"] for w in one["warn"]] == ["part.split: intent seam removed (target box.bottom gone)"]
+
+
+def test_a_face_on_both_halves_keeps_its_tag_on_both() -> None:
+    """A tag on the side face goes with both parts of this face; nothing is said, since nothing is missing."""
+    box = call("model.tag", model=BOX, name="left", select="faces(normal=-x)").models["out"]
+    env = envelope("part.split", model=box, plane="plane:z=10")
+    assert "warn" not in env or not env["warn"]
+    for side, height in (("above", 20), ("below", 10)):
+        half = call("part.split", model=box, plane="plane:z=10").models[side]
+        (face,) = (half.face_props(i) for i in select(half, "left").ids)
+        assert face.area_mm2 == approx(20 * height, rel=REL) and face.normal == approx((-1, 0, 0), abs=1e-9)

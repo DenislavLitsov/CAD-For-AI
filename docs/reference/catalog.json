@@ -5325,7 +5325,7 @@
       "requires": [],
       "signature": "model.tag(model, name, select) -> matched [stable]",
       "stability": "stable",
-      "summary": "Store a tag that names the entities a selector matches; later versions re-resolve it.",
+      "summary": "Store a tag for the entities a selector matches; it stays on them in later versions.",
       "verification": {
         "examples": 1,
         "live_tools": false,

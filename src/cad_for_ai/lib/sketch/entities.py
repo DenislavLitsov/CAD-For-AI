@@ -32,11 +32,13 @@ __all__ = [
     "Prim",
     "arc_points_tol",
     "entity_key",
+    "entity_names",
     "entity_prims",
     "intersect",
     "named_points",
     "next_id",
     "normalise_entities",
+    "note_drawing",
     "point_names",
     "prims_to_entities",
     "transform_entities",
@@ -604,14 +606,26 @@ def model_entities(model: Any) -> tuple[list[dict[str, Any]], tuple[Any, Any, An
     if "CUT" in layers:
         return [dict(e) for e in layers["CUT"]], xy
     out: list[dict[str, Any]] = []
-    for name in sorted(layers):
-        if name in ANNOTATION_LAYERS or name.startswith("HIDDEN_"):
-            continue
+    for name in _profile_layers(model):
         for e in layers[name]:
             rec = dict(e)
             rec["id"] = f"e{len(out)}"
             out.append(rec)
     return out, xy
+
+
+def _profile_layers(flat: Any) -> list[str]:
+    if "CUT" in flat.layers:
+        return ["CUT"]
+    return [n for n in sorted(flat.layers) if n not in ANNOTATION_LAYERS and not n.startswith("HIDDEN_")]
+
+
+def entity_names(model: Any) -> dict[str, str]:
+    """Id in model_entities(model) -> what selects the entity on the model: "e3", in a flat "CUT/e3"."""
+    ids = [str(e["id"]) for e in model_entities(model)[0]]
+    if model.kind == "sketch":
+        return dict(zip(ids, ids))
+    return dict(zip(ids, (f"{name}/{e['id']}" for name in _profile_layers(model) for e in model.layers[name])))
 
 
 def _b3d_edge_entity(edge: Any, tol: float) -> dict[str, Any] | None:
@@ -969,3 +983,23 @@ def model_layers(model: Any) -> dict[str, list[dict[str, Any]]]:
         return {name: [dict(e) for e in ents] for name, ents in model.layers.items()}
     ents, _plane = model_entities(model)
     return {"CUT": [e for e in ents if e.get("type") != "point"]}
+
+
+def note_drawing(
+    out: Any, model: Any, pairs: Iterable[tuple[str, str]] | None = None, placed: np.ndarray | None = None
+) -> None:
+    """Tell kernel.trace which entities of `model` (a FlatIn value) the drawing `out` has: `pairs` of names there and
+    here, else everything in model_layers(model). placed: 4x4 matrix when the drawing was moved or scaled."""
+    from cad_for_ai.kernel.select import entity_ids
+    from cad_for_ai.kernel.trace import note_entities
+
+    if pairs is None:
+        pairs = ((name, name if "/" in name else f"CUT/{name}") for name in entity_ids(model))
+    move = np.eye(4) if placed is None else placed
+    if model.kind == "sketch":  # the drawing has the coordinates of the sketch on its plane
+        o, x, n = (np.asarray(v, dtype=float) for v in model.plane)
+        on_plane = np.eye(4)
+        on_plane[:3, :3] = [x, np.cross(n, x), n]
+        on_plane[:3, 3] = -on_plane[:3, :3] @ o
+        move = move @ on_plane
+    note_entities(out, (model, pairs), move=None if np.array_equal(move, np.eye(4)) else move)

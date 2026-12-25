@@ -5,11 +5,13 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
+
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Result
 from cad_for_ai.kernel.flat import FlatModel
 from cad_for_ai.lib.draw.hlr import entity_bbox, move_entity
-from cad_for_ai.lib.sketch.entities import model_layers
+from cad_for_ai.lib.sketch.entities import model_layers, note_drawing
 
 PAPER = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "A1": (594, 841), "A0": (841, 1189)}
 SCALES = (50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0005, 0.0002, 0.0001)
@@ -44,6 +46,13 @@ def unframed(model: Any) -> tuple[dict, dict]:
             param="target",
         )
     return layers, meta
+
+
+def drawn(model: Any, layers: dict, meta: dict, placed: np.ndarray | None = None) -> FlatModel:
+    """The drawing with these layers, those of unframed(model) among them (placed: moved by this 4x4 matrix)."""
+    out = FlatModel(layers=layers, meta=meta)
+    note_drawing(out, model, placed=placed)
+    return out
 
 
 def width(h: float, s: str, bold: bool = False) -> float:
@@ -123,6 +132,8 @@ def sheet(model: Any, size: str, title: str, scale: float | None) -> Result:
     dx = (w - factor * (box[0] + box[2])) / 2
     dy = (h + 24 - factor * (box[1] + box[3])) / 2
     layers = place(layers, factor, dx, dy)
+    placed = np.diag([factor, factor, factor, 1.0])
+    placed[:2, 3] = dx, dy
     for key in ("FRAME", "TITLE"):
         if key in layers:
             raise CadError(
@@ -173,7 +184,7 @@ def sheet(model: Any, size: str, title: str, scale: float | None) -> Result:
         meta["views"] = views
     meta.update(scale=scale, paper=size, paper_mm=[w, h], title=label)
     return Result(
-        models={"out": FlatModel(layers=layers, meta=meta)},
+        models={"out": drawn(model, layers, meta, placed)},
         data={"sheet_mm": [w, h], "scale": scale},
         method="analytic",
         summary=f"{size} landscape, {w} x {h} mm, scale {ratio}",

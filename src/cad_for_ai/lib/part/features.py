@@ -22,6 +22,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.drill import point_depth
+from cad_for_ai.kernel.trace import note, note_move
 from cad_for_ai.lib.part import failures, roles
 from cad_for_ai.lib.part.frame import FaceFrame, face_frame_of, inside_face
 
@@ -1882,6 +1883,8 @@ def pattern_copies(
         moved = _transformed(tool.shape, tr)
         renamed = roles.renamed(tool, lambda nm, k=k: roles.copy_name(nm, feature, copy=k))
         copies.append(_BM(shape=moved, names=renamed.names))
+        if k == 0:
+            note(copies[0], (tool, None))
     if not copies:
         raise CadError("E_PARAM_RANGE", "the pattern has no copies", "raise n, or include the original", param=what)
     return copies
@@ -1958,12 +1961,21 @@ def mirror_copy(model: BrepModel, origin: Sequence[float], normal: Sequence[floa
     from OCP.gp import gp_Ax2, gp_Trsf
 
     from cad_for_ai.kernel.brep import BrepModel as _BM
+    from cad_for_ai.kernel.names import Name
 
+    n = _unit(normal, "plane normal")
     tr = gp_Trsf()
-    tr.SetMirror(gp_Ax2(_pnt(origin), _dir(_unit(normal, "plane normal"))))
+    tr.SetMirror(gp_Ax2(_pnt(origin), _dir(n)))
     shape = _transformed(model.shape, tr)
     names = roles.renamed(model, lambda nm: roles.copy_name(nm, feature, role="mirror")).names
-    return _BM(shape=shape, names=names)
+    keys = {i: Name.parse(nm).key for i, nm in names.items()}
+    # from_shape numbers the pieces of one face (hole.wall~1, hole.wall~2), which have the same name here
+    image = _BM.from_shape(shape, feature=feature, roles=lambda i, *_: ("mirror", keys[i]) if i in keys else None)
+    m4 = np.eye(4)
+    m4[:3, :3] -= 2.0 * np.outer(n, n)
+    m4[:3, 3] = 2.0 * float(np.asarray(origin, dtype=float) @ n) * n
+    note_move(image, model, m4)
+    return image
 
 
 def mirror(

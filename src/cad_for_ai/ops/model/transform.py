@@ -61,6 +61,8 @@ def transform(
         mirror: negate x, y or z (first).
 
     Notes:
+        Tags and intents stay on their faces, also those set by a direction or a point, and directions in intents
+        turn with the part. Numbered pieces of a face (top~1) keep their numbers.
         Assemblies move rigidly; flat drawings and toolpaths stay in xy.
     """
     from cad_for_ai.lib.meshops import pattern as tf

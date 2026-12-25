@@ -422,6 +422,7 @@ class Subject:
     resolve_names: Callable[[str], list[str]] | None = None
     resolve_plane: Callable[[str], tuple[tuple[float, float, float], float] | None] | None = None
     ctx: Any = None
+    _frames: dict[tuple[str, str], Callable[[str], str]] = field(default_factory=dict, init=False, repr=False)
 
     @property
     def is_asm(self) -> bool:
@@ -450,8 +451,9 @@ class Subject:
         return f"{self.ref}::{self.target(target)}"
 
     def split_part(self, target: str) -> tuple[str | None, str]:
-        """(part, selector within the part) of a target on an assembly subject: "lid/hinge1.pin" -> ("lid",
-        "hinge1.pin"), "lid" -> ("lid", "all"); (None, target) for other targets and other subjects."""
+        """(part, selector within the part, as the part itself reads it) of a target on an assembly subject:
+        "lid/hinge1.pin" -> ("lid", "hinge1.pin"), "lid" -> ("lid", "all"); (None, target) for other targets and other
+        subjects."""
         if not self.is_asm:
             return None, target
         text = target.split("::", 1)[-1]
@@ -460,13 +462,45 @@ class Subject:
             return text, "all"
         head, sep, rest = text.partition("/")
         if sep and head in parts:
-            return head, rest or "all"
+            return head, self.on_its_own(head, rest or "all")
         return None, target
+
+    def _reframed(self, how: str, asm: Any, part: str, selector: str, was: Any, now: Any) -> str:
+        from cad_for_ai.kernel.follow import between_frames
+
+        if (how, part) not in self._frames:
+            self._frames[how, part] = between_frames(asm, part, was, now)
+        return self._frames[how, part](selector)
+
+    def on_its_own(self, part: str, selector: str) -> str:
+        """A selector on a part of the assembly subject as the part itself reads it: a place or a direction in it is in
+        the frame of the assembly, but the part is measured in its own."""
+        return self._reframed("own", self.model, part, selector, {}, None)
+
+    def posed(self, target: str) -> str:
+        """entity() for an op that measures at the pose: a part has moved then, and a place or a direction in the target
+        was written before it did."""
+        if not self.is_asm or not self.pose:
+            return self.entity(target)
+        head, sep, rest = self.target(target).split("::", 1)[-1].partition("/")
+        if not sep or head not in self.parts():
+            return self.entity(target)
+        return self.entity(self._reframed("posed", self.model, head, rest or "all", {}, self.pose))
 
     def part_arg(self, part: str) -> Any:
         """A part of the assembly subject as a model param: its source ref ("lid@v3"), else the attached model."""
         source = str(getattr(self.model.parts[part], "source", "") or "")
         return source if source else self.model.part_model(part)
+
+    def placed(self, part: str) -> Any:
+        """A part of the assembly subject exactly as it was put there: its ref by hash ("lid@3f9a..."), or the attached
+        model when the workspace does not hold it. The source ref can be a name that means another version now."""
+        ref = f"{part}@{self.model.parts[part].hash}"
+        try:
+            self.ctx.workspace.resolve(ref)
+        except (AttributeError, CadError, NotImplementedError):
+            return self.model.part_model(part)
+        return ref
 
     def local(self, targets: Sequence[str]) -> tuple[Any, list[str], bool] | None:
         """(model param, selectors on it, is_part) to measure targets on one model: the subject itself, or on an
@@ -602,7 +636,7 @@ def _compile_clearance(plan: Plan, s: Subject) -> Plan:
                 params["range_deg"] = list(p["range_deg"])
             plan.steps.append((Call("asm.sweep", params), [CheckSpec("min_gap_mm", ">=", limit, "mm")]))
             return plan
-    params = {"a": s.entity(a), "b": s.entity(b)}
+    params = {"a": s.posed(a), "b": s.posed(b)}
     _search(params, limit)
     if s.pose:
         params["pose"] = dict(s.pose)
@@ -620,7 +654,7 @@ def _compile_contact(plan: Plan, s: Subject) -> Plan:
     p = plan.intent.params
     a, b = plan.intent.targets
     limit = _num(p, "max_gap_mm", 0.01) or 0.0
-    params = {"a": s.entity(a), "b": s.entity(b)}
+    params = {"a": s.posed(a), "b": s.posed(b)}
     if s.pose:
         params["pose"] = dict(s.pose)
     checks = [
@@ -640,7 +674,10 @@ def _compile_keep_out(plan: Plan, s: Subject) -> Plan:
     others = [p for p in s.parts() if p != own]
     if not others:
         return _unchecked(plan, "asm.create", "keep_out needs an assembly with other parts")
-    region_ref = s.entity(region) if s.is_asm else f"{s.asm_ref}::{own}/{region}" if own else s.entity(region)
+    if own and not s.is_asm:  # the region of a part, in the part's own frame
+        region_ref = f"{s.asm_ref}::{s._reframed('placed', s.asm, own, region, None, s.pose)}"
+    else:
+        region_ref = s.posed(region)
     for i, other in enumerate(others):
         params: dict[str, Any] = {"a": region_ref, "b": f"{s.asm_ref}::{other}/all"}
         _search(params, limit)
@@ -947,13 +984,40 @@ def _compile_draft(plan: Plan, s: Subject) -> Plan:
 
 
 def _compile_assert(plan: Plan, s: Subject) -> Plan:
+    from cad_for_ai.kernel.intents import map_call, qualifiers
+
     p = plan.intent.params
     op = p.get("op")
     if not isinstance(op, str) or not op:
         return _unchecked(plan, "model.intent", "assert intents need op")
-    params = dict(p.get("with") or {})
-    if "model" not in params and _takes(op, "model"):
-        params["model"] = s.model_arg
+    params, arg = dict(p.get("with") or {}), s.model_arg
+    part = None
+    if plan.intent.targets:  # it came into the assembly with a part, and speaks of that one, in the part's own frame
+        if _on_one_model(plan, s, plan.intent.targets) is None:
+            return plan
+        part = s.split_part(plan.intent.targets[0])[0]
+        arg = arg if part is None else s.placed(part)
+
+    def local(what: str, _: str, value: Any) -> Any:
+        """The model itself, or a selector with the part in front as the part itself reads it."""
+        if what == "model":
+            return arg if value == "(all)" else value
+        head, slash, rest = value.partition("/") if what in ("entity", "text") else ("", "", "")
+        return s.on_its_own(head, rest) if slash and head == part else value
+
+    def named(what: str, _: str, value: Any) -> Any:
+        if what != "entity":
+            return local(what, _, value)
+        return s.entity(value) if part is None or not isinstance(arg, str) else f"{arg}::{local(what, _, value)}"
+
+    if _takes(op, "model"):
+        if params.get("model") is None:
+            params = {**map_call(op, params, local), "model": arg}
+    elif _takes(op, "asm"):
+        if s.asm_ref is not None:
+            params.setdefault("asm", s.asm_ref)
+    else:  # its selectors have to name the model themselves
+        params = map_call(op, params, named, qualifiers(s.model))
     exprs = p.get("assert") or []
     if isinstance(exprs, str):
         exprs = [exprs]
@@ -1041,7 +1105,12 @@ def _compile_fe(plans: list[Plan], s: Subject) -> None:
                 _unchecked(p, "model.intent", "no load intent in this load case")
             continue
         load_targets = [t for p in case_loads for t in p.intent.targets]
-        local = s.local([*supports, *load_targets])
+        try:
+            local = s.local([*supports, *load_targets])
+        except CadError as err:
+            for p in members:
+                _unchecked(p, None, f"{err.code}: {err.msg}")
+            continue
         if local is None or (s.is_asm and not local[2]):
             why = "the load case spans several parts" if local is None else "qualify the targets (<part>/<selector>)"
             for p in members:

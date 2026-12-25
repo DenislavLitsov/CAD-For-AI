@@ -31,6 +31,7 @@ import numpy as np
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.model import Model, atomic_write_bytes, canonical_json, register_model_kind
+from cad_for_ai.kernel.trace import note
 
 __all__ = ["AsmModel", "Coupling", "Joint", "PartRef"]
 
@@ -480,6 +481,7 @@ class AsmModel(Model):
                 out._c["models"][name] = model
         if self._c.get("workspace") is not None:
             out._c["workspace"] = self._c["workspace"]
+        note(out, (self, None))
         return out
 
     def bind_workspace(self, workspace: Any) -> AsmModel:

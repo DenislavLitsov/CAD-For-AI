@@ -28,6 +28,7 @@ __all__ = [
     "edge_name",
     "fingerprint_cost",
     "is_name",
+    "piece_base",
     "rematch",
     "sort_names",
 ]
@@ -35,6 +36,7 @@ __all__ = [
 # Weights of the re-matching cost (section 2.6).
 REMATCH_WEIGHTS: Mapping[str, float] = MappingProxyType({"pos": 0.4, "area": 0.3, "dir": 0.2, "rad": 0.1})
 
+_UNTURNED = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 _WORD_RE = re.compile(r"[a-z][a-z0-9_]*")
 _FIX_NAME = "write names as feature.role[key]~k: feature and role match [a-z][a-z0-9_]*, k >= 1"
 
@@ -47,7 +49,8 @@ def _syntax(s: str, col: int, what: str) -> CadError:
 @dataclass(frozen=True, order=True)
 class Name:
     """A face name: feature and role match [a-z][a-z0-9_]*; key may hold brackets ("plate.side[e]^plate.side[n]");
-    split is the ~k piece number (from 1, by area-weighted centroid x, then y, then z)."""
+    split is the ~k piece number (from 1, by area-weighted centroid x, then y, then z, when an edit makes, adds or
+    removes a piece; edits that leave the pieces alone and moves, turns and mirrors keep the numbers)."""
 
     feature: str
     role: str
@@ -146,6 +149,12 @@ def _balanced(text: str) -> bool:
     return depth == 0
 
 
+def piece_base(name: str) -> str:
+    """A face name without its ~k piece number."""
+    base, sep, k = name.rpartition("~")
+    return base if sep and k.isdigit() and not base.endswith("~") else name
+
+
 def is_name(s: str) -> bool:
     """True when `s` parses as a face name (Name.parse would succeed)."""
     try:
@@ -168,7 +177,8 @@ def edge_name(faces: Sequence[str], *, free: bool = False, k: int | None = None)
     """Byte-wise sorted face names joined with "^" (+ "^free", + "~~k"); seams repeat the face (2.6).
 
     Two faces name an edge, three a vertex; a free edge (one adjacent face) is "<face>^free"; `k` (from 1) numbers
-    several entities that share the same faces, by midpoint x, then y, then z (the caller orders them)."""
+    several entities that share the same faces, by midpoint x, then y, then z (the caller orders them by
+    NameTable.place)."""
     if isinstance(faces, str):
         raise TypeError("edge_name takes a sequence of face names, not one string")
     parts = [str(f) for f in faces]
@@ -194,9 +204,13 @@ class NameTable:
     Several ids may share one name (labels merged by a boolean, or the faces of a split name before ~k numbering);
     an id has at most one name. Free edges (sheet shells, open surfaces) keep their own names in a separate edge
     map (add_edge / edge_name / edge_ids). Build the table before constructing a model: models never change it.
+
+    Edges and vertices that share their faces are numbered by position every time they are listed. `turn` is the
+    turn or mirror (3x3, row by row; None: none) the model went through since its last edit: `place` reads positions
+    as they were before it, so that a turned model keeps its a^b~~k names.
     """
 
-    __slots__ = ("_by_id", "_edges", "_materials")
+    __slots__ = ("_by_id", "_edges", "_materials", "turn")
 
     def __init__(
         self,
@@ -204,10 +218,14 @@ class NameTable:
         *,
         materials: Mapping[int, int] | None = None,
         edges: Mapping[int, str] | None = None,
+        turn: Sequence[float] | None = None,
     ) -> None:
         self._by_id: dict[int, str] = {}
         self._materials: dict[int, int] = {}
         self._edges: dict[int, str] = {}
+        self.turn: tuple[float, ...] | None = None if turn is None else tuple(float(c) for c in turn)
+        if self.turn is not None and len(self.turn) != 9:
+            raise ValueError(f"turn is a 3x3 matrix, not {len(self.turn)} numbers")
         items = entries.items() if isinstance(entries, Mapping) else (entries or ())
         for id_, name in items:
             self._by_id[_check_id(id_)] = _check_name(name)
@@ -272,11 +290,12 @@ class NameTable:
             {i + delta: n for i, n in self._by_id.items()},
             materials={i + delta: m for i, m in self._materials.items()},
             edges=dict(self._edges),
+            turn=self.turn,
         )
 
     def remap(self, mapping: Mapping[int, int]) -> NameTable:
         """A copy whose ids are replaced through `mapping` (ids not in it are kept; ids mapped to 0 are dropped)."""
-        out = NameTable()
+        out = NameTable(turn=self.turn)
         for i, n in self._by_id.items():
             j = int(mapping.get(i, i))
             if j:
@@ -295,6 +314,7 @@ class NameTable:
             {i: n for i, n in self._by_id.items() if i in keep},
             materials={i: m for i, m in self._materials.items() if i in keep},
             edges=dict(self._edges),
+            turn=self.turn,
         )
 
     def merge(self, other: NameTable) -> NameTable:
@@ -320,7 +340,7 @@ class NameTable:
 
     def copy(self) -> NameTable:
         """An independent copy."""
-        return NameTable(dict(self._by_id), materials=dict(self._materials), edges=dict(self._edges))
+        return NameTable(dict(self._by_id), materials=dict(self._materials), edges=dict(self._edges), turn=self.turn)
 
     def items(self) -> list[tuple[int, str]]:
         """(id, name) pairs sorted by id."""
@@ -355,11 +375,40 @@ class NameTable:
         """Every stored free-edge name, sorted byte-wise."""
         return sort_names(set(self._edges.values()))
 
+    # --- entities that share their faces ---------------------------------------------------------------------------
+
+    def with_turn(self, turn: Sequence[float] | None) -> NameTable:
+        """A copy for a model that went through `turn` since its last edit."""
+        out = self.copy()
+        out.turn = NameTable(turn=turn).turn
+        return out
+
+    def turned(self, linear: Sequence[Sequence[float]]) -> NameTable:
+        """The table of the model after the linear part (3x3 rows, any uniform scale) of a move: every edge and
+        vertex keeps its ~~k number."""
+        scale = math.hypot(*(float(row[0]) for row in linear)) or 1.0
+        before = self.turn or _UNTURNED
+        now = tuple(
+            round(sum(float(row[k]) / scale * before[3 * k + j] for k in range(3)), 12) + 0.0
+            for row in linear
+            for j in range(3)
+        )
+        return self.with_turn(None if now == _UNTURNED else now)
+
+    def place(self, point: Sequence[float]) -> tuple[float, float, float]:
+        """What numbers entities that share their faces: the position x, then y, then z, rounded to 1e-6 mm, read
+        as the model stood before `turn`."""
+        x, y, z = (float(c) for c in point)
+        if self.turn is not None:  # a turn or mirror is undone by its transpose
+            t = self.turn
+            x, y, z = (t[j] * x + t[3 + j] * y + t[6 + j] * z for j in range(3))
+        return round(x, 6) + 0.0, round(y, 6) + 0.0, round(z, 6) + 0.0
+
     # --- serialisation -------------------------------------------------------------------------------------------
 
     def to_json(self) -> dict[str, Any]:
-        """JSON-safe form, stored in <stem>.meta.json and in sidecars:
-        {"faces": {name: [ids]}, "materials": {"<id>": index}, "edges": {name: [ids]}} (empty maps omitted)."""
+        """JSON-safe form, stored in <stem>.meta.json and in sidecars: {"faces": {name: [ids]}, "materials":
+        {"<id>": index}, "edges": {name: [ids]}, "turn": [9 numbers]} (empty maps and no turn omitted)."""
         faces: dict[str, list[int]] = {}
         for i, n in sorted(self._by_id.items()):
             faces.setdefault(n, []).append(i)
@@ -371,12 +420,14 @@ class NameTable:
             for i, n in sorted(self._edges.items()):
                 edges.setdefault(n, []).append(i)
             out["edges"] = {n: edges[n] for n in sort_names(edges)}
+        if self.turn is not None:
+            out["turn"] = list(self.turn)
         return out
 
     @classmethod
     def from_json(cls, d: Mapping[str, Any]) -> NameTable:
         """Inverse of to_json."""
-        out = cls()
+        out = cls(turn=d.get("turn"))
         for n, ids in (d.get("faces") or {}).items():
             out.add(n, ids)
         for i, m in (d.get("materials") or {}).items():
@@ -399,7 +450,12 @@ class NameTable:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, NameTable):
             return NotImplemented
-        return self._by_id == other._by_id and self._materials == other._materials and self._edges == other._edges
+        return (
+            self._by_id == other._by_id
+            and self._materials == other._materials
+            and self._edges == other._edges
+            and self.turn == other.turn
+        )
 
     __hash__ = None  # type: ignore[assignment]  # mutable
 

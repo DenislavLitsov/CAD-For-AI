@@ -10,6 +10,7 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.brep import BrepModel
+from cad_for_ai.kernel.select import select
 from cad_for_ai.lib.part.roles import primitive_roles
 from cad_for_ai.ops.part import pattern as _pattern  # noqa: F401 - registers part.pattern
 from cad_for_ai.ops.part import primitive as _primitive  # noqa: F401 - registers part.primitive
@@ -120,3 +121,16 @@ def test_coinciding_copies_and_missed_tools_warn() -> None:
     assert any(w["code"] == "W_PART_COINCIDENT" for w in env.get("warn", []))
     env = envelope("part.pattern", model=PLATE, tool=cylinder_at(100.0), linear={"n": 2, "step_mm": 10})
     assert any(w["code"] == "W_PART_NO_EFFECT" for w in env.get("warn", []))
+
+
+def test_a_tag_on_the_tool_stays_with_copy_0() -> None:
+    """Copy 0 is the tool where it stands: a tag on its wall is on the first hole of the row, not on the block's own
+    wall of the same name. Without copy 0 the tool is not there, and the tag is lost."""
+    block = call("part.primitive", shape="cylinder", r_mm=20, h_mm=5).models["out"]
+    pin = call("part.primitive", shape="cylinder", r_mm=1, h_mm=30).models["out"]
+    pin = call("model.tag", model=pin, name="bore", select="primitive1.wall").models["out"]
+    row = {"n": 2, "step_mm": 6, "dir": "+x"}
+    out = call("part.pattern", model=block, tool=pin, linear=row, feature="pat").models["out"]
+    assert select(out, "bore").names == ("pat.wall[0]",)
+    out = call("part.pattern", model=block, tool=pin, linear=row, include_original=False, feature="pat").models["out"]
+    assert not out.tags

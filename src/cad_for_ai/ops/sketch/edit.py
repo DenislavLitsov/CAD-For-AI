@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -21,12 +22,25 @@ if TYPE_CHECKING:
 register_error("W_SKETCH_POLYLINE", **CODES["W_SKETCH_POLYLINE"])
 
 
-def _out(plane: Any, regions: list[Region], **meta: Any) -> SketchModel:
+_SECOND = "b."  # in front of the source ids of the pieces of a second sketch
+
+
+def _out(plane: Any, regions: list[Region], *sources: Any) -> SketchModel:
+    """The sketch of the regions. Its entities are numbered anew: kernel.trace is told which one of the sources each came
+    from (a corner arc from none), so that tags stay on their lines."""
     from cad_for_ai.kernel.sketch import SketchModel
-    from cad_for_ai.lib.sketch.entities import FIXED
+    from cad_for_ai.kernel.trace import note_entities
+    from cad_for_ai.lib.sketch.entities import FIXED, entity_names
     from cad_for_ai.lib.sketch.profiles import regions_to_entities
 
-    return SketchModel(plane=plane, entities=regions_to_entities(regions), solve=FIXED, meta=meta)
+    out = SketchModel(plane=plane, entities=regions_to_entities(regions), solve=FIXED)
+    came = [p.src for r in regions for loop in r.loops() for p in loop]
+    notes = []
+    for source, mark in zip(sources, ("", _SECOND)):
+        names = {mark + eid: name for eid, name in entity_names(source).items()}
+        notes.append((source, [(names[src], f"e{k}") for k, src in enumerate(came) if src in names]))
+    note_entities(out, *notes)
+    return out
 
 
 def _area(regions: list[Region]) -> float:
@@ -107,7 +121,7 @@ def offset(
     before, after = _area(regions), _area(moved)
     return Result(
         data={"area_mm2": after, "area_change_mm2": after - before},
-        models={"out": _out(plane, moved)},
+        models={"out": _out(plane, moved, model)},
         method="analytic" if exact else "tess",
         accuracy={"abs_mm": 1e-9 if exact else float(getattr(ctx.settings, "tess_tol_mm", 0.01))},
     )
@@ -198,10 +212,18 @@ def fillet(ctx: Ctx, sketch: SketchIn, radius_mm: PosLength, vertices: list[str]
     out = nest(new_loops)
     return Result(
         data={"area_mm2": _area(out), "filleted": count},
-        models={"out": _out(plane, out)},
+        models={"out": _out(plane, out, model)},
         method="analytic",
         accuracy={"abs_mm": 1e-9},
     )
+
+
+def _second(regions: list[Region]) -> list[Region]:
+    """The regions of a second sketch, so that its e1 can be told from the e1 of the first."""
+    from cad_for_ai.lib.sketch.profiles import Region
+
+    loops = [[[dataclasses.replace(p, src=_SECOND + p.src) for p in loop] for loop in r.loops()] for r in regions]
+    return [Region(outer, holes) for outer, *holes in loops]
 
 
 def _same_plane(pa: Any, pb: Any) -> np.ndarray | None:
@@ -291,7 +313,7 @@ def boolean(ctx: Ctx, a: SketchIn, b: SketchIn, op: Literal["union", "cut", "int
         )
     if not np.allclose(m, np.eye(3), atol=1e-12):
         rb = _moved(rb, m)
-    out, _exact = boolean_regions(ra, rb, op)
+    out, _exact = boolean_regions(ra, _second(rb), op)
     if not out:
         why = "b covers all of a" if op == "cut" else "the profiles do not overlap"
         raise CadError(
@@ -302,7 +324,7 @@ def boolean(ctx: Ctx, a: SketchIn, b: SketchIn, op: Literal["union", "cut", "int
         )
     return Result(
         data={"area_mm2": _area(out), "regions": len(out)},
-        models={"out": _out(plane_a, out)},
+        models={"out": _out(plane_a, out, ma, mb)},
         method="analytic",
         accuracy={"abs_mm": 1e-9},
     )

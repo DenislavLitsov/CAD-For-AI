@@ -12,8 +12,10 @@ parts, unfolds them to DXF-ready flats and recognises them in plain solids. Ever
 ## Names
 
 Faces are named `<feature>.<role>[<key>]`; `feature=` sets the feature id (default `<op short><n>`). Names come from
-the kernel's history, so they survive parameter changes; a face split in two becomes `name~1`, `name~2`, and a
-selector that now matches several faces raises `E_REF_AMBIGUOUS` (a tag that loses its face warns `W_TAG_LOST`).
+the kernel's history, so they survive parameter changes; a face split in two becomes `name~1`, `name~2` (by centre
+x, y, z), and a selector that now matches several faces raises `E_REF_AMBIGUOUS`. When a later step changes the number
+of pieces, a number can go to another one, so put a [tag](../ops/model.tag.md) on a face you need again: it stays
+there, and `W_TAG_LOST` says when the face is gone.
 
 | op | roles |
 |---|---|

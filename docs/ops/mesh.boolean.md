@@ -29,7 +29,8 @@ Output model kind is `mesh`.
 ## Interpretation
 
 Bodies below 0.001 mm3 are removed (W_SLIVERS_REMOVED). A name held by several operands becomes pieces
-<name>~1, ~2 (centroid x, y, z); pass feature= per operand to keep names apart.
+<name>~1, ~2 (centroid x, y, z), and a tag stays on the piece it was put on; pass feature= per operand to
+keep names apart.
 
 [Diagnostics](../errors.md) include `E_GEOM_BODIES`, `E_GEOM_EMPTY`.
 

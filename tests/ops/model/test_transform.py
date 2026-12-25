@@ -11,9 +11,10 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
 from cad_for_ai.kernel.flat import FlatModel
 from cad_for_ai.kernel.pointcloud import PointCloudModel
+from cad_for_ai.kernel.select import select
 from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, ToolpathModel
-from cad_for_ai.testing import approx, call, fixture_model
+from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
 def test_translate_rotate_scale_mirror_mesh() -> None:
@@ -107,3 +108,32 @@ def test_brep_keeps_names() -> None:
     assert props.Mass() == approx(exact["volume_mm3"] * 8, rel=1e-9)
     assert out.names.names() == model.names.names()
     assert math.isclose(out.bbox()[1][2] - out.bbox()[0][2], 16.0, rel_tol=1e-9)
+
+
+@pytest.mark.parametrize("fixture", ["fixture:box", pytest.param("fixture:box:kernel=brep", marks=pytest.mark.brep)])
+def test_points_planes_and_axes_move_with_the_part(fixture: str) -> None:
+    """Tags for a point, a plane at a coordinate, the plane of a face and the axis of an edge of the box (x -5..5, y
+    -10..10, z 0..30). After a quarter turn about x (y to z, z to -y) and 4 mm in x they are at the same place of the
+    part: (1, 2, 3) went to (5, -3, 2), the plane z = 7 is y = -7. A plane that lies along no axis afterwards cannot be
+    written, so its tag is dropped with a warning; the plane of the face is still there."""
+    picks = {
+        "spot": "point(1,2,3)",
+        "level": "plane:z=7",
+        "lid": "plane(box.top)",
+        "hinge": "axis(box.top^box.side[+x])",
+    }
+    model = fixture
+    for name, pick in picks.items():
+        model = call("model.tag", model=model, name=name, select=pick).models["out"]
+    out = call("model.transform", model=model, rotate_deg=[90, 0, 0], translate_mm=[4, 0, 0]).models["out"]
+    where = {name: select(out, name).geometry for name in picks}
+    assert where["spot"]["at_mm"] == pytest.approx((5, -3, 2))
+    for name, y in (("level", -7), ("lid", -30)):
+        assert abs(where[name]["normal"][1]) == pytest.approx(1) and where[name]["origin_mm"][1] == pytest.approx(y)
+    assert abs(where["hinge"]["dir"][2]) == pytest.approx(1)
+    assert where["hinge"]["point_mm"][:2] == pytest.approx((9, -30))
+    env = envelope("model.transform", model=model, rotate_deg=[30, 0, 0], detail="full")
+    assert [w["msg"] for w in env["warn"]] == ["model.transform: tag level lost: lies along no axis any more"]
+    tilted = call("model.transform", model=model, rotate_deg=[30, 0, 0]).models["out"]
+    assert set(tilted.tags) == {"spot", "lid", "hinge"}
+    assert select(tilted, "lid").geometry["normal"] == pytest.approx((0, -0.5, 0.75**0.5))

@@ -10,6 +10,7 @@ Every call runs in a workspace (4.11): opts.workspace, else the session's, else 
   of `tool:` requirements. A verified hit returns the stored envelope with meta.cached = true
   (W_CACHED_NONDETERMINISTIC for nondeterministic entries). Ops of origin "local" (scripts, notebooks, tests) and
   "stub" never use the cache: their code digest cannot see closures or redefinitions. The same answer keeps its id.
+  A nested call that makes a model of an input with tags or intents runs again (_needs_past).
 - 7: in-process, or in a pool worker (cad_for_ai.runner.pool.get_pool().submit) when opts.parallel or cost "heavy"
   asks for it, unless the op runs_in="main", the call is nested, the process is itself a runner task, a param
   holds an in-memory model, or the call runs inside `in_process()` (testing.call). Heavy in-process calls hold a
@@ -567,9 +568,9 @@ def _feature(
             found += [str(nm) for nm in table.names()]
         except (NotImplementedError, AttributeError, TypeError, ValueError):
             pass
-    pattern = re.compile(rf"^{re.escape(short)}\d+$")
-    features = {nm.split(".")[0] for nm in found}
-    return f"{short}{1 + sum(1 for f in features if pattern.match(f))}"
+    # One more than the highest number in use: a count would give a number twice once an earlier feature is gone.
+    numbers = [int(m[1]) for nm in found if (m := re.match(rf"{re.escape(short)}(\d+)\.", nm))]
+    return f"{short}{1 + max(numbers, default=0)}"
 
 
 def _defaults(settings: Settings) -> dict[str, Any]:
@@ -948,6 +949,23 @@ def _cache_lookup(
     if full.get("key") not in (None, key) or not full.get("ok"):
         return None
     return full, hit
+
+
+def _needs_past(spec: OpSpec, params: Mapping[str, Any], ctx: Ctx) -> bool:
+    """Whether the caller of this nested call needs a run of it, not the stored answer: the op makes a model, and one of
+    its inputs has tags or intents, or was made from a model with some by a kernel step, which drops them. They stay on
+    their faces because every step notes which face became which (kernel.trace). A stored model comes without these
+    notes, and the numbers in its names can mean other faces. A toolpath, or a drawing of a solid, takes no tags."""
+    if ctx.depth == 0 or spec.produces in (None, "toolpath"):
+        return False
+    from cad_for_ai.kernel.trace import from_tagged
+
+    models = _model_inputs(params, ctx)
+    for _, ref in _model_refs(spec, params):
+        with contextlib.suppress(CadError, NotImplementedError):  # the run itself says what is wrong with it
+            models.append(ctx._load_ref(ref))
+    drawn = ("sketch", "flat")
+    return any(from_tagged(m) for m in models if m.kind in drawn or spec.produces not in drawn)
 
 
 def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit) -> dict[str, Any]:
@@ -1370,8 +1388,9 @@ def _size_mm(models: Sequence[Any]) -> float | None:
     return None
 
 
-def _carry(spec: OpSpec, ctx: Ctx, inputs: list[Any], model: Any) -> Any:
-    """kernel.carry over a produced model (2.6, D24); skipped until the kernel provides it."""
+def _carry(spec: OpSpec, ctx: Ctx, inputs: list[tuple[str, Any]], model: Any, role: str) -> Any:
+    """kernel.carry over a produced model (2.6, D24) from the _named_inputs; skipped until the kernel provides it. What it
+    cannot keep is reported by _postconditions, when every result of the call is known."""
     if not inputs:
         return model
     carry_mod = sys.modules.get("cad_for_ai.kernel.carry")
@@ -1382,21 +1401,42 @@ def _carry(spec: OpSpec, ctx: Ctx, inputs: list[Any], model: Any) -> Any:
             carry_mod = importlib.import_module("cad_for_ai.kernel.carry")
         except ImportError:
             return model
+    lost: list[Any] = []
     try:
-        return carry_mod.carry(inputs, model, op=spec.name, ctx=ctx)
+        carried = carry_mod.carry([m for _, m in inputs], model, op=spec.name, ctx=ctx, losses=lost)
     except NotImplementedError:
         return model
+    # the first input is the part itself; of the others the warning says whose record it was
+    ctx.losses[role] = carried, [x._replace(whose=inputs[x.source][0]) if x.source > 0 else x for x in lost]
+    return carried
+
+
+def _named_inputs(params: Mapping[str, Any], ctx: Ctx) -> list[tuple[str, Any]]:
+    """(param, model) for every model the op was given or has read, each once: `model` first, which is the part itself, then
+    in the order of the params, whether passed by name or as an object ("a", "b[1]"), then what it read beside them
+    ("")."""
+    from cad_for_ai.core.refs import split_model
+    from cad_for_ai.core.schema import _is_model
+
+    out: list[tuple[str, Any]] = []
+
+    def add(name: str, value: Any) -> None:
+        if isinstance(value, str):  # "k", or "k::k.top"
+            value = ctx._read.get(value, ctx._read.get(split_model(value)[0] or ""))
+        if _is_model(value) and not any(value is m for _, m in out):
+            out.append((name, value))
+
+    for name, value in sorted(params.items(), key=lambda item: item[0] != "model"):
+        add(name, value)
+        for i, item in enumerate(value if isinstance(value, (list, tuple)) else ()):
+            add(f"{name}[{i}]", item)
+    for model in ctx._loaded:
+        add("", model)
+    return out
 
 
 def _model_inputs(params: Mapping[str, Any], ctx: Ctx) -> list[Any]:
-    from cad_for_ai.core.schema import _is_model
-
-    inputs = [v for v in params.values() if _is_model(v)]
-    for v in params.values():
-        if isinstance(v, (list, tuple)):
-            inputs += [x for x in v if _is_model(x)]
-    inputs += [m for m in ctx._loaded if not any(m is x for x in inputs)]
-    return inputs
+    return [model for _, model in _named_inputs(params, ctx)]
 
 
 def _model_size(result: Result, ctx: Ctx, typed: Mapping[str, Any]) -> float | None:
@@ -1640,7 +1680,7 @@ def _run_resolved(
     ctx.intermediate = bool(parent is not None and save_as and save_as.startswith(parent.feature + "_tmp_"))
     # 6 cache lookup
     found = _cache_lookup(spec, key, opts, ws, settings) if cache_ok else None
-    if found is not None:
+    if found is not None and not _needs_past(spec, typed, ctx):
         full, hit = found
         full = _renew_names(full, ws, hit)
         if caller is not None:
@@ -1895,7 +1935,7 @@ def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, 
                 "report it: metric keys end in their unit suffix",
             )
     result.data = _clean_data(result.data, ctx)
-    inputs = _model_inputs(typed, ctx)
+    inputs = _named_inputs(typed, ctx)
     for role, model in list(ctx.produced.items()):
         result.models.setdefault(role, model)
     from cad_for_ai.core.schema import _is_model
@@ -1917,7 +1957,20 @@ def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, 
             )
         if role in ctx.saved and model is ctx.produced.get(role):
             continue  # ctx.save carried and saved it already
-        result.models[role] = _carry(spec, ctx, inputs, model)
+        result.models[role] = _carry(spec, ctx, inputs, model, role)
+    if any(lost for _, lost in ctx.losses.values()):
+        from cad_for_ai.kernel.carry import report_losses
+
+        report_losses(ctx.losses, op=spec.name, ctx=ctx)
+    made = [m for m in result.models.values() if not isinstance(m, str)]
+    if made:
+        from cad_for_ai.kernel.trace import forget, from_tagged, trace_of
+
+        for model in made:
+            if ctx.depth == 0:
+                forget(model)
+            elif not from_tagged(model):  # the next time it comes from the store, as a finished one
+                trace_of(model).finished = True
     for check in result.checks:
         apply_status(check, result.accuracy)
     result.findings = sort_findings(_cluster_findings(list(result.findings)))

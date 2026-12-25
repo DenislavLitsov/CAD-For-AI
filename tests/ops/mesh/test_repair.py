@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.select import select
 from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
@@ -21,6 +22,18 @@ def test_cube_missing_a_face_closes() -> None:
     assert out.kind == "mesh" and out.volume_mm3() == approx(1000.0, rel=1e-12)
     assert "fix.fill" in out.names.names() and "cube.side[+x]" in out.names.names()
     assert len(out.label_groups()[out.names.ids("fix.fill")[0]]) == 2
+
+
+def test_a_tag_stays_on_its_faces_when_a_hole_is_closed() -> None:
+    """On a cube without its top the four sides are the highest faces: a tag written as faces(max=z) is on them. The top that
+    the repair puts in is higher, but the tag and the requirement stay on the sides."""
+    cube, _ = fixture_model("mesh_open_cube")
+    cube = call("model.tag", model=cube, name="sides", select="faces(max=z)").models["out"]
+    cube = call("model.intent", model=cube, kind="no_seam", targets=["faces(max=z)"], id="smooth").models["out"]
+    out = call("mesh.repair", model=cube, feature="fix").models["out"]
+    sides = {f"cube.side[{d}]" for d in ("+x", "-x", "+y", "-y")}
+    assert set(select(out, "sides", one=False).names) == sides
+    assert set(select(out, out.intents[0].targets[0], one=False).names) == sides
 
 
 def test_duplicates_and_flips() -> None:

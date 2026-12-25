@@ -60,7 +60,7 @@ def kerf(ctx: Ctx, target: FlatIn, kerf_mm: PosLength, layer: str = "CUT") -> Re
     """
     from cad_for_ai.kernel.flat import FlatModel
     from cad_for_ai.lib.draw.kerf import kerf_paths, open_contour_error, replace_layer
-    from cad_for_ai.lib.sketch.entities import model_layers, prims_to_entities
+    from cad_for_ai.lib.sketch.entities import model_layers, note_drawing, prims_to_entities
     from cad_for_ai.lib.sketch.profiles import regions_of
 
     if not _LAYER.fullmatch(layer):
@@ -92,6 +92,10 @@ def kerf(ctx: Ctx, target: FlatIn, kerf_mm: PosLength, layer: str = "CUT") -> Re
     meta = dict(model.meta) if model.kind == "flat" else {}
     cut = prims_to_entities([*paths.outer, *paths.inner])
     flat = FlatModel(layers=replace_layer(layers, layer, cut), meta={**meta, "kerf_mm": kerf_mm})
+    came = [p.src for loop in (*paths.outer, *paths.inner) for p in loop]
+    front = f"{layer}/" if model.kind == "flat" else ""
+    kept = [f"{name}/{e['id']}" for name, others in layers.items() if name != layer for e in others]
+    note_drawing(flat, model, [*((front + src, f"{layer}/e{k}") for k, src in enumerate(came)), *zip(kept, kept)])
     outer, inner = len(paths.outer), len(paths.inner)
     if not paths.exact:
         ctx.warn(

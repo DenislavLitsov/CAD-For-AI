@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import re
 from typing import Any, Literal
 
@@ -37,6 +39,78 @@ def _convert_params(kind_params: dict[str, str], params: dict[str, Any]) -> tupl
                 continue
         out[key] = value
     return out, notes
+
+
+def _own_call(ctx: Ctx, ref: Any, loaded: Any, params: dict[str, Any]) -> dict[str, Any]:
+    """The params of an assert whose params.with speaks of the model as "this model": a selector with the model's own name
+    in front would go on measuring that name, whatever version of the part is checked, and nothing could keep it on
+    its face. A pinned version of it (lid@v3) beside its bare name is the earlier version to compare with. A word that
+    names no model in the workspace, but a tag, a line or a part of this one, means that. Picks by a place are stored as
+    targets are (E_REF_NOT_FOUND: a selector that selects nothing)."""
+    from cad_for_ai.core.refs import split_model
+    from cad_for_ai.kernel.follow import stored_target
+    from cad_for_ai.kernel.intents import map_call, qualifiers
+
+    call = params.get("with")
+    if not isinstance(call, dict) or not isinstance(params.get("op"), str):
+        return params
+
+    def saved(name: Any) -> Any:
+        """The version a model ref means now; None when there is none."""
+        with contextlib.suppress(CadError, NotImplementedError):
+            return ctx.workspace.resolve(name) if isinstance(name, str) else None
+        return None
+
+    def equal(name: Any) -> bool:
+        found, own = saved(name), saved(ref)
+        if name is None or name == ref or found is None or found.hash != loaded.version_hash():
+            return name is not None and name == ref
+        # an equal copy under a name of its own is another model: the two are there to be compared
+        return own is None or None in (own.name, found.name) or own.name == found.name
+
+    names: set[str] = set()  # how the call names this model
+
+    def named(what: str, path: str, value: Any) -> Any:
+        front = split_model(value)[0] or value if what in ("other", "text", "model") else None
+        names.update([front] if front is not None and equal(front) else [])
+        return value
+
+    def this(name: Any) -> bool:
+        return equal(name) and (len(names) < 2 or not isinstance(name, str) or "@" not in name)
+
+    def meant(word: str) -> str | None:
+        """What a word without a model of that name selects here."""
+        with contextlib.suppress(CadError, NotImplementedError):
+            ctx.entities(f"({word})", loaded)
+            return f"({word})"
+        return f"{word}/all" if loaded.kind == "asm" and word in loaded.parts else None
+
+    def change(what: str, path: str, value: Any) -> Any:
+        if what == "model":
+            return "(all)" if this(value) else value
+        name, rest, _ = split_model(value) if what in ("other", "text") else (None, value, 0)
+        if name is not None and this(name):
+            value = rest
+        elif what == "text":
+            with contextlib.suppress(CadError):  # a free-form value: most are no selectors
+                return stored_target(loaded, value)
+            return value
+        elif what == "other":
+            here = "all" if this(value) else meant(value) if name is None and saved(value) is None else None
+            if here is None:
+                return value  # it speaks of another model
+            value = here
+        elif what != "entity":
+            return value
+        try:
+            ctx.entities(value, loaded)
+        except CadError as err:
+            raise CadError(err.code, f"params.with.{path}: {err.msg}", err.fix, param="params") from err
+        return stored_target(loaded, value)
+
+    call = {k: v for k, v in call.items() if not (k in ("model", "asm") and this(v))}
+    map_call(params["op"], call, named, qualifiers(loaded))
+    return {**params, "with": map_call(params["op"], call, change, qualifiers(loaded))}
 
 
 def _target(model: Any, target: str) -> str:
@@ -110,8 +184,14 @@ def intent(
         near_policy: warn or fail inside the accuracy band.
 
     Notes:
-        A dimension without nominal_mm stores the value measured now. Intents are never replaced.
+        Targets stay on the entities they select now, as tags do (model.tag), and directions in params (force_n,
+        pull, direction, plane) turn with the part. So do the selectors, directions and points in params.with of an
+        assert; write them without a model: the one that is checked is meant. A filter such as faces(type=cyl) also
+        takes in faces that are added later, for kinds that look at every face (min_wall, no_seam, ...) and for the
+        region or select of an assert; else W_INTENT_PARTIAL names them. A dimension without nominal_mm stores the
+        value measured now. Intents are never replaced.
     """
+    from cad_for_ai.kernel.follow import stored_target
     from cad_for_ai.kernel.model import Intent, check_intent, intent_kind
 
     info = intent_kind(kind)
@@ -141,6 +221,8 @@ def intent(
             )
         iid = id
     values, notes = _convert_params(dict(info.params), dict(params))
+    if kind == "assert":
+        values = _own_call(ctx, model, loaded, values)
     record = Intent(
         id=iid,
         kind=kind,
@@ -171,19 +253,12 @@ def intent(
         )
     for target in record.targets:
         ctx.entities(target, loaded)  # E_REF_NOT_FOUND / E_REF_SYNTAX naming the target
+    record = dataclasses.replace(record, targets=tuple(stored_target(loaded, t) for t in record.targets))
     data: dict[str, Any] = {"intent_id": iid}
     if kind == "dimension" and values.get("nominal_mm") is None:
         nominal = _measure_nominal(ctx, model, record.targets, values)
         if nominal is not None:
-            record = Intent(
-                id=record.id,
-                kind=record.kind,
-                targets=record.targets,
-                params={**values, "nominal_mm": nominal},
-                why=record.why,
-                source=record.source,
-                near_policy=record.near_policy,
-            )
+            record = dataclasses.replace(record, params={**values, "nominal_mm": nominal})
             data["nominal_mm"] = nominal
     out = loaded.evolve(intents=(*tuple(loaded.intents), record))
     data["intents"] = len(out.intents)

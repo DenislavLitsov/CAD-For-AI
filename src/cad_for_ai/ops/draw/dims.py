@@ -46,7 +46,7 @@ def dims(ctx: Ctx, target: FlatIn, style: Literal["overall", "holes", "both"] = 
     """
     from cad_for_ai.kernel.flat import FlatModel
     from cad_for_ai.lib.draw.dims import dimension
-    from cad_for_ai.lib.sketch.entities import model_layers
+    from cad_for_ai.lib.sketch.entities import model_layers, note_drawing
 
     model = ctx.load(target)
     layers = model_layers(model)
@@ -57,6 +57,7 @@ def dims(ctx: Ctx, target: FlatIn, style: Literal["overall", "holes", "both"] = 
     layers["DIM"] = [{"id": f"e{k}", **b} for k, b in enumerate(bodies)]
     meta = dict(model.meta) if model.kind == "flat" else {}
     flat = FlatModel(layers=layers, meta=meta)
+    note_drawing(flat, model)
     kinds: dict[str, int] = {}
     for r in rows:
         kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1

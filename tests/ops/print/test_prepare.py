@@ -8,7 +8,8 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.testing import call, fixture_model
+from cad_for_ai.kernel.select import select
+from cad_for_ai.testing import call, envelope, fixture_model
 
 BAR = "fixture:box:x_mm=400,y_mm=40,z_mm=10"
 
@@ -182,3 +183,35 @@ def test_qualified_region():
     assert err.value.code == "E_PARAM_RANGE"
     with pytest.raises(CadError):
         call("print.support_blocker", model="fixture:cube", region="edges(all)")
+
+
+def _marked():
+    """BAR with a tag on the end at x 200 and a rule for the bottom, which both halves have."""
+    bar = call("model.tag", model=BAR, name="mount", select="box.side[+x]").models["out"]
+    bar = call("model.intent", model=bar, kind="min_wall", targets=["all"], params={"min_mm": 1}).models["out"]
+    return call("model.intent", model=bar, kind="no_seam", targets=["mount"], id="seam").models["out"]
+
+
+def test_a_blocker_does_not_say_that_the_model_lost_something():
+    """A support blocker is a separate body for the slicer: the model keeps its tags and rules, so the summary does not
+    end with (tag lost, intent lost). The blocker reaches 0.5 mm to both sides of the 400 x 40 bottom."""
+    env = envelope("print.support_blocker", model=_marked(), region="box.bottom")
+    assert env["summary"] == "zones 1, volume_mm3 16000"
+    assert {w["code"] for w in env["warn"]} == {"W_TAG_LOST", "W_INTENT_LOST"}
+    assert all("the model keeps its intents and tags" in w["msg"] for w in env["warn"])
+
+
+def test_a_tag_on_one_piece_is_not_lost():
+    """The end face is on part2 only: its tag and its rule are there, and the summary names no loss. The warnings are
+    marked as resolved and say where they are."""
+    env = envelope("print.split_for_bed", model=_marked())
+    assert "lost" not in env["summary"]
+    assert [w["msg"].split(" (resolved")[0] for w in env["warn"]] == [
+        "print.split_for_bed: tag mount only on part2",
+        "print.split_for_bed: intent seam only on part2",
+    ]
+    parts = call("print.split_for_bed", model=_marked()).models
+    assert not parts["part1"].tags and [i.id for i in parts["part1"].intents] == ["min_wall_1"]
+    end = parts["part2"].face_props(select(parts["part2"], "mount").ids[0])
+    assert end.normal == pytest.approx((1, 0, 0)) and end.centroid_mm[0] == pytest.approx(200)
+    assert [i.id for i in parts["part2"].intents] == ["min_wall_1", "seam"]

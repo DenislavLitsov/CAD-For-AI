@@ -10,11 +10,10 @@ import numpy as np
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Result
-from cad_for_ai.kernel.flat import FlatModel
 from cad_for_ai.kernel.gdt import control
 from cad_for_ai.lib.draw.dims import dimension, view_groups
 from cad_for_ai.lib.draw.hlr import bbox_of
-from cad_for_ai.lib.draw.sheet import add, bounds, line, rect, text, unframed, width
+from cad_for_ai.lib.draw.sheet import add, bounds, drawn, line, rect, text, unframed, width
 
 
 def _schedule(layers: dict, meta: dict) -> tuple[float, float, float]:
@@ -197,7 +196,7 @@ def auto_dims(target: Any, solid: Any) -> Result:
         auto_dimensions=True, hole_ids=identifiers, schedule=[sx, y - 1.6 * h, h], dimension_origin_mm=center.tolist()
     )
     return Result(
-        models={"out": FlatModel(layers=layers, meta=meta)},
+        models={"out": drawn(target, layers, meta)},
         data={"dims": values, "fully_dimensioned": bool(known)},
         verdict="pass" if known else "incomplete",
         method="exact_brep",
@@ -284,7 +283,7 @@ def frames(ctx: Ctx, target: Any, solid: Any, requests: list[dict]) -> Result:
     add(layers, "GDT", table)
     meta.update(datum_letters=datums, schedule=[x, y - 1.6 * h, h], controls=[*meta.get("controls", []), *rows])
     return Result(
-        models={"out": FlatModel(layers=layers, meta=meta)},
+        models={"out": drawn(target, layers, meta)},
         data={"frames": rows},
         method="analytic",
         summary=f"{len(rows)} named geometric tolerance frames",

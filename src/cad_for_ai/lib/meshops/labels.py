@@ -42,7 +42,6 @@ __all__ = [
     "mesh_from_arrays",
     "names_for",
     "nearest_segment",
-    "number_pieces",
     "one_label",
     "primitive_parts",
     "profile_of",
@@ -52,7 +51,6 @@ __all__ = [
     "revolve",
     "role_table",
     "sagitta_count",
-    "separate_names",
     "slivers_removed",
     "transformed",
     "twist_plan",
@@ -399,68 +397,6 @@ def compose_bodies(model: MeshModel, ids: Sequence[int]) -> MeshModel:
     out = model.evolve(manifold=joined, provenance=None)
     present = {int(x) for x in np.unique(out.arrays()[2])} - {0}
     return out.evolve(names=model.names.subset(present))
-
-
-_TEMP_PIECE = 10**9  # temporary ~k piece numbers that keep colliding names apart through a boolean
-
-
-def separate_names(models: Sequence[MeshModel]) -> tuple[list[MeshModel], dict[str, list[str]]]:
-    """Face names held by more than one operand (compared without ~k) get a temporary piece number per operand and
-    name, so the kernel's boolean, which merges a name present in two operands into one label, keeps the faces
-    apart; returns the renamed operands and base name -> its temporary names (number_pieces finishes the job)."""
-    owners: dict[str, set[int]] = {}
-    for i, m in enumerate(models):
-        for name in m.names.names():
-            owners.setdefault(str(Name.parse(name).base), set()).add(i)
-    shared = {base for base, who in owners.items() if len(who) > 1}
-    if not shared:
-        return list(models), {}
-    temps: dict[str, list[str]] = {}
-    out = []
-    j = 0
-    for m in models:
-        by_name: dict[str, list[int]] = {}
-        for label, name in m.names.items():
-            by_name.setdefault(name, []).append(label)
-        names = m.names.copy()
-        for name in sorted(by_name):
-            base = Name.parse(name).base
-            if str(base) not in shared:
-                continue
-            j += 1
-            temp = str(Name(base.feature, base.role, base.key, _TEMP_PIECE + j))
-            names.add(temp, by_name[name])
-            temps.setdefault(str(base), []).append(temp)
-        out.append(m.evolve(names=names))
-    return out, temps
-
-
-def number_pieces(model: MeshModel, temps: Mapping[str, Sequence[str]]) -> MeshModel:
-    """The temporary names of separate_names renamed <name>~1, ~2, ... by area-weighted centroid (x, then y, then z,
-    rounded to 1e-6 mm; section 2.6), so the bare name still selects every piece; a single surviving piece takes
-    the bare name."""
-    if not temps:
-        return model
-    verts, tris, labels = model.arrays()
-    tv = np.asarray(verts, dtype=np.float64)[np.asarray(tris, dtype=np.int64)]
-    area = 0.5 * np.linalg.norm(np.cross(tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0]), axis=1)
-    cen = tv.mean(axis=1)
-    lab = np.asarray(labels)
-    names = model.names.copy()
-    for base, temp_names in temps.items():
-        pieces = []
-        for temp in temp_names:
-            ids = [i for i, n in names.items() if n == temp]
-            sel = np.isin(lab, np.asarray(ids, dtype=lab.dtype))
-            if not sel.any():
-                continue  # the piece did not survive the boolean
-            w = area[sel]
-            c = (cen[sel] * w[:, None]).sum(axis=0) / w.sum() if w.sum() > 0 else cen[sel].mean(axis=0)
-            pieces.append((tuple(round(float(x), 6) + 0.0 for x in c), min(ids), ids))
-        pieces.sort(key=lambda p: (p[0], p[1]))
-        for k, (_, _, ids) in enumerate(pieces, start=1):
-            names.add(base if len(pieces) == 1 else f"{base}~{k}", ids)
-    return model.evolve(names=names)
 
 
 def one_label(model: MeshModel, name: str) -> MeshModel:

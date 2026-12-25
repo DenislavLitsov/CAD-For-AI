@@ -270,6 +270,7 @@ def _no_seam_labels(ctx: Any, mesh: MeshModel) -> tuple[set[int], bool, list[str
     """Face labels of the no_seam intents' targets; whether any no_seam intent exists; the targets that select no
     face ("<intent id>: <target>", warned W_INTENT_LOST)."""
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.refs import brief_selector
 
     labels: set[int] = set()
     lost: list[str] = []
@@ -284,7 +285,7 @@ def _no_seam_labels(ctx: Any, mesh: MeshModel) -> tuple[set[int], bool, list[str
             if ids:
                 labels.update(ids)
             else:
-                lost.append(f"{it.id}: {target}")
+                lost.append(f"{it.id}: {brief_selector(target)}")
     if lost:
         ctx.warn("W_INTENT_LOST", "no_seam targets select no face: " + ", ".join(lost[:3]) + "; seams not checked")
     return labels, bool(no_seam), lost

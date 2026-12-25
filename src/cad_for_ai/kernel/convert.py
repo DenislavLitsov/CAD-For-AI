@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.trace import note, rows
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
@@ -200,6 +201,7 @@ def to_brep(
         provenance=model.provenance,
     )
     out._c["topo"] = topo
+    note(out, (model, rows((lab, i) for i, lab in face_labels.items() if lab > 0)))
     return out
 
 

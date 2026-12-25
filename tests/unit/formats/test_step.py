@@ -326,3 +326,36 @@ def test_foreign_name_on_two_faces_tags_both(tmp_path: Path) -> None:
     model = step.read_step(target, ctx=Ctx(op="io.read"))
     assert model.tags["step_mount_face"] == "import.f1+import.f2"
     assert len(select(model, "step_mount_face").ids) == 2
+
+
+def test_edge_tags_of_a_turned_part_survive_step(tmp_path: Path) -> None:
+    """Two bosses on a plate cut its top edge into pieces with one pair of faces, plate.side[-y]^plate.top~~1 .. ~~3. The
+    part is turned by half a turn: the numbers stay on their pieces, also in the file and in an assembly of it, although
+    the order along x is now the other way round."""
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+    from cad_for_ai.kernel.select import select
+    from cad_for_ai.testing import call
+
+    part = call("part.primitive", shape="box", size_mm=[80, 30, 8], feature="plate").models["out"]
+    for x in (-22, 15):
+        tool = call("part.primitive", shape="box", size_mm=[10, 6, 6], feature="slot").models["out"]
+        tool = call("model.transform", model=tool, translate_mm=[x, -15, 4]).models["out"]
+        part = call("part.boolean", a=part, b=tool, op="cut").models["out"]
+    part = call("model.transform", model=part, rotate_deg=[0, 0, 180]).models["out"]
+    edges = sorted(n for n in part.edge_names() if n.startswith("plate.side[-y]^plate.top"))
+    assert len(edges) == 3
+    where = {n: part.edge_names()[n].mean(axis=0) for n in edges}
+    assert [where[n][0] for n in edges] == pytest.approx([33.5, 3.5, -30.0])  # as they were at x -33.5, -3.5, 30
+    part = part.evolve(tags={f"e{k}": n for k, n in enumerate(edges)})
+    parts = {k: PartRef(part.version_hash(), k) for k in ("p", "q")}
+    asm = AsmModel(parts=parts, tags={"far": f"p/{edges[2]}"}).with_parts(dict.fromkeys(parts, part))
+    step.write_step(part, tmp_path / "part.step", ctx=Ctx(op="io.write"))
+    step.write_step(asm, tmp_path / "asm.step", ctx=Ctx(op="io.write"))
+    back = step.read_step(tmp_path / "part.step", ctx=Ctx(op="io.read"))
+    for k, n in enumerate(edges):
+        (name,) = select(back, f"e{k}").names
+        assert back.edge_names()[name].mean(axis=0) == pytest.approx(where[n], abs=1e-6)
+    again = step.read_step(tmp_path / "asm.step", ctx=Ctx(op="io.read"))
+    p = again.part_model("p")
+    (name,) = (p.edge_name(i) for i in select(again, "far").ids)
+    assert p.edge_names()[name].mean(axis=0) == pytest.approx(where[edges[2]], abs=1e-6)

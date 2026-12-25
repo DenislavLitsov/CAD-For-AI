@@ -183,6 +183,8 @@ def lod(ctx: Ctx, ref: Any, ratios: list[float]) -> Result:
         raise CadError("E_GEOM_EMPTY", "empty input", "use a surface with triangles")
     if before * len(ratios) > 6_000_000:
         raise CadError("E_TOO_LARGE", "level series too large", "use a smaller surface or fewer levels")
+    # Not every selector can be read on an open surface: the tags follow from the input when the levels are done.
+    bare = surf.evolve(tags={}, intents=())
     models = {}
     rows = []
     spacing = 0.0
@@ -200,7 +202,7 @@ def lod(ctx: Ctx, ref: Any, ratios: list[float]) -> Result:
                     "raise the triangle ratio",
                     param="ratios",
                 )
-            measured = ctx.call("mesh.decimate", model=surf, target_tris=target)
+            measured = ctx.call("mesh.decimate", model=bare, target_tris=target)
             out = measured.models["out"]
             error = measured.data["hausdorff_mm"]
             spacing = max(spacing, measured.accuracy.get("abs_mm", 0.0))

@@ -27,7 +27,8 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-The new faces are <feature>.cut; other faces keep their names on both sides.
+The new faces are <feature>.cut; other faces keep their names on both sides. A tag whose faces are on one
+side only stays there.
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PARAM_TYPE`.
 

@@ -138,6 +138,8 @@ def blocks(ctx: Ctx, ref: Any, pull: tuple, parting: Any, margin: float, samples
     pieces = core.bodies() + cavity.bodies()
     if approx:
         ctx.warn("W_ESTIMATE", "the largest parting section was estimated on a bounded height grid")
+    for code in ("W_INTENT_LOST", "W_TAG_LOST"):
+        ctx.resolve_warning(code, "core and cavity are bodies of their own; the part keeps its intents and tags")
     data = {
         "impression_mm3": recovered,
         "parting_mm": float(z),

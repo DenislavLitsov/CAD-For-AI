@@ -247,3 +247,25 @@ def test_plane_normal_cost_uses_the_sign() -> None:
 def test_fingerprint_dict_round_trip() -> None:
     fp = _blend(2)
     assert Fingerprint.from_dict(fp.to_dict()) == fp
+
+
+def test_the_table_remembers_the_turn_of_its_model() -> None:
+    """Edges and vertices that join the same faces are numbered by where they were before the moves since the last edit:
+    place() turns a point back, through several moves and a mirror; a full turn leaves nothing to remember.
+    Copies, subsets and the stored form keep it; a table without a turn is stored as before."""
+    names = NameTable({1: "b.top", 2: "b.side[+x]"})
+    quarter = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    turned = names.turned(quarter)
+    assert names.turn is None and "turn" not in names.to_json()
+    assert turned.place((0.0, 7.0, 3.0)) == pytest.approx((7.0, 0.0, 3.0))  # (7, 0, 3) went to (0, 7, 3)
+    twice = turned.turned([[-2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]])  # mirrored in x, twice as large
+    assert twice.place((0.0, 14.0, 6.0)) == pytest.approx((14.0, 0.0, 6.0))  # a scale changes no order
+    back = turned
+    for _ in range(3):
+        back = back.turned(quarter)
+    assert back.turn is None and back == names
+    for copy in (turned.copy(), turned.offset(5), turned.subset([1]), NameTable.from_json(turned.to_json())):
+        assert copy.turn == turned.turn
+    assert NameTable.from_json(turned.to_json()) == turned != names
+    with pytest.raises(ValueError, match="3x3"):
+        NameTable(turn=[1.0, 0.0])

@@ -117,7 +117,7 @@
 - [model.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.info.md) — stable. What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
 - [model.intent](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.intent.md) — stable. Add a typed design intent (clearance, load, min_wall, ...) to a model.
 - [model.script](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.script.md) — stable. Run a design script (build123d, CadQuery, manifold3d) into named models with intents.
-- [model.tag](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.tag.md) — stable. Store a tag that names the entities a selector matches; later versions re-resolve it.
+- [model.tag](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.tag.md) — stable. Store a tag for the entities a selector matches; it stays on them in later versions.
 - [model.transform](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.transform.md) — stable. Move, rotate, scale or mirror a model of any kind; names, tags and intents are kept.
 
 ## 2D sketching and constraints

@@ -174,6 +174,8 @@ def support_blocker(ctx: Ctx, model: MeshIn, region: EntitySel) -> Result:
 
     source = ctx.load(model, "mesh")
     models = blockers(ctx, source, region)
+    for code in ("W_INTENT_LOST", "W_TAG_LOST"):
+        ctx.resolve_warning(code, "zone models are slicer modifier meshes; the model keeps its intents and tags")
     return Result(
         data={"zones": len(models), "volume_mm3": sum(z.volume_mm3() for z in models.values())},
         models=models,

@@ -7,7 +7,8 @@ ShapeHistory: untouched and modified faces inherit their name, faces generated f
 "<feature>.<role>[<name of S>]", removed faces drop their name (kernel.carry then reports W_TAG_LOST / W_INTENT_LOST
 for tags and intents that depended on it), faces without history get geometric role rules, then
 "<feature>.face~k". A name that ends up on several faces is numbered "~1", "~2", ... by area-weighted centroid (x,
-then y, then z, rounded to 1e-6 mm).
+then y, then z, rounded to 1e-6 mm). The numbers stay as they were when every face of the name comes over one to one:
+an edit elsewhere, a move, a turn or a mirror renames nothing. kernel.trace is told which face became which.
 
 Edges are named by their two adjacent faces (2.6): "a^b" sorted byte-wise, seams "f^f", free edges their stored
 name or "f^free", several edges of one face pair "~~k" by midpoint; degenerate edges have no id and no name. Vertices
@@ -45,7 +46,8 @@ from cad_for_ai.kernel.model import (
     atomic_write_bytes,
     register_model_kind,
 )
-from cad_for_ai.kernel.names import Fingerprint, Name, NameTable, edge_name, rematch, sort_names
+from cad_for_ai.kernel.names import Fingerprint, Name, NameTable, edge_name, piece_base, rematch, sort_names
+from cad_for_ai.kernel.trace import note, rows
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
@@ -776,10 +778,12 @@ class BrepModel(Model):
         sources: list[BrepModel] = [self, *inputs]
         base: dict[int, Name] = {}
         origins: dict[int, FaceOrigin] = {}
+        became: list[list[tuple[int, int]]] = [[] for _ in sources]  # per source: (its face id, face id here)
+        merged: list[list[tuple[int, int]]] = [[] for _ in sources]  # likewise: faces that went into another one
         if hist is not None:
-            self._claim_by_history(hist, topo, sources, base, origins)
+            self._claim_by_history(hist, topo, sources, base, origins, became, merged)
         else:
-            rebound, unbound, lowest = self._claim_by_fingerprint(topo, sources, base, origins)
+            rebound, unbound, lowest = self._claim_by_fingerprint(topo, sources, base, origins, became)
             if rebound or unbound:
                 from cad_for_ai.kernel.guards import warn
 
@@ -798,13 +802,14 @@ class BrepModel(Model):
                 continue
             origin = origins.get(i, FaceOrigin("new", None, None))
             base[i] = _role_name(feature, roles, i, f, origin)
-        names = NameTable(_numbered(base, topo.faces))
+        names = NameTable(_numbered(base, topo.faces, _unchanged_names(base, sources, became)))
         if hist is not None:
             _carry_edge_names(sources, hist, topo, names)
         out = dataclasses.replace(
             self, shape=topo_shape, names=names, tags=MappingProxyType({}), intents=(), provenance=None
         )
         out._c["topo"] = topo
+        note(out, *((src, rows(pairs), rows(rest)) for src, pairs, rest in zip(sources, became, merged)))
         return out
 
     def _claim_by_history(
@@ -814,10 +819,14 @@ class BrepModel(Model):
         sources: Sequence[BrepModel],
         base: dict[int, Name],
         origins: dict[int, FaceOrigin],
+        became: list[list[tuple[int, int]]],
+        merged: list[list[tuple[int, int]]],
     ) -> None:
         # Pass 1: untouched and modified faces inherit their names (first source wins, self first).
         rank: dict[int, int] = {}  # 0 untouched, 1 modified
-        for src in sources:
+        owner: dict[int, int] = {}  # the source whose name a face got
+        claims: list[tuple[int, int, int, Name]] = []  # source, its face id, face id here, name
+        for k, src in enumerate(sources):
             st = src._topo()
             for fid, f in enumerate(st.faces):
                 nm = src.names.name(fid)
@@ -828,14 +837,22 @@ class BrepModel(Model):
                 if mods:
                     for g in mods:
                         j = topo.face_id(g)
-                        if j >= 0 and rank.get(j, 9) > 1:
-                            base[j], rank[j] = parsed, 1
+                        if j < 0:
+                            continue
+                        claims.append((k, fid, j, parsed))
+                        if rank.get(j, 9) > 1:
+                            base[j], rank[j], owner[j] = parsed, 1, k
                             origins[j] = FaceOrigin("modified", nm, "face")
                 else:
                     j = topo.face_id(f)
-                    if j >= 0 and rank.get(j, 9) > 0 and not hist.is_removed(f):
-                        base[j], rank[j] = parsed, 0
-                        origins[j] = FaceOrigin("untouched", nm, "face")
+                    if j >= 0 and not hist.is_removed(f):
+                        claims.append((k, fid, j, parsed))
+                        if rank.get(j, 9) > 0:
+                            base[j], rank[j], owner[j] = parsed, 0, k
+                            origins[j] = FaceOrigin("untouched", nm, "face")
+        # A face made of several goes on as the one whose name it has.
+        for k, fid, j, parsed in claims:
+            (became if owner[j] == k and base[j] == parsed else merged)[k].append((fid, j))
         # Pass 2: faces generated from a face, an edge or a vertex of a source get roles(...) later.
         for src in sources:
             st = src._topo()
@@ -856,18 +873,23 @@ class BrepModel(Model):
                         origins[j] = FaceOrigin("generated", namer(sid), from_kind)  # type: ignore[arg-type]
 
     def _claim_by_fingerprint(
-        self, topo: _Topo, sources: Sequence[BrepModel], base: dict[int, Name], origins: dict[int, FaceOrigin]
+        self,
+        topo: _Topo,
+        sources: Sequence[BrepModel],
+        base: dict[int, Name],
+        origins: dict[int, FaceOrigin],
+        became: list[list[tuple[int, int]]],
     ) -> tuple[int, int, float]:
         """Names of the sources re-matched by fingerprint (2.6); returns (names rebound, names not rebound, lowest
         confidence of the rebound ones)."""
         old: list[tuple[str, Fingerprint]] = []
-        seen: set[str] = set()
-        for src in sources:
+        seen: dict[str, tuple[int, int]] = {}  # name -> source, its face id
+        for k, src in enumerate(sources):
             for fid in range(len(src.faces())):
                 nm = src.names.name(fid)
                 if nm is None or nm in seen:
                     continue
-                seen.add(nm)
+                seen[nm] = k, fid
                 old.append((nm, src.face_props(fid).fingerprint()))
         if not old:
             return 0, 0, 1.0
@@ -879,10 +901,12 @@ class BrepModel(Model):
         for nm, (ids, conf) in sorted(matched.items()):
             parsed = Name.parse(nm).base
             lowest = min(lowest, float(conf))
+            k, fid = seen[nm]
             for j in ids:
                 if j not in base:
                     base[j] = parsed
                     origins[j] = FaceOrigin("modified", nm, "face")
+                    became[k].append((fid, j))
         return len(matched), len(old) - len(matched), lowest
 
     def evolve(self, **changes: Any) -> BrepModel:
@@ -898,6 +922,7 @@ class BrepModel(Model):
             for key in keep:
                 if key in self._c:
                     out._c[key] = self._c[key]
+        note(out, (self, None))
         return out
 
     # --- geometry access ---------------------------------------------------------------------------------------------
@@ -1121,7 +1146,7 @@ class BrepModel(Model):
                 raw.append(edge_name([distinct[0], distinct[0]]))
             else:
                 raw.append(edge_name(distinct[:2]))
-        return _number_shared(raw, lambda i: self._edge_geo(i)["mid"])
+        return _number_shared(raw, lambda i: self.names.place(self._edge_geo(i)["mid"]))
 
     def edge_name(self, i: int) -> str:
         """The name of edge i (2.6) via TopExp.MapShapesAndAncestors_s; "" when an adjacent face has no name."""
@@ -1170,7 +1195,7 @@ class BrepModel(Model):
             while len(ops) < 3:
                 ops.append(ops[0])
             raw.append(edge_name(sort_names(ops)[:3], free=free))
-        return _number_shared(raw, lambda i: np.array(self.vertex_point(i)))
+        return _number_shared(raw, lambda i: self.names.place(self.vertex_point(i)))
 
     def vertex_name(self, i: int) -> str:
         """The name of vertex i ("" when an adjacent face has no name)."""
@@ -1201,14 +1226,13 @@ class BrepModel(Model):
         verts, tris, face_of = _triangulate(solid, float(tol_mm), float(angle_deg), meshed)
         if self.sheet is None:
             labels = np.array([f + 1 if self.names.name(int(f)) is not None else 0 for f in face_of], dtype=np.uint32)
-            table = NameTable({i + 1: n for i, n in self.names.items()})
         else:
             label_of = self._sheet_labels(solid)
             labels = np.array([label_of.get(int(f), 0) for f in face_of], dtype=np.uint32)
-            table = NameTable({i + 1: n for i, n in self.names.items()})
+        table = NameTable({i + 1: n for i, n in self.names.items()}, turn=self.names.turn)
         manifold = _manifold_from_arrays(verts, tris, labels)
         meta = {k: v for k, v in self.meta.items() if k != "sheet"}
-        return MeshModel(
+        out = MeshModel(
             manifold=manifold,
             names=table,
             tags=self.tags,
@@ -1216,6 +1240,8 @@ class BrepModel(Model):
             meta=meta,
             provenance=self._tess_provenance(float(tol_mm), float(angle_deg)),
         )
+        note(out, (self, rows((i, i + 1) for i, _ in self.names.items())))
+        return out
 
     def _sheet_labels(self, solid: Any) -> dict[int, int]:
         """Face of the thickened solid -> label (reference face id + 1) of the nearest reference-shell face."""
@@ -1411,13 +1437,41 @@ def _role_name(feature: str, roles: RoleFn | None, i: int, face: Any, origin: Fa
     return Name(feature, "face")
 
 
-def _numbered(base: Mapping[int, Name], faces: Sequence[Any]) -> dict[int, str]:
+def _unchanged_names(
+    base: Mapping[int, Name], sources: Sequence[BrepModel], became: Sequence[Sequence[tuple[int, int]]]
+) -> dict[int, str]:
+    """Face id -> its name so far (with ~k), for every name whose faces all came over from one source, one to one,
+    without a new, lost or merged one."""
+    here: dict[str, list[int]] = {}
+    for j, nm in base.items():
+        here.setdefault(str(nm), []).append(j)
+    out: dict[int, str] = {}
+    for src, pairs in zip(sources, became):
+        there: dict[str, set[int]] = {}
+        for fid, nm in src.names.items():
+            there.setdefault(piece_base(nm), set()).add(fid)
+        came: dict[str, list[tuple[int, int]]] = {}
+        for fid, j in pairs:
+            came.setdefault(str(base[j]), []).append((fid, j))
+        for text, moves in came.items():
+            old, new = {fid for fid, _ in moves}, {j for _, j in moves}
+            if len(old) == len(new) == len(moves) and old == there.get(text) and len(new) == len(here[text]):
+                names = {j: str(src.names.name(fid)) for fid, j in moves}
+                if len(set(names.values())) == len(names):  # a copy of a part can have pieces without numbers
+                    out.update(names)
+    return out
+
+
+def _numbered(
+    base: Mapping[int, Name], faces: Sequence[Any], unchanged: Mapping[int, str] = MappingProxyType({})
+) -> dict[int, str]:
     """Face id -> final name: a base name held by several faces is numbered ~1, ~2, ... by area-weighted centroid
-    (x, then y, then z, rounded to 1e-6 mm)."""
+    (x, then y, then z, rounded to 1e-6 mm); `unchanged` faces keep the names given there."""
     groups: dict[str, list[int]] = {}
     for i in sorted(base):
-        groups.setdefault(str(base[i]), []).append(i)
-    out: dict[int, str] = {}
+        if i not in unchanged:
+            groups.setdefault(str(base[i]), []).append(i)
+    out: dict[int, str] = dict(unchanged)
     cents: dict[int, tuple[float, float, float]] = {}
     for key, ids in groups.items():
         if len(ids) == 1:
@@ -1461,8 +1515,8 @@ def _face_centroid(face: Any) -> np.ndarray:
     return np.array([c.X(), c.Y(), c.Z()])
 
 
-def _number_shared(raw: Sequence[str | None], where: Callable[[int], np.ndarray]) -> list[str | None]:
-    """Edge or vertex names shared by several entities get "~~k" by position (x, then y, then z)."""
+def _number_shared(raw: Sequence[str | None], where: Callable[[int], tuple[float, ...]]) -> list[str | None]:
+    """Edge or vertex names shared by several entities get "~~k" in the order of `where` (NameTable.place)."""
     groups: dict[str, list[int]] = {}
     for i, n in enumerate(raw):
         if n is not None:
@@ -1471,7 +1525,7 @@ def _number_shared(raw: Sequence[str | None], where: Callable[[int], np.ndarray]
     for n, ids in groups.items():
         if len(ids) < 2:
             continue
-        ids.sort(key=lambda i: (_centroid_key(where(i)), i))
+        ids.sort(key=lambda i: (where(i), i))
         for k, i in enumerate(ids, 1):
             out[i] = f"{n}~~{k}"
     return out

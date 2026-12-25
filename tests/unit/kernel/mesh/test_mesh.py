@@ -94,11 +94,16 @@ def test_colliding_label_ids_are_remapped() -> None:
 
 def test_a_name_in_both_operands_becomes_pieces() -> None:
     """2.6 one name per face (core issue fix-mesh/boolean-merges-same-names): the box and its copy moved by 5 in x
-    both name their faces box.*; faces of both that survive the union become pieces ~1 (this model's) and ~2, a
-    face of one operand only (side[+x] of the copy, side[-x] of the original) keeps the bare name, and the bare
-    name still selects every piece."""
+    both name their faces box.*; faces of both that survive the union become pieces ~1 (the one at the smaller x) and
+    ~2, a face of one operand only (side[+x] of the copy, side[-x] of the original) keeps the bare name, and the bare
+    name still selects every piece. The order of the operands does not matter."""
     a = box("box")
     out = a.boolean(a.translate((5.0, 0.0, 0.0)), "union", feature="join")
+    turned_round = a.translate((5.0, 0.0, 0.0)).boolean(a, "union", feature="join")
+    for model in (out, turned_round):
+        assert [model.face_props(model.names.ids(f"box.top~{k}")[0]).centroid_mm[0] for k in (1, 2)] == sorted(
+            model.face_props(i).centroid_mm[0] for i in model.names.ids("box.top")
+        )
     pieces = [f"box.{role}~{k}" for role in ("bottom", "side[+y]", "side[-y]", "top") for k in (1, 2)]
     assert sorted(out.names.names()) == sorted([*pieces, "box.side[+x]", "box.side[-x]"])
     assert len(out.names.ids("box.top")) == 2

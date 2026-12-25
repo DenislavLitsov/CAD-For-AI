@@ -1,5 +1,7 @@
 """Selector resolution (section 4.9) on any model kind: names, tags, kinds with filters, raw indices, points, axes
-and planes; part-qualified on assemblies (geometry in the assembly frame at a pose), layer-qualified on flats.
+and planes; part-qualified on assemblies (geometry in the assembly frame at a pose), layer-qualified on flats. A tag
+is read in the frame it was written in: the tag of a part ("lid/mount") in the part's own frame, a tag of the assembly
+at the home pose.
 
 Singular kinds (face(...), edge(...)) must match exactly one entity: more raise E_REF_AMBIGUOUS with up to 5
 candidate rows (ref, type, area_mm2, centroid_mm), none E_REF_NOT_FOUND with near misses; plural kinds must match at
@@ -20,8 +22,8 @@ Filter semantics (all of a term's filters must hold; max, min, near and nth appl
 - perp=DIR: line edges normal to DIR, circles in planes normal to DIR, planar faces normal to DIR, cylinders whose
   axis is normal to DIR;
 - r d area length x y z OP NUM [+- tol]: "=" within tol, "<=" ">=" with tol slack, "<" ">" strict; x y z are
-  centroids (faces), midpoints (edges) or positions (vertices); tol defaults to tol=, else 1e-6 x model size (exact
-  kernels) or 0.02 mm (meshes, 2 x tess_tol_mm);
+  centroids (faces), midpoints (edges; closed ones of a mesh: centroids) or positions (vertices); tol defaults to
+  tol=, else 1e-6 x model size (exact kernels) or 0.02 mm (meshes, 2 x tess_tol_mm);
 - near=(x,y,z): the entity nearest to the point (exact distance to B-rep faces and edges, to mesh triangles);
 - max=x|y|z, min=...: entities whose centroid coordinate is within tol of the extreme;
 - in=box(x0,y0,z0,x1,y1,z1), in=sphere(x,y,z,r): centroid inside; of=FEATURE: a name operand has that feature;
@@ -42,13 +44,14 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from cad_for_ai.core.errors import REF_SYNTAX_FIX, CadError
+from cad_for_ai.kernel.names import piece_base
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.core.refs import FilterAst, SelectorAst, TermAst
     from cad_for_ai.kernel.model import Model, Selection
 
-__all__ = ["select"]
+__all__ = ["Selector", "entity_ids", "select"]
 
 _SINGULAR = {"face": "face", "edge": "edge", "vertex": "vertex", "body": "body", "part": "part", "entity": "entity"}
 _PLURAL = {
@@ -99,6 +102,61 @@ def select(
     resolver = _Resolver(model, qual=qual, pose=pose, ctx=ctx)
     result = resolver.selector(ast, depth=0)
     return resolver.finish(result, ast, one)
+
+
+class Selector:
+    """select() for many selectors on one model: its entities (and the fits of mesh faces) are worked out once.
+    tags: the tags to resolve instead of the model's own; the mapping may grow between calls. pose: of an assembly."""
+
+    def __init__(
+        self,
+        model: Model,
+        *,
+        tags: Mapping[str, str] | None = None,
+        pose: Mapping[str, float | str] | None = None,
+    ) -> None:
+        self.model = model
+        self.tags = model.tags if tags is None else tags
+        self.pose = pose
+        self._resolvers: dict[str | None, _Resolver] = {}
+
+    def _resolver(self, qual: str | None) -> _Resolver:
+        if qual not in self._resolvers:
+            self._resolvers[qual] = _Resolver(self.model, qual=qual, pose=self.pose, ctx=None, tags=self.tags)
+        return self._resolvers[qual]
+
+    def __call__(self, sel: SelectorAst, *, qual: str | None = None) -> Selection:
+        """Every entity the selector matches (E_REF_NOT_FOUND: none)."""
+        resolver = self._resolver(qual)
+        return resolver.finish(resolver.selector(sel, depth=0), sel, one=False)
+
+    def centres(self, kind: str, *, qual: str | None = None) -> tuple[Sequence[int], np.ndarray]:
+        """(ids, (n, 3) centres) of all entities of a kind (vertices: their positions; bodies: the centres of volume)."""
+        return self._resolver(qual).universe.centres(kind)
+
+    def shapes(self, *, qual: str | None = None) -> dict[int, str]:
+        """Id -> what draws each entity of a sketch or flat (its type and numbers to 1e-6 mm), as text to compare."""
+
+        def rounded(value: Any) -> Any:
+            if isinstance(value, (list, tuple, np.ndarray)):
+                return [rounded(v) for v in value]
+            return round(float(value), 6) + 0.0 if isinstance(value, (int, float)) else value
+
+        ents = self._resolver(qual).universe.entities("entity")
+        drawn = {
+            e.id: sorted((k, rounded(v)) for k, v in e.extra["entity"].items() if k not in ("id", "key")) for e in ents
+        }
+        return {i: json.dumps(d, default=str) for i, d in drawn.items()}
+
+
+def entity_ids(model: Model) -> dict[str, int]:
+    """Name ("e3", in a flat "CUT/e3") -> the id a Selection has for each entity of a sketch or flat."""
+    m: Any = model
+    if model.kind == "sketch":
+        names = [str(e.get("id", "")) for e in m.entities]
+        return {n: int(n[1:]) for n in names if n.startswith("e") and n[1:].isdigit()}
+    names = [f"{layer}/{e.get('id', '')}" for layer in sorted(m.layers) for e in m.layers[layer]]
+    return {n: k for k, n in enumerate(names)}
 
 
 def _construct(ast: SelectorAst) -> Selection:
@@ -191,6 +249,8 @@ class _Universe:
         self.frame = frame
         self.layer = layer
         self._cache: dict[str, list[_Ent]] = {}
+        self._centres: dict[str, tuple[Sequence[int], np.ndarray]] = {}
+        self._ids: dict[str, dict[str, list[int]]] = {}
         self.exact = model.kind in ("brep", "sketch", "flat", "asm")
 
     # --- per kind ------------------------------------------------------------------------------------------------
@@ -203,6 +263,21 @@ class _Universe:
             if self.frame is not None:
                 got = [self._moved(e) for e in got]
             self._cache[kind] = got
+        return got
+
+    def centres(self, kind: str) -> tuple[Sequence[int], np.ndarray]:
+        """(ids, (n, 3) centres) of the entities of a kind that have one."""
+        got = self._centres.get(kind)
+        if got is None:
+            points = _corner_points(self.model) if kind == "vertex" else None
+            if points is not None:  # there can be a million
+                if self.frame is not None:
+                    points = points @ self.frame[:3, :3].T + self.frame[:3, 3]
+                got = range(len(points)), points
+            else:
+                ents = [e for e in self.entities(kind) if e.center is not None]
+                got = [e.id for e in ents], np.array([e.center for e in ents], dtype=float).reshape(-1, 3)
+            self._centres[kind] = got
         return got
 
     def kinds(self) -> tuple[str, ...]:
@@ -258,6 +333,21 @@ class _Universe:
         if tess and "tol_mm" in tess:
             return max(_MESH_TOL_MM, 2.0 * float(tess["tol_mm"]))
         return _MESH_TOL_MM
+
+    def ids_of(self, kind: str) -> dict[str, list[int]]:
+        """Name -> the ids of a kind with it, a bare face name with all its pieces. A selector can be a sum of a thousand
+        names, so that each of them must not go through all entities."""
+        got = self._ids.get(kind)
+        if got is None:
+            got = self._ids[kind] = {}
+            if kind == "face" and self.model.kind == "brep":  # its entities take longer: they are measured
+                named = self.model.names.items()
+            else:
+                named = [(e.id, e.name) for e in self.entities(kind) if e.name]
+            for i, name in sorted(named):
+                for text in {name, piece_base(name)} if kind == "face" else (name,):
+                    got.setdefault(text, []).append(i)
+        return got
 
     def names_of(self, kind: str) -> list[str]:
         return [e.name for e in self.entities(kind) if e.name]
@@ -422,15 +512,16 @@ class _Universe:
     def _sketch_entity(self) -> list[_Ent]:
         m: Any = self.model
         out = []
+        ids = entity_ids(m)
         for ent in m.entities:
             eid = str(ent.get("id", ""))
-            if not (eid.startswith("e") and eid[1:].isdigit()):
+            if eid not in ids:
                 continue
             geo = _entity_geometry(ent)
             center = m.to_model(geo["center"]) if geo["center"] is not None else None
             out.append(
                 _Ent(
-                    id=int(eid[1:]),
+                    id=ids[eid],
                     name=eid,
                     kind="entity",
                     type=str(ent.get("type")),
@@ -447,7 +538,7 @@ class _Universe:
     def _flat_entity(self) -> list[_Ent]:
         m: Any = self.model
         out = []
-        k = 0
+        ids = entity_ids(m)
         for layer in sorted(m.layers):
             for ent in m.layers[layer]:
                 eid = str(ent.get("id", ""))
@@ -455,7 +546,7 @@ class _Universe:
                 c = geo["center"]
                 out.append(
                     _Ent(
-                        id=k,
+                        id=ids[f"{layer}/{eid}"],
                         name=f"{layer}/{eid}",
                         kind="entity",
                         type=str(ent.get("type")),
@@ -468,7 +559,6 @@ class _Universe:
                         extra={"entity": ent, "eid": eid},
                     )
                 )
-                k += 1
         if self.layer is not None:
             out = [e for e in out if e.layer == self.layer]
         return out
@@ -530,17 +620,11 @@ def _volume_centroid(v: np.ndarray, t: np.ndarray) -> np.ndarray:
 
 
 def _polyline_ent(i: int, name: str, poly: np.ndarray) -> _Ent:
+    from cad_for_ai.kernel.mesh import edge_centre
+
     seg = np.linalg.norm(np.diff(poly, axis=0), axis=1)
     length = float(seg.sum())
     closed = len(poly) > 2 and bool(np.allclose(poly[0], poly[-1]))
-    cum = np.concatenate([[0.0], np.cumsum(seg)])
-    half = length / 2
-    j = int(np.searchsorted(cum, half, side="right")) - 1
-    j = min(max(j, 0), len(poly) - 2) if len(poly) > 1 else 0
-    if len(poly) > 1 and seg[j] > 0:
-        mid = poly[j] + (poly[j + 1] - poly[j]) * (half - cum[j]) / seg[j]
-    else:
-        mid = poly.mean(axis=0)
     kind, line_dir, axis, radius = "polyline", None, None, None
     if len(poly) >= 2:
         d = poly[-1] - poly[0]
@@ -559,7 +643,7 @@ def _polyline_ent(i: int, name: str, poly: np.ndarray) -> _Ent:
         name=name,
         kind="edge",
         type=kind,
-        center=mid,
+        center=edge_centre(poly),
         length=length,
         radius=radius,
         axis=axis,
@@ -640,18 +724,27 @@ def _entity_geometry(ent: Mapping[str, Any]) -> dict[str, Any]:
 
 class _Resolver:
     def __init__(
-        self, model: Model, *, qual: str | None, pose: Mapping[str, float | str] | None, ctx: Ctx | None
+        self,
+        model: Model,
+        *,
+        qual: str | None,
+        pose: Mapping[str, float | str] | None,
+        ctx: Ctx | None,
+        tags: Mapping[str, str] | None = None,
+        own_frame: bool = False,
     ) -> None:
         self.root = model
+        self.root_tags = model.tags if tags is None else tags
         self.qual = qual
+        self.own_frame = own_frame  # read the part of an assembly as it is on its own
+        self._others: dict[tuple[str | None, bool], _Resolver] = {}  # see _where_written
         self.ctx = ctx
         self._names: dict[str, dict[int, str | None]] = {}
         self.pose = dict(pose or {})
         self.frame: np.ndarray | None = None
         if model.kind == "asm" and qual is not None:
             part_model = model.part_model(qual)  # type: ignore[attr-defined]
-            placements = model.pose(self.pose)  # type: ignore[attr-defined]
-            self.frame = np.asarray(placements[qual], dtype=float)
+            self.frame = None if own_frame else self.place(qual)
             self.model = part_model
             self.universe = _Universe(part_model, frame=self.frame)
         elif model.kind == "flat":
@@ -677,6 +770,10 @@ class _Resolver:
             self.universe = _Universe(model)
         if model.kind == "asm":
             self.universe._pose_values = self.pose
+
+    def place(self, part: str) -> np.ndarray:
+        """Where a part of the assembly stands: its 4x4 matrix at the pose."""
+        return np.asarray(self.root.pose(self.pose)[part], dtype=float)  # type: ignore[attr-defined]
 
     # --- selectors -------------------------------------------------------------------------------------------------
 
@@ -762,10 +859,7 @@ class _Resolver:
             )
         if n == 1:
             name = operands[0]
-            if self.model.kind == "brep":
-                ids = self.model.names.ids(name)
-            else:
-                ids = sorted(e.id for e in self.universe.entities("face") if _name_match(e.name, name))
+            ids = list(self.universe.ids_of("face").get(name, ()))
             if not ids:
                 edges = self.stored_edges(name, t.k)
                 if edges:  # a free edge's own name (2.6: base.edge[e1], fl.edge[tip]), as edge names list it
@@ -778,10 +872,10 @@ class _Resolver:
         from cad_for_ai.kernel.names import edge_name
 
         text = edge_name(operands, free=t.free, k=t.k)
-        ents = self.universe.entities(kind)
-        exact = [e.id for e in ents if e.name == text]
+        exact = self.universe.ids_of(kind).get(text)
         if exact:
-            return _Set(kind, exact)
+            return _Set(kind, list(exact))
+        ents = self.universe.entities(kind)
         loose = [e.id for e in ents if e.name and _eref_match(e.name, operands, t.free, t.k)]
         if loose:
             return _Set(kind, loose)
@@ -818,10 +912,12 @@ class _Resolver:
         return _Set("entity", ids)
 
     def tag(self, name: str, depth: int) -> _Set:
-        tags = self.model.tags if self.root.kind != "asm" or self.qual is not None else self.root.tags
+        inside = self.root.kind == "asm" and self.qual is not None
+        tags = self.model.tags if inside else self.root_tags
         stored = tags.get(name)
-        if stored is None and self.root.kind == "asm" and self.qual is not None:
-            stored = self.root.tags.get(name)
+        own = inside and stored is not None  # a tag of the part itself
+        if stored is None and inside:
+            stored = self.root_tags.get(name)
         if stored is None:
             from cad_for_ai.kernel.model import brief_allowed
 
@@ -846,13 +942,42 @@ class _Resolver:
             from cad_for_ai.core.refs import parse_entity_ref
 
             ref = parse_entity_ref(stored)
-            sub = self
-            if ref.qual is not None and ref.qual != self.qual:
-                sub = _Resolver(self.root, qual=ref.qual, pose=self.pose, ctx=self.ctx)
-            got = sub.selector(ref.selector, depth + 1)
+            there = self._where_written(ref.qual, own)
+            got = self._brought_here(there.selector(ref.selector, depth + 1), there)
         if not got.ids and got.geometry is None:
             self.warn("W_TAG_LOST", f"tag {name!r} resolves to nothing on this version", tag=name)
         return got
+
+    def _where_written(self, qual: str | None, own: bool) -> _Resolver:
+        """What reads the text of a tag: a direction or a place in it is meant as the part itself stands (own: a tag of
+        the part), or as the assembly stands at its home pose."""
+        qual = self.qual if qual is None else qual
+        posed = bool(self.pose) and self.root.kind == "asm" and not own
+        if qual == self.qual and own == self.own_frame and not posed:
+            return self
+        if (qual, own) not in self._others:
+            self._others[qual, own] = _Resolver(
+                self.root, qual=qual, pose=None, ctx=self.ctx, tags=self.root_tags, own_frame=own
+            )
+        return self._others[qual, own]
+
+    def _brought_here(self, got: _Set, there: _Resolver) -> _Set:
+        """What `there` has read of a part: a point, an axis or a plane goes where the part stands for this resolver."""
+        from cad_for_ai.kernel.sections import face_frame
+
+        same = there.own_frame == self.own_frame and not self.pose
+        if got.geometry is None or there.qual is None or same or self.root.kind != "asm":
+            return got
+        move = np.eye(4) if self.own_frame else self.place(there.qual)
+        if there.frame is not None:
+            move = move @ np.linalg.inv(there.frame)
+        now = {
+            key: _vec3(move[:3, :3] @ value + move[:3, 3]) if key.endswith("_mm") else _unit3(move[:3, :3] @ value)
+            for key, value in got.geometry.items()
+        }
+        if got.kind == "plane":
+            now = dict(zip(("origin_mm", "x_dir", "normal"), face_frame(now["origin_mm"], now["normal"])))
+        return _Set(got.kind, [], now)
 
     def fingerprint_tag(self, name: str, payload: str) -> _Set:
         """A fingerprint tag ("fp:" + {"faces": [{"name", "fp"}]}, kernel.carry.fingerprint_tag): a stored face name
@@ -869,7 +994,7 @@ class _Resolver:
         ids: set[int] = set()
         old = []
         for k, (face_name, fp) in enumerate(stored):
-            hits = [e.id for e in self.universe.entities("face") if face_name and _name_match(e.name, face_name)]
+            hits = self.universe.ids_of("face").get(face_name or "", ())
             if hits:
                 ids.update(hits)
             else:
@@ -1058,9 +1183,14 @@ class _Resolver:
             return [e for e, v in vals if abs(v - ext) <= tol]
         if f.name == "near":
             p = np.asarray(f.value, dtype=float)
-            dists = [(e, self.distance(e, p, kind)) for e in ents]
-            best = min(d for _e, d in dists)
-            return [e for e, d in dists if d <= best + tol]
+            if kind == "vertex":  # a mesh can have a million, and a selector can name hundreds of them
+                points = self.universe.centres(kind)[1]
+                if len(ents) < len(points):  # another filter came first
+                    points = np.array([e.center for e in ents])
+                dists = np.linalg.norm(points - p, axis=1)
+            else:
+                dists = np.array([self.distance(e, p, kind) for e in ents])
+            return [ents[k] for k in np.flatnonzero(dists <= dists.min() + tol)]
         if f.name == "nth":
             k = int(f.value)
             ordered = sorted(ents, key=lambda e: (_center_key(e), e.id))
@@ -1184,11 +1314,17 @@ def entity_at(model: Model, kind: str, index: int) -> np.ndarray | None:
     m: Any = model
     if model.kind == "brep":
         return np.asarray(m.vertex_point(index), dtype=float)
-    points = {"mesh": lambda: m.arrays()[0], "surface": lambda: m.verts, "pointcloud": lambda: m.points}.get(model.kind)
-    if points is None:
-        return None
-    arr = np.asarray(points())
-    return np.asarray(arr[index], dtype=float) if 0 <= index < len(arr) else None
+    points = _corner_points(model)
+    return points[index] if points is not None and 0 <= index < len(points) else None
+
+
+def _corner_points(model: Any) -> np.ndarray | None:
+    """The (n, 3) vertices of a model that keeps them in one array; None for the other kinds."""
+    if model.kind == "mesh":
+        return np.asarray(model.arrays()[0], dtype=float)
+    if model.kind in ("surface", "pointcloud"):
+        return np.asarray(model.verts if model.kind == "surface" else model.points, dtype=float)
+    return None
 
 
 def _is_singular(ast: SelectorAst) -> bool:
@@ -1345,11 +1481,20 @@ def _brep_distance(shape: Any, p: np.ndarray) -> float:
     return float(dist.Value())
 
 
+def segments(poly: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The starts and the steps of the segments of a polyline (k, 3); a single point is a segment without length."""
+    return (poly[:-1], np.diff(poly, axis=0)) if len(poly) > 1 else (poly, np.zeros_like(poly))
+
+
+def nearest_on_segments(a: np.ndarray, ab: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For each of the points (n, 3) the nearest point of each segment from a to a + ab (n, k, 3), and how far away it
+    is (n, k)."""
+    long = np.einsum("ij,ij->i", ab, ab)
+    off = points[:, None] - a
+    t = np.clip(np.einsum("nij,ij->ni", off, ab) / np.where(long > 0, long, 1.0), 0.0, 1.0)
+    at = a + ab * t[..., None]
+    return at, np.linalg.norm(at - points[:, None], axis=2)
+
+
 def _polyline_distance(poly: np.ndarray, p: np.ndarray) -> float:
-    a, b = poly[:-1], poly[1:]
-    ab = b - a
-    denom = np.einsum("ij,ij->i", ab, ab)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        t = np.clip(np.where(denom > 0, np.einsum("ij,ij->i", p - a, ab) / denom, 0.0), 0.0, 1.0)
-    closest = a + ab * t[:, None]
-    return float(np.min(np.linalg.norm(closest - p, axis=1))) if len(a) else float(np.linalg.norm(poly[0] - p))
+    return float(nearest_on_segments(*segments(poly), np.asarray(p, dtype=float)[None])[1].min())

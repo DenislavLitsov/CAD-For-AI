@@ -11,7 +11,8 @@ A record is one JSON object:
 - `labels`: run-length encoded per-triangle labels ([label, run, label, run, ...]) in the canonical triangle order,
   so readers and exporters that reorder triangles or vertices cannot scramble them;
 - `names`: NameTable.to_json(); `faces`: [{"name", "fp"}] face fingerprints for re-matching after an edit (2.6);
-- `tags`, `intents`: the model's tags and intents; `extra`: kind-specific data (sketch entity ids, assembly joints).
+- `tags`, `intents`: the model's tags and intents; `extra`: kind-specific data (sketch entity ids, assembly joints);
+- `turns`: part -> NameTable.turn, of a STEP assembly whose parts were turned (their names travel in the file).
 
 It travels as Metadata/cadforai.json inside 3MF, as extras.cadforai in glTF, and as a sidecar
 <file>.cadforai.json next to STL, OBJ, PLY, OFF, STEP, IGES, BREP, DXF and SVG files. This module imports the
@@ -449,7 +450,7 @@ def triangle_record(
     ]
     table = model.names.subset(present)
     if material_map is not None:
-        remapped = NameTable()
+        remapped = NameTable(turn=table.turn)
         for label, nm in table.items():
             m = table.material(label)
             remapped.add(nm, [label], material=None if m is None else material_map.get(int(m)))

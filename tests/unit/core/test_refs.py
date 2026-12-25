@@ -9,6 +9,7 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.refs import (
     FilterAst,
+    brief_selector,
     format_name,
     parse_entity_ref,
     parse_entity_value,
@@ -251,3 +252,14 @@ def test_plain_refs_survive_yaml_safe_load() -> None:
     for ref in refs:
         assert yaml.safe_load(f"model: {ref}\n") == {"model": ref}
         assert yaml.safe_load(f"- {ref}\n") == [ref]
+
+
+def test_a_long_list_of_names_is_shown_with_its_number() -> None:
+    """A tag on 200 walls is a sum of 200 names: a reply shows the first ones and the number. A "+" inside a name or a
+    filter separates nothing, and what is short enough stays as it is."""
+    names = [f"h{k}.wall^plate.side[+x]" for k in range(200)]
+    shown = brief_selector("+".join(names), 80)
+    assert shown == "h0.wall^plate.side[+x]+h1.wall^plate.side[+x]+h2.wall^plate.side[+x]+... (200 in all)"
+    assert brief_selector(names[0]) == names[0]
+    alone = "faces(in=box(" + ",".join(["1.234567"] * 20) + "))"
+    assert brief_selector(alone, 40) == alone[:40] + "..."

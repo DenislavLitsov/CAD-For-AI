@@ -497,6 +497,26 @@ def test_step_warnings(ws: Any) -> None:
     assert "steps a, b" in warn["msg"]
 
 
+def test_a_recipe_does_not_report_what_a_step_resolved(ws: Any) -> None:
+    """A blocker beside a tagged part and a part cut in two lose nothing: the steps mark their warnings as resolved, and
+    the recipe does not repeat them, as the same calls outside a recipe do not. A face that is really cut away is still
+    reported."""
+    box = call("model.tag", model="fixture:box", name="lid", select="box.top").models["out"]
+    box = call("model.intent", model=box, kind="no_seam", targets=["lid"], save_as="part").models["out"]
+    steps = {
+        "blocker": {"op": "print.support_blocker", "with": {"model": box, "region": "box.bottom"}},
+        "halves": {"op": "mesh.split", "with": {"model": box, "plane": "plane:z=10"}},
+    }
+    env = envelope("design.run", steps=steps, detail="full")
+    assert env["verdict"] == "pass" and "lost" not in env["summary"] and not env.get("warn")
+    tool = call("mesh.primitive", shape="box", size_mm=[40, 40, 10]).models["out"]
+    tool = call("model.transform", model=tool, translate_mm=[0, 0, 30], save_as="tool").models["out"]
+    steps["lower"] = {"op": "mesh.boolean", "with": {"a": "$halves.models.above", "b": tool, "op": "cut"}}
+    env = envelope("design.run", steps=steps, detail="full")
+    assert env["summary"].endswith("(tag lost, intent lost)")
+    assert [w["msg"].split(": ", 1)[0] for w in env["warn"]] == ["steps lower", "steps lower"]
+
+
 def test_a_failed_step_says_which_of_two_files_it_read(
     ws: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

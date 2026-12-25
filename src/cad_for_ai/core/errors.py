@@ -634,6 +634,14 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
     ("W_NAMES_RESET", 0, "re-tag the result with model.tag", "entity names were reset (hull, minkowski)", False, None),
     ("W_TAG_LOST", 0, "re-create the tag with model.tag", "a tag no longer resolves", True, "tag lost"),
     ("W_INTENT_LOST", 0, "re-add the intent with model.intent", "an intent lost its targets", True, "intent lost"),
+    (
+        "W_INTENT_PARTIAL",
+        0,
+        "add an intent for the new faces when they matter as well",
+        "new faces match the filter of an intent that stays on the faces it was put on",
+        True,
+        "intent partial",
+    ),
     ("W_NO_INTENTS", 0, "add intents with model.intent", "the model has no intents", True, "no intents"),
     ("W_REF_UNSTABLE", 0, "use stable names or tags", "resolved by fingerprint or raw index", False, None),
     (

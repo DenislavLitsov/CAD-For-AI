@@ -285,6 +285,7 @@ class Ctx:
         self.notices: list[dict[str, str]] = []  # hints about this one call: shown in its reply, never stored
         self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save
         self.saved: dict[str, ModelHandle] = {}  # role -> the workspace version ctx.save wrote
+        self.losses: dict[str, tuple[Any, list[Any]]] = {}  # role -> model, tags and intents kernel.carry lost on it
         self.nondeterministic = False  # a nested op is nondeterministic (W_CACHED_NONDETERMINISTIC on hits)
         self.progress_log: list[tuple[float, str]] = []
         # parameters filled from config, session or pipeline defaults (4.13), not passed by the caller nor op defaults
@@ -295,6 +296,7 @@ class Ctx:
         self._tmpdirs: list[Path] = []
         self._rng: Any = None
         self._loaded: list[Any] = []  # models read through load(): the inputs kernel.carry unites (execute step 8)
+        self._read: dict[str, Any] = {}  # ref -> the model load() gave for it
         self._submitted: list[tuple[Any, Any]] = []  # (pool, future) of ctx.submit: pending ones cancel at cleanup
         # size of the model the result is about, [] until somebody asks: what is noise beside it is shown as 0
         self._size_mm: list[float | None] = []
@@ -351,6 +353,8 @@ class Ctx:
                 model = self._load_ref(ref) if isinstance(ref, str) else ref
             if not any(m is model for m in self._loaded):
                 self._loaded.append(model)
+            if isinstance(ref, str):
+                self._read[ref] = model
             return self._convert(model, want)
         except CadError as err:
             if err.param is None:  # the error names the op parameter that holds the ref (4.8)
@@ -503,7 +507,7 @@ class Ctx:
                 "report it: ctx.save takes kernel Model objects",
             )
         if self.spec is not None:
-            model = execute._carry(self.spec, self, execute._model_inputs(self.params, self), model)
+            model = execute._carry(self.spec, self, execute._named_inputs(self.params, self), model, role)
         self.produced[role] = model
         handle = execute._save_handle(self, model, role, name)
         self.saved[role] = handle
@@ -668,6 +672,11 @@ class Ctx:
         for record in self.warnings:
             if record.get("code") == code:
                 record["resolved"] = self._resolved[str(code)]
+
+    @property
+    def resolved(self) -> Mapping[str, str]:
+        """The warning codes this op resolved (resolve_warning) with its notes."""
+        return self._resolved
 
     def progress(self, frac: float, note: str = "") -> None:
         """Report progress (MCP progress notification, job status); a cancellation point."""

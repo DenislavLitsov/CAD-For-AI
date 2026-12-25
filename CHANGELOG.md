@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+- Tags and requirements stay on the faces, edges and bodies they were put on, and on the lines of
+  sketches and drawings. After a boolean, a tag on one hole could mean another hole, or also the
+  floor of a new pocket, and `check.intent` passed a part that was wrong. The toolkit now follows
+  each face through every step, on meshes and exact parts. A tag set by a direction, a filter or a
+  point means the faces it picked then, also when the part is moved, turned, placed in an assembly
+  or moved by a joint. That holds for `box::lid/mount`, the tag of a part read through the
+  assembly, as well. Only `all` and `faces(all)` mean whatever there is. Forces, pull directions
+  and planes in a requirement turn with the part. When the faces are gone or were merged with
+  others, `W_TAG_LOST` or `W_INTENT_LOST` says so. A requirement on the distance of two faces is
+  lost when a cut leaves them on different parts. It used to go on with one hole and compare its
+  diameter.
+
+- A filter in a requirement, such as `faces(type=cyl)`, goes on taking in faces that are added
+  later, where the check looks at every face: in a `min_wall`, a `no_seam` and similar kinds, and in
+  the `region` or `select` of an `assert`, for example to count the bores. In a union it covers the
+  faces of both parts. A load, a support, a fit or a dimension stays on the faces it was put on. The
+  new warning `W_INTENT_PARTIAL` names new faces that match its filter.
+
+- A requirement of kind `assert` stays on its faces as well. It kept its selectors as plain text
+  and could pass because of another hole. Its `with` needs no model any more: the model that is
+  checked is meant, also where its own name stands in front of a selector. That used to measure
+  the newest model of this name. A word that names no model means a tag, a line of a drawing or a
+  part of an assembly. A selector that picks nothing is refused at once, unless it is a single word
+  where a model can stand: that is taken for a model you save later. In an assembly the requirement
+  speaks of the part it came with, not of the whole assembly.
+
+- Moving, turning or mirroring a part keeps the numbers of its split faces (`top~1`, `top~2`) and
+  shared edges. They were numbered again by position, so a name could go to another face. On a
+  mesh, two closed edges between the same faces, such as the ends of a handle, could swap their
+  numbers when the part was only stored. They are numbered by their centres now. The filters
+  `nth=`, `in=` and `x>5` use the centre of a closed mesh edge as well.
+
+- `mesh.boolean` results changed. Faces that share one name are numbered by position (x, then y,
+  then z), as the description says and as `mesh.boolean_exact` and `part.boolean` do. It used to be
+  the order of the operands. A cut face never joins one of an earlier step any more. The number in
+  a default feature name such as `split3` is one more than the highest on the model. It was the
+  count of such features, so a third trim could get the name of the second.
+
+- `print.support_blocker`, `print.split_for_bed`, `part.split` and `mesh.split` no longer end their
+  summary with "(tag lost, intent lost)" when nothing is lost, neither do recipes with such a step.
+  A blocker is a separate body, and a tag that one of the pieces has is still there. The warning
+  says on which piece. The same goes for drawings, sections, flat patterns and moulds of a tagged
+  part. A tag that only the tool of a boolean loses is named as the tool's ("tag lid of b"), and
+  long lists of faces are quoted with their number. What is about all of a cutting tool, such as its
+  largest mass, no longer goes over to the part it cuts. A part that is only looked at, as the one
+  whose edge `part.sweep` follows, no longer gives its tags to the result. `gen.hinge_box` results
+  changed. One warning instead of two says which of its models has which requirement.
+
 - Limits and formulas read units correctly. A limit is converted into the unit of the name it is
   compared with. `l10_h >= 2000h`, `time_h <= 90min`, `capacity_ml >= 250ml` and
   `radial_margin_um >= 50um` compared hours with seconds or millilitres with cubic millimetres

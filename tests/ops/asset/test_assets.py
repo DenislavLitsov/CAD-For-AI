@@ -6,6 +6,7 @@ import shapely
 from PIL import Image
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.select import select
 from cad_for_ai.testing import call, envelope, fixture_model
 
 
@@ -96,6 +97,18 @@ def test_lod():
         out = r.models[f"lod{i}"]
         assert len(out.tris) == level[1]
         assert out.stats()["watertight"] and out.to_mesh().bodies() == 1
+
+
+def test_the_levels_have_the_tags_of_the_model():
+    """A tag and a requirement written as filters, which cannot be read on the open surface that the levels are made of. Both
+    levels have them, so nothing speaks of a loss."""
+    part = call("model.tag", model="fixture:cylinder", name="walls", select="faces(type=cyl)").models["out"]
+    part = call("model.intent", model=part, kind="no_seam", targets=["faces(type=cyl)"], id="smooth").models["out"]
+    env = envelope("asset.lod", model=part, ratios=[1, 0.5], save_as="level")
+    assert "lost" not in env["summary"] and not env.get("warn")
+    for out in call("asset.lod", model=part, ratios=[1, 0.5]).models.values():
+        (name,) = select(out, "walls").names
+        assert name.endswith(".wall") and out.intents[0].targets == (name,)
 
 
 @pytest.mark.parametrize(

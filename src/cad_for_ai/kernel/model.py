@@ -41,6 +41,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.extensions import lookup_extension, record_extension
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.names import Fingerprint, NameTable
+from cad_for_ai.kernel.trace import note
 
 if TYPE_CHECKING:
     import numpy as np
@@ -538,7 +539,9 @@ class Model(abc.ABC):
 
     def evolve(self, **changes: Any) -> Model:
         """A copy sharing the geometry, with changed fields (tags, intents, meta, names, provenance, ...)."""
-        return dataclasses.replace(self, **changes)
+        out = dataclasses.replace(self, **changes)
+        note(out, (self, None))
+        return out
 
     @abc.abstractmethod
     def save(self, stem: Path) -> list[Path]:

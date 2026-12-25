@@ -93,6 +93,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_GCODE_NO_WALLS` | 0 | the toolpath has no outer walls: registration used the first layer only and a wrong model is not caught | read G-code with feature comments (;TYPE:), as slicers write by default |
 | `W_GCODE_PLATE_FRAME` | 0 | slices compared on the plate: a print placed elsewhere also shows moved seams and changed layers | compare toolpaths that carry their plate transforms (slice.run records them; gcode.read plate_transform=) |
 | `W_INTENT_LOST` | 0 | an intent lost its targets | re-add the intent with model.intent |
+| `W_INTENT_PARTIAL` | 0 | new faces match the filter of an intent that stays on the faces it was put on | add an intent for the new faces when they matter as well |
 | `W_IO_FORMAT_MISMATCH` | 0 | io.write format= contradicts the file extension | name the file with the extension of its format (io.read picks the format by extension) |
 | `W_JOB_NOT_DETACHED` | 0 | job ends with its parent | keep the parent running until the job ends |
 | `W_KERNEL_DOWNGRADE` | 0 | a less exact kernel was used | install the B-rep kernel or accept the accuracy |

@@ -12,6 +12,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Result
 from cad_for_ai.kernel.brep import BrepModel
 from cad_for_ai.kernel.sheet import allowance, b3d_params
+from cad_for_ai.kernel.trace import note_found
 from cad_for_ai.lib.part import features, roles
 from cad_for_ai.lib.sheet import flatten, ops
 
@@ -219,6 +220,7 @@ def miter(ctx: Ctx, ref: Any, vertices: str, angle: float, end: str) -> Result:
                 if before and abs(np.dot(before.dir, out.edge_props(i).dir)) > 1 - 1e-8:
                     names.add_edge(base.edge_name(edges[0]), [i])
         out = out.evolve(names=names)
+        note_found(out, base, [(fid, matches[0].id)])
     return Result(
         models={"out": out},
         data={

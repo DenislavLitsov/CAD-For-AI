@@ -15,6 +15,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.names import NameTable
+from cad_for_ai.kernel.trace import note, relabelled
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import MeshModel
@@ -99,4 +100,6 @@ def segment(model: MeshModel | SurfaceModel, *, angle_deg: float = 15.0, feature
         names.add(f"{feature}.f{int(k)}", [int(k)], material=None if m < 0 else m)
     if isinstance(model, MeshModel):
         return model.relabel(seg, names)
-    return model.evolve(labels=seg, names=names)
+    out = model.evolve(labels=seg, names=names)
+    note(out, (model, relabelled(labels, seg)))
+    return out

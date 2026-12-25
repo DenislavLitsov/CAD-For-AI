@@ -31,7 +31,7 @@ import itertools
 import math
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -936,15 +936,17 @@ def _join(
     d: float,
     turn: float,
     join: str,
+    sources: tuple[str, str] = ("", ""),
 ) -> list[Prim]:
     """The pieces closing the gap between a (end of the moved incoming piece) and b (start of the moved outgoing
-    piece) at a corner."""
+    piece) at a corner. sources: the entities of the two, which run on to a corner that is not round."""
     if join == "round":
         return [Prim("arc", a, b, corner, abs(d), turn)]
     if join == "miter" and abs(turn) < math.pi - 1e-9:
         m = intersect(_line_through(a, t_in), _line_through(b, t_out), extend=True)
         if m and math.dist(m[0], corner) <= MITER_LIMIT * abs(d):
-            return [p for p in (Prim("line", a, m[0]), Prim("line", m[0], b)) if p.length() > 1e-12]
+            pieces = [Prim("line", a, m[0], src=sources[0]), Prim("line", m[0], b, src=sources[1])]
+            return [p for p in pieces if p.length() > 1e-12]
     # square: cut at |d| from the corner, perpendicular to the bisector of the two offset normals; a miter longer
     # than MITER_LIMIT x |d| is cut the same way at that distance (as GEOS clips it, so the polyline fallback agrees)
     reach = MITER_LIMIT * abs(d) if join == "miter" else abs(d)
@@ -961,7 +963,11 @@ def _join(
     ib = intersect(_line_through(b, t_out), cut, extend=True)
     if not ia or not ib:
         return [Prim("line", a, b)]
-    pieces = [Prim("line", a, ia[0]), Prim("line", ia[0], ib[0]), Prim("line", ib[0], b)]
+    pieces = [
+        Prim("line", a, ia[0], src=sources[0]),
+        Prim("line", ia[0], ib[0]),
+        Prim("line", ib[0], b, src=sources[1]),
+    ]
     return [p for p in pieces if p.length() > 1e-12]
 
 
@@ -990,7 +996,8 @@ def _offset_loop(loop: Sequence[Prim], d: float, join: str) -> list[Prim] | None
             moved[j] = moved[j].with_ends(a=mid)
             continue
         if (turn > 0) == (d > 0):
-            joins[i] = _join(corner, moved[i].b, moved[j].a, t_in, t_out, d, turn, join)
+            sources = tuple(p.src if p.kind == "line" else "" for p in (loop[i], loop[j]))
+            joins[i] = _join(corner, moved[i].b, moved[j].a, t_in, t_out, d, turn, join, sources)
         else:
             cands = intersect(moved[i], moved[j], extend=True)
             if not cands:
@@ -1056,8 +1063,36 @@ def offset_regions(
     style = {"round": "round", "miter": "mitre", "square": "mitre"}[join]
     limit = MITER_LIMIT if join == "miter" else 1.0
     buffered = geom.buffer(d, quad_segs=_quad_segs(abs(d), tol), join_style=style, mitre_limit=limit)
-    out = regions_from_polygons(buffered)
+    out = _with_sources(regions_from_polygons(buffered), regions, d, tol)
     return out, not out  # an empty result (the region vanished) is exact
+
+
+def _with_sources(moved: Sequence[Region], regions: Sequence[Region], d: float, tol: float) -> list[Region]:
+    """The pieces of regions that shapely offset by d with the entity each comes from: the nearest one, |d| away. A piece
+    of a round corner is as far from both of its neighbours and comes from none."""
+    import shapely
+
+    old = [p for reg in regions for loop in reg.loops() for p in loop]
+    lines = np.array([shapely.LineString(p.points(tol / 10.0)) for p in old])
+    tree = shapely.STRtree(lines)
+    pieces = [p for reg in moved for loop in reg.loops() for p in loop]
+    source = np.full(len(pieces), -1)
+    for t in (0.5, 0.25, 0.75):  # its middle can be beyond the end of the entity, on the way to a mitred corner
+        todo = np.flatnonzero(source < 0)
+        if not len(todo):
+            break
+        points = shapely.points([pieces[k].point_at(t) for k in todo])
+        (k, _), dist = tree.query_nearest(points, max_distance=abs(d) + tol, return_distance=True)
+        reach = np.zeros(len(todo))
+        reach[k] = dist + 1e-9  # as near as the nearest one but for the last digits is as near
+        k, i = tree.query(shapely.buffer(points, reach))
+        near = shapely.distance(points[k], lines[i]) <= reach[k]
+        k, i = k[near], i[near]
+        alone = np.bincount(k, minlength=len(todo))[k] == 1
+        source[todo[k[alone]]] = i[alone]
+    named = iter([replace(p, src=old[i].src if i >= 0 else "") for p, i in zip(pieces, source.tolist())])
+    loops = [[[next(named) for _ in loop] for loop in reg.loops()] for reg in moved]
+    return [Region(outer, holes) for outer, *holes in loops]
 
 
 def offset_loop(loop: Sequence[Prim], d: float, join: str = "round") -> list[Prim] | None:

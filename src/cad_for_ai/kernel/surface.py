@@ -21,6 +21,7 @@ import numpy as np
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.model import Model, read_npz, register_model_kind, to_jsonable, write_npz
+from cad_for_ai.kernel.trace import note
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import Material, MeshModel
@@ -226,7 +227,7 @@ class SurfaceModel(Model):
         if m.volume() < 0:
             raise CadError("E_MODEL_INVALID", "the surface is inside out (negative volume)", kmesh.INVALID_FIX)
         present = {int(x) for x in np.unique(self.labels)} - {0}
-        return kmesh.MeshModel(
+        out = kmesh.MeshModel(
             manifold=m,
             props=names,
             materials=self.materials,
@@ -236,6 +237,8 @@ class SurfaceModel(Model):
             provenance=self.provenance,
             meta=self.meta,
         )
+        note(out, (self, None))
+        return out
 
     # --- storage -------------------------------------------------------------------------------------------------
 

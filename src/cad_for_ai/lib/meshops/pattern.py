@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.trace import note_move
 
 __all__ = [
     "apply",
@@ -295,7 +296,11 @@ def apply(model: Any, m4: np.ndarray, *, feature: str, ctx: Any = None) -> Any:
             f"model.transform does not know {kind} models",
             "transform the parts it was made from, or convert it first",
         )
-    return fn(model, np.asarray(m4, dtype=np.float64), feature, ctx)
+    m4 = np.asarray(m4, dtype=np.float64)
+    out = fn(model, m4, feature, ctx)
+    if kind not in ("mesh", "brep"):  # these note it with their faces
+        note_move(out, model, m4)
+    return out
 
 
 def _mesh(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
@@ -356,6 +361,10 @@ def _brep(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
     result = algo.Shape()
     history = ShapeHistory.from_algorithm(algo, [model.shape], result)
     out = model.derive(result, history, feature=feature, ctx=ctx)
+    note_move(out, model, m4)
+    if any("~~" in (name or "") for name in (*model.edge_name_list(), *model.vertex_names())):
+        # edges and vertices that share their faces keep their numbers
+        out = out.evolve(names=out.names.with_turn(model.names.turned(m4[:3, :3].tolist()).turn))
     if model.sheet is not None and abs(s - 1.0) > 1e-12:
         sp = model.sheet
         scaled = SheetParams(

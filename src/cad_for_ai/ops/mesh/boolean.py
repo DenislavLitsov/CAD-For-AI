@@ -54,16 +54,15 @@ def boolean(
 
     Notes:
         Bodies below 0.001 mm3 are removed (W_SLIVERS_REMOVED). A name held by several operands becomes pieces
-        <name>~1, ~2 (centroid x, y, z); pass feature= per operand to keep names apart.
+        <name>~1, ~2 (centroid x, y, z), and a tag stays on the piece it was put on; pass feature= per operand to
+        keep names apart.
     """
     from cad_for_ai.lib.meshops import labels as lab
 
     first = ctx.load(a, "mesh")
     others = [ctx.load(x, "mesh") for x in (b if isinstance(b, list) else [b])]
     start = len(ctx.warnings)
-    operands, temps = lab.separate_names([first, *others])  # type: ignore[list-item]
-    out = operands[0].boolean(operands[1:], op, feature=ctx.feature, expect_bodies=expect_bodies, ctx=ctx)
-    out = lab.number_pieces(out, temps)
+    out = first.boolean(others, op, feature=ctx.feature, expect_bodies=expect_bodies, ctx=ctx)  # type: ignore[attr-defined]
     return Result(
         data={
             "volume_mm3": out.volume_mm3(),

@@ -31,6 +31,8 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
+Tags and intents stay on their faces, also those set by a direction or a point, and directions in intents
+turn with the part. Numbered pieces of a face (top~1) keep their numbers.
 Assemblies move rigidly; flat drawings and toolpaths stay in xy.
 
 ## Example 1

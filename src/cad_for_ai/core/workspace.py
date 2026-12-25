@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from weakref import WeakValueDictionary
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
@@ -819,6 +820,8 @@ class Workspace:
         self._names_memo: tuple[Any, dict[str, list[dict[str, Any]]]] | None = None
         self._model_batch: _ModelBatch | None = None
         self._models: OrderedDict[str, Model] = OrderedDict()
+        # every loaded model that somebody still holds: read again it would be a second object without a past
+        self._in_use: WeakValueDictionary[str, Model] = WeakValueDictionary()
 
     def __repr__(self) -> str:
         return f"Workspace({self.root.as_posix()!r}{', default' if self.is_default else ''})"
@@ -1482,6 +1485,8 @@ class Workspace:
         workspace (AsmModel.bind_workspace), so their parts load from here."""
         with self._memo_guard:
             found = self._models.get(hash)
+            if found is None and (found := self._in_use.get(hash)) is not None:
+                self._keep(hash, found)
             if found is not None:
                 self._models.move_to_end(hash)
                 return self._bound(found)
@@ -1495,10 +1500,18 @@ class Workspace:
 
         model = self._bound(load_model(self.object_stem(hash)))
         with self._memo_guard:
-            self._models[hash] = model
-            while len(self._models) > _MODELS_KEPT:
-                self._models.popitem(last=False)
+            self._keep(hash, model)
         return model
+
+    def _keep(self, hash: str, model: Model) -> None:
+        """Keep a model in memory (under _memo_guard), instead of the one used longest ago when there are many."""
+        from cad_for_ai.kernel.trace import trace_of
+
+        trace_of(model).finished = True
+        self._in_use[hash] = self._models[hash] = model
+        self._models.move_to_end(hash)
+        while len(self._models) > _MODELS_KEPT:
+            self._models.popitem(last=False)
 
     def _bound(self, model: Model) -> Model:
         bind = getattr(model, "bind_workspace", None)
@@ -1609,10 +1622,7 @@ class Workspace:
             self.ensure()
             model.save(self.object_stem(h))
         with self._memo_guard:
-            self._models[h] = model
-            self._models.move_to_end(h)
-            while len(self._models) > _MODELS_KEPT:
-                self._models.popitem(last=False)
+            self._keep(h, model)
         return h
 
     def save(
@@ -1948,6 +1958,7 @@ class Workspace:
                             freed += size
                     with self._memo_guard:
                         self._models.pop(h, None)
+                        self._in_use.pop(h, None)
         return {"objects_removed": removed, "freed_mb": round(freed / 1e6, 6), "versions_removed": versions_removed}
 
     def _indexed_roots(self, names: Mapping[str, list[dict[str, Any]]]) -> set[str]:

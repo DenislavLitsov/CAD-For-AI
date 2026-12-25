@@ -272,7 +272,7 @@ def _forward(ctx: Ctx, w: Any, group: str, warned: set[tuple[str, str]]) -> None
 
     code = str(w.get("code")) if isinstance(w, dict) else ""
     info = code_info(code) if code else None
-    if info is None or not info.critical or (code, group) in warned:
+    if info is None or not info.critical or w.get("resolved") or (code, group) in warned:
         return
     warned.add((code, group))
     ctx.warn(code, f"{group}: {w.get('msg') or ''}"[:200])

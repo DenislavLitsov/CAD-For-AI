@@ -2391,7 +2391,7 @@ Model inspection, names, intent · 11 operations
 - [`model.info`](ops/model.info.md) (stable) — What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
 - [`model.intent`](ops/model.intent.md) (stable) — Add a typed design intent (clearance, load, min_wall, ...) to a model.
 - [`model.script`](ops/model.script.md) (stable) — Run a design script (build123d, CadQuery, manifold3d) into named models with intents.
-- [`model.tag`](ops/model.tag.md) (stable) — Store a tag that names the entities a selector matches; later versions re-resolve it.
+- [`model.tag`](ops/model.tag.md) (stable) — Store a tag for the entities a selector matches; it stays on them in later versions.
 - [`model.transform`](ops/model.transform.md) (stable) — Move, rotate, scale or mirror a model of any kind; names, tags and intents are kept.
 
 ## sketch
@@ -3379,6 +3379,64 @@ The second measurement should still give a 5 mm radius and a 10 mm diameter.
 If a model named `pin` already existed, use the actual version in `models.out`.
 The selector in [model.tag](../ops/model.tag.md) is relative to the supplied model.
 The `entity` parameter in [measure.radius](../ops/measure.radius.md) needs the model prefix.
+
+## What a tag means after the next step
+
+A tag means the faces, edges or bodies it was put on, and so does a target of a requirement
+([model.intent](../ops/model.intent.md)). It stays on them through cuts, fillets, moves, mirrors
+and conversions, and in an assembly.
+
+- The stored selector is kept while it still picks exactly these faces. Else it is written anew.
+  `faces(normal=+z)` becomes `plate.top` when the part is turned over. `primitive1.wall` becomes
+  `primitive1.wall~2` when a second hole of that name is drilled to the left of the first. A tag
+  on many holes, `faces(type=cyl)`, becomes `faces(type=cyl)-extra.wall` when one more is drilled.
+- `all` and `faces(all)` name no faces in particular. They mean whatever the model has.
+- A pick by a point (`near=`) or by an index is stored by name at once. It means the face found
+  there, not the place. On a sketch it stays a place, because `e1` is another line after the next
+  fillet. A sketch operation takes the tag along to the line it was on.
+- In an assembly, `box::lid/mount` is the tag `mount` of the part `lid`. It is the same face as on
+  the part, however the part stands there and at every pose of a joint. So is the target of a
+  requirement. A direction or a place that you write after the part yourself, such as
+  `box::lid/faces(normal=+z)`, is read in the coordinates of the assembly. In a requirement on the
+  assembly it means what it picks while the joints are at home.
+- A filter in a requirement can match faces that a later step adds. `faces(type=cyl)` in a
+  `min_wall` is a rule: a bore that is drilled later belongs to it, and so does a bore of the other
+  part when two parts are united. The same holds for the other kinds that look at every face of a
+  region (`no_seam`, `draft`, `min_radius`, `clearance`, `keep_out`, `solid_zone`,
+  `max_deflection`), and in an `assert` for a `region` or a `select`, for example to count the
+  bores. A load, a support, a fit or a dimension stays on its faces, and so does an `assert` about
+  one face, such as the `entity` of `measure.radius`. `W_INTENT_PARTIAL` names the new faces that
+  match but do not belong to it. A filter by a direction or a place becomes names when the part is
+  turned, and takes in nothing more after that. A tag never takes in new faces.
+- Directions in a requirement turn with the part: a force, a pull direction, a plane of symmetry.
+- A requirement of kind `assert` holds the call of another operation. The selectors, directions
+  and points in its `with` stay with the part in the same way. Write them without a model in
+  front, also for operations that need one there, such as [measure.radius](../ops/measure.radius.md):
+  `{"entity": "bore.wall"}`. The model that is checked is meant. For these operations a single word
+  means the model of that name. When there is none, it means a tag, a line such as `e1`, or a part
+  of the assembly. To compare with an earlier version, pin that one: `{"a": "lid", "b": "lid@v3"}`.
+  A direction that you leave out is the default of the operation, mostly `+z`, as the part stands
+  when it is checked. Write it down when it belongs to the part.
+- When its faces are gone, the tag is dropped, and `W_TAG_LOST` names it. The same happens when its
+  face was merged with another one and goes on under the name of that one. When some of its faces
+  are left, the tag stays on these and the warning gives the count. `W_INTENT_LOST` says the same
+  about requirements. A distance needs both of its faces, so it goes when one of them does.
+- The name of a lost tag stays free. When the tool of a boolean has a tag of the same name, that
+  one is called `lid_2`.
+- A step can make several models, such as the halves of [part.split](../ops/part.split.md). A tag
+  that belongs to one of them is not lost. The warning is marked as resolved and says which model
+  has it. A distance between the two halves is lost, since no model has both faces. A drawing of
+  the part has no tags, but the part keeps its own.
+- A tool that only cuts leaves nothing but its faces. What it asks about them is about these faces
+  alone, and what is about all of the tool, such as its largest mass, stays with the tool.
+- A warning about "tag lid of b" speaks of the second operand. It is marked as resolved when `b`
+  only cut something away and the part has a tag `lid` of its own.
+- Corners of a mesh and loose bodies have no names. A tag on them keeps their places, at most 200.
+  It is lost with a warning when there are more and its filter does not pick just these any more,
+  as after a turn or a cut that adds corners.
+
+A name with a number, such as `top~2`, is different. It belongs to one revision, because a cut that
+adds or removes a piece numbers all pieces of that name again.
 
 ## Recover when selection fails
 
@@ -4908,8 +4966,16 @@ Conventions both kernels share:
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
 - `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
   with the retry `method=faceted`.
-- A name two operands of a mesh boolean both hold (two `primitive1.top`) becomes pieces `~1`, `~2` when faces of
-  both survive; the bare name selects every piece, as on B-reps.
+- A name that several faces hold (two operands with a `primitive1.top`, or a face cut in two) becomes pieces `~1`,
+  `~2`, numbered by their centres (x, then y, then z), in every boolean; the bare name selects all of them. An
+  operation that leaves these faces alone, and every move, turn or mirror, keeps the numbers.
+- Tags and intent targets stay on the entities they were put on, whatever these are called later
+  (`kernel.trace` notes which face became which; see [references](../concepts/model-references.md)). Kernel steps and
+  `ctx.call` take the notes. A nested call whose input has tags or intents, or was made from a model with some, therefore
+  runs again instead of using its stored answer (not for a tool path, or a drawing of a solid). A model that an op builds
+  from arrays has no notes: its faces are found by their names, a numbered one (`wall~2`) only while the name has the same
+  pieces. A model that an op reads from the workspace keeps the tags and intents it has there. A kernel step on such a
+  model drops them, with `W_TAG_LOST`: use `ctx.call` there.
 - Sketch entities keep ids `e<k>` for selection and may carry a `key` (sketch.rect: `n e s w`), the edge id that
   extruded sides are named by (`plate.side[n]`). Where three or more entities meet, profiles are the faces of the
   drawing, whatever the entity order.
@@ -7116,10 +7182,11 @@ PowerShell (dict and list values need `--json -`; bash: `cadforai sdf.sculpt --j
 ## Names
 
 Faces are `<feature>.<role>[<key>]`; pass `feature=` so two ops never share a name. A name held by several boolean
-operands becomes pieces `<name>~1`, `~2` (centroid x, y, z); the bare name selects them all. Cut faces are
-`<feature>.cut`; pattern copy 0 keeps its names, copy k is `<feature>.side[+x,k]` (source feature first in the key
-when the model has several: `pat.top[boss,1]`); offsets keep source names, rounds are `<feature>.round`; repair fills
-are `<feature>.fill`; sculpt faces name the part with the smallest |distance|. Hull and minkowski reset names.
+operands becomes pieces `<name>~1`, `~2` (centroid x, y, z); the bare name selects them all. A tag stays on the piece
+it was put on. Cut faces are `<feature>.cut`; pattern copy 0 keeps its names, copy k is `<feature>.side[+x,k]` (source
+feature first in the key when the model has several: `pat.top[boss,1]`); offsets keep source names, rounds are
+`<feature>.round`; repair fills are `<feature>.fill`; sculpt faces name the part with the smallest |distance|. Hull and
+minkowski reset names.
 
 ## Accuracy
 
@@ -7301,8 +7368,10 @@ parts, unfolds them to DXF-ready flats and recognises them in plain solids. Ever
 ## Names
 
 Faces are named `<feature>.<role>[<key>]`; `feature=` sets the feature id (default `<op short><n>`). Names come from
-the kernel's history, so they survive parameter changes; a face split in two becomes `name~1`, `name~2`, and a
-selector that now matches several faces raises `E_REF_AMBIGUOUS` (a tag that loses its face warns `W_TAG_LOST`).
+the kernel's history, so they survive parameter changes; a face split in two becomes `name~1`, `name~2` (by centre
+x, y, z), and a selector that now matches several faces raises `E_REF_AMBIGUOUS`. When a later step changes the number
+of pieces, a number can go to another one, so put a [tag](../ops/model.tag.md) on a face you need again: it stays
+there, and `W_TAG_LOST` says when the face is gone.
 
 | op | roles |
 |---|---|
@@ -7737,7 +7806,10 @@ bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, 
 material), envelope (max_size_mm*), dimension (a [, b]; nominal_mm, plus_mm, minus_mm), min_radius (min_mm*),
 draft (min_deg, pull): measure.*; solid_zone (region; direction): gcode.coverage; no_seam: gcode.seams; load
 (force_n* or pressure_mpa*, case), fixture (dofs: z is a roller), max_deflection (max_mm*): fe.voxel_static;
-assert (op*, with, assert*, sev): any op.
+assert (op*, with, assert*, sev): any op. Its `with` leaves the model out, for example `{"entity": "bore.wall"}` for
+measure.radius: the model that is checked is meant, and the selector stays on its face. A filter such as
+`faces(type=cyl)` takes in faces that are added later where the check looks at all of them; `W_INTENT_PARTIAL` says
+where it does not ([more](../concepts/model-references.md#what-a-tag-means-after-the-next-step)).
 
 A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
 missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
@@ -9807,6 +9879,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_GCODE_NO_WALLS` | 0 | the toolpath has no outer walls: registration used the first layer only and a wrong model is not caught | read G-code with feature comments (;TYPE:), as slicers write by default |
 | `W_GCODE_PLATE_FRAME` | 0 | slices compared on the plate: a print placed elsewhere also shows moved seams and changed layers | compare toolpaths that carry their plate transforms (slice.run records them; gcode.read plate_transform=) |
 | `W_INTENT_LOST` | 0 | an intent lost its targets | re-add the intent with model.intent |
+| `W_INTENT_PARTIAL` | 0 | new faces match the filter of an intent that stays on the faces it was put on | add an intent for the new faces when they matter as well |
 | `W_IO_FORMAT_MISMATCH` | 0 | io.write format= contradicts the file extension | name the file with the extension of its format (io.read picks the format by extension) |
 | `W_JOB_NOT_DETACHED` | 0 | job ends with its parent | keep the parent running until the job ends |
 | `W_KERNEL_DOWNGRADE` | 0 | a less exact kernel was used | install the B-rep kernel or accept the accuracy |
@@ -27302,11 +27375,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "warn": [
     {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
-    },
-    {
-      "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance only on out, assembly; intent hinge_box1_hinge_z_gap_layers only on out; intent hinge_box1_hinge_solid_zone only on out, base, assembly (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
     }
   ]
 }
@@ -31432,7 +31501,8 @@ Output model kind is `mesh`.
 ## Interpretation
 
 Bodies below 0.001 mm3 are removed (W_SLIVERS_REMOVED). A name held by several operands becomes pieces
-<name>~1, ~2 (centroid x, y, z); pass feature= per operand to keep names apart.
+<name>~1, ~2 (centroid x, y, z), and a tag stays on the piece it was put on; pass feature= per operand to
+keep names apart.
 
 [Diagnostics](../errors.md) include `E_GEOM_BODIES`, `E_GEOM_EMPTY`.
 
@@ -31519,7 +31589,8 @@ Output model kind is `mesh`.
 
 Plane cuts and volume use exact input coordinates. The output mesh uses float64.
 Supports 8192 input triangles total and bounded partition work. Rejects zero-volume results.
-Faces keep labels. Vertex attributes are dropped. Use mesh.boolean for larger inputs.
+Faces keep their names, numbered and tagged as by mesh.boolean. Vertex attributes are dropped. Use
+mesh.boolean for larger inputs.
 
 [Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `W_ATTRIBUTES_LOST`.
 
@@ -32964,8 +33035,9 @@ Choose at most one of `plane`, `cutter`.
 ## Interpretation
 
 Returns models.above + models.below, or models.inside + models.outside. The new cut faces are named
-<feature>.cut (cutter faces are renamed so), every other name is kept. A side with nothing on it is
-E_GEOM_EMPTY (an axis plane outside the model gets a retry through the model's middle).
+<feature>.cut (cutter faces are renamed so; ~1, ~2 when the model has faces of that name), every other name
+is kept. A tag whose faces are on one side only stays there. A side with nothing on it is E_GEOM_EMPTY (an
+axis plane outside the model gets a retry through the model's middle).
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`.
 
@@ -34368,7 +34440,12 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-A dimension without nominal_mm stores the value measured now. Intents are never replaced.
+Targets stay on the entities they select now, as tags do (model.tag), and directions in params (force_n,
+pull, direction, plane) turn with the part. So do the selectors, directions and points in params.with of an
+assert; write them without a model: the one that is checked is meant. A filter such as faces(type=cyl) also
+takes in faces that are added later, for kinds that look at every face (min_wall, no_seam, ...) and for the
+region or select of an assert; else W_INTENT_PARTIAL names them. A dimension without nominal_mm stores the
+value measured now. Intents are never replaced.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`.
 
@@ -34579,7 +34656,7 @@ Source document [ops/model.tag.md](https://raw.githubusercontent.com/DenislavLit
 
 # model.tag
 
-Store a tag that names the entities a selector matches; later versions re-resolve it.
+Store a tag for the entities a selector matches; it stays on them in later versions.
 
 **Stable** · version 1.0.0
 
@@ -34605,9 +34682,12 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-The selector itself is stored and re-resolved on every new version (W_TAG_LOST when it resolves to
-nothing). Selectors with a point, near= or a raw index store the faces' fingerprints instead. A tag name
-already on the model is E_PARAM_CONFLICT: tags are carried through every op, never replaced.
+A tag means these entities, not the rule that found them (only all and faces(all) mean whatever there is).
+After a cut or a move it is still on them: the selector is kept while it picks exactly these, else it is
+written anew, with names. A pick by a point (near=) or a raw index is stored by name (faces: with their
+fingerprints; a line of a sketch: by its place). W_TAG_LOST names a tag whose faces are gone, or were merged
+with other ones. A tag name already on the model is E_PARAM_CONFLICT: tags are carried through every op,
+never replaced.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_REF_SYNTAX`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`.
 
@@ -34697,6 +34777,8 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
+Tags and intents stay on their faces, also those set by a direction or a point, and directions in intents
+turn with the part. Numbered pieces of a face (top~1) keep their numbers.
 Assemblies move rigidly; flat drawings and toolpaths stay in xy.
 
 ## Example 1
@@ -35671,8 +35753,9 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-Faces keep the names they had in a or b (several faces of one name are numbered ~k). A cut that splits a
-into pieces warns W_BODIES_CHANGED; one that changes no volume warns W_PART_NO_EFFECT.
+Faces keep the names they had in a or b. Several faces of one name are numbered ~1, ~2 (centroid x, y, z),
+and a tag stays on the face it was put on. A cut that splits a into pieces warns W_BODIES_CHANGED; one that
+changes no volume warns W_PART_NO_EFFECT.
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `W_PART_NO_EFFECT`.
 
@@ -37254,7 +37337,8 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-The new faces are <feature>.cut; other faces keep their names on both sides.
+The new faces are <feature>.cut; other faces keep their names on both sides. A tag whose faces are on one
+side only stays there.
 
 [Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PARAM_TYPE`.
 

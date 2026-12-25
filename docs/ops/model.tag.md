@@ -1,6 +1,6 @@
 # model.tag
 
-Store a tag that names the entities a selector matches; later versions re-resolve it.
+Store a tag for the entities a selector matches; it stays on them in later versions.
 
 **Stable** · version 1.0.0
 
@@ -26,9 +26,12 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-The selector itself is stored and re-resolved on every new version (W_TAG_LOST when it resolves to
-nothing). Selectors with a point, near= or a raw index store the faces' fingerprints instead. A tag name
-already on the model is E_PARAM_CONFLICT: tags are carried through every op, never replaced.
+A tag means these entities, not the rule that found them (only all and faces(all) mean whatever there is).
+After a cut or a move it is still on them: the selector is kept while it picks exactly these, else it is
+written anew, with names. A pick by a point (near=) or a raw index is stored by name (faces: with their
+fingerprints; a line of a sketch: by its place). W_TAG_LOST names a tag whose faces are gone, or were merged
+with other ones. A tag name already on the model is E_PARAM_CONFLICT: tags are carried through every op,
+never replaced.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_REF_SYNTAX`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`.
 

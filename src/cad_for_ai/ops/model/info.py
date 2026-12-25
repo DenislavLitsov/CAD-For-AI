@@ -70,6 +70,8 @@ def info(ctx: Ctx, model: ModelRef) -> Result:
     Args:
         model: any model ref (workspace name, name@vN, file, fixture or r:ID).
     """
+    from cad_for_ai.core.refs import brief_selector
+
     m = ctx.load(model)
     name, version = _identity(ctx, model)
     prov = m.provenance
@@ -87,10 +89,11 @@ def info(ctx: Ctx, model: ModelRef) -> Result:
         data["lineage"] = list(prov.lineage)
     if m.tags:
         data["tags"] = {
-            k: (v if not str(v).startswith("fp:") else "fp:(fingerprint)") for k, v in sorted(m.tags.items())
+            k: (brief_selector(v) if not str(v).startswith("fp:") else "fp:(fingerprint)")
+            for k, v in sorted(m.tags.items())
         }
     if m.intents:
-        rows = [[i.id, i.kind, ",".join(i.targets)] for i in m.intents]
+        rows = [[i.id, i.kind, ",".join(map(brief_selector, i.targets))] for i in m.intents]
         data["intents"] = {"cols": ["id", "kind", "targets"], "rows": rows}
     names = _names(m)
     if names:

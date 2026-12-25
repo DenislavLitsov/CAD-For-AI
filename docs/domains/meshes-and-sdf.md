@@ -110,10 +110,11 @@ PowerShell (dict and list values need `--json -`; bash: `cadforai sdf.sculpt --j
 ## Names
 
 Faces are `<feature>.<role>[<key>]`; pass `feature=` so two ops never share a name. A name held by several boolean
-operands becomes pieces `<name>~1`, `~2` (centroid x, y, z); the bare name selects them all. Cut faces are
-`<feature>.cut`; pattern copy 0 keeps its names, copy k is `<feature>.side[+x,k]` (source feature first in the key
-when the model has several: `pat.top[boss,1]`); offsets keep source names, rounds are `<feature>.round`; repair fills
-are `<feature>.fill`; sculpt faces name the part with the smallest |distance|. Hull and minkowski reset names.
+operands becomes pieces `<name>~1`, `~2` (centroid x, y, z); the bare name selects them all. A tag stays on the piece
+it was put on. Cut faces are `<feature>.cut`; pattern copy 0 keeps its names, copy k is `<feature>.side[+x,k]` (source
+feature first in the key when the model has several: `pat.top[boss,1]`); offsets keep source names, rounds are
+`<feature>.round`; repair fills are `<feature>.fill`; sculpt faces name the part with the smallest |distance|. Hull and
+minkowski reset names.
 
 ## Accuracy
 

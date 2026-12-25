@@ -59,8 +59,16 @@ Conventions both kernels share:
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
 - `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
   with the retry `method=faceted`.
-- A name two operands of a mesh boolean both hold (two `primitive1.top`) becomes pieces `~1`, `~2` when faces of
-  both survive; the bare name selects every piece, as on B-reps.
+- A name that several faces hold (two operands with a `primitive1.top`, or a face cut in two) becomes pieces `~1`,
+  `~2`, numbered by their centres (x, then y, then z), in every boolean; the bare name selects all of them. An
+  operation that leaves these faces alone, and every move, turn or mirror, keeps the numbers.
+- Tags and intent targets stay on the entities they were put on, whatever these are called later
+  (`kernel.trace` notes which face became which; see [references](../concepts/model-references.md)). Kernel steps and
+  `ctx.call` take the notes. A nested call whose input has tags or intents, or was made from a model with some, therefore
+  runs again instead of using its stored answer (not for a tool path, or a drawing of a solid). A model that an op builds
+  from arrays has no notes: its faces are found by their names, a numbered one (`wall~2`) only while the name has the same
+  pieces. A model that an op reads from the workspace keeps the tags and intents it has there. A kernel step on such a
+  model drops them, with `W_TAG_LOST`: use `ctx.call` there.
 - Sketch entities keep ids `e<k>` for selection and may carry a `key` (sketch.rect: `n e s w`), the edge id that
   extruded sides are named by (`plate.side[n]`). Where three or more entities meet, profiles are the faces of the
   drawing, whatever the entity order.

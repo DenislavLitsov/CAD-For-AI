@@ -27,7 +27,7 @@ Model inspection, names, intent · 11 operations
 - [`model.info`](ops/model.info.md) (stable) — What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
 - [`model.intent`](ops/model.intent.md) (stable) — Add a typed design intent (clearance, load, min_wall, ...) to a model.
 - [`model.script`](ops/model.script.md) (stable) — Run a design script (build123d, CadQuery, manifold3d) into named models with intents.
-- [`model.tag`](ops/model.tag.md) (stable) — Store a tag that names the entities a selector matches; later versions re-resolve it.
+- [`model.tag`](ops/model.tag.md) (stable) — Store a tag for the entities a selector matches; it stays on them in later versions.
 - [`model.transform`](ops/model.transform.md) (stable) — Move, rotate, scale or mirror a model of any kind; names, tags and intents are kept.
 
 ## sketch
