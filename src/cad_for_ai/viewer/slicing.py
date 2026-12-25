@@ -235,6 +235,17 @@ def slice_stl(
             )
         result = reply.unwrap()
         if reply.verdict in ("fail", "incomplete"):
+            if lost := result.data.get("unprinted_mm3"):
+                worst = next((f for f in reply.findings if f.code == "SLICE_NOT_PRINTED" and f.at), None)
+                place = ""
+                if worst is not None:
+                    x, y, z = worst.at
+                    place = f" Largest piece: x {x:.1f}, y {y:.1f}, z {z:.1f} mm; {worst.hint}."
+                raise CadError(
+                    "E_TOOL_SUSPECT",
+                    f"The slicer left out {lost:.3g} mm3 of the model, so the G-code was withheld." + place,
+                    "Follow the hint at this place, for example make the model thicker there, and slice it again.",
+                )
             raise CadError("E_TOOL_SUSPECT", "The slice failed verification.", "Inspect the model in your slicer.")
         path = root / result.files["gcode"]
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
@@ -247,6 +258,7 @@ def slice_stl(
         with path.open("rb") as src, destination.open("xb") as dst:
             shutil.copyfileobj(src, dst)
         warnings = [warning["code"] for warning in (*opened.warn, *reply.warn)]
+        warnings += sorted({f.code for f in reply.findings if f.sev == "warn"})
         if toolpath := reply.models.get("toolpath"):
             try:
                 from cad_for_ai.viewer.toolpath_review import build_review

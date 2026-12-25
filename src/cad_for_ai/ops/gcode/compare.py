@@ -1,5 +1,5 @@
-"""gcode.compare: slice-to-slice comparison: time, travel, filament, retractions, solid fill per layer and seams
-(section 8.13; slice.run calls it after every slice)."""
+"""gcode.compare: slice-to-slice comparison: time, travel, filament, retractions, missing layers, plastic per layer and
+seams (section 8.13; slice.run calls it after every slice)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ register_error(
 )
 
 _TESTS = "tests/ops/gcode/test_compare.py::"
+SETTINGS_SHOWN = 12  # of another slicer nearly all are different
 
 
 @op(
@@ -39,8 +40,20 @@ _TESTS = "tests/ops/gcode/test_compare.py::"
         "travel_delta_m": Metric("m", "travel of b minus travel of a"),
         "filament_delta_g": Metric("g", "filament of b minus a (density from the file, else 1.24)"),
         "retractions_delta": Metric("count", "retractions of b minus a"),
-        "layers_compared": Metric("count", "layers at the same model height in both"),
-        "solid_fill_short_layers": Metric("count", "unchanged layers where b lays less solid fill"),
+        "layers_a": Metric("count", "layers of a that print the part"),
+        "layers_b": Metric("count", "layers of b that print the part"),
+        "layers_compared": Metric("count", "layers of b at heights that a prints too"),
+        "layers_judged": Metric("count", "unchanged layers of b: their plastic was compared"),
+        "layers_missing": Metric("count", "layers of a that b lacks or prints without an outer wall", priority=0),
+        "layers_added": Metric("count", "layers of b at heights that a does not print"),
+        "settings_changed": Metric(
+            "str",
+            "settings of walls and infill that differ (first 12): then less plastic only warns; null: the files name none",
+            "list",
+        ),
+        "solid_fill_short_layers": Metric(
+            "count", "unchanged layers where b lays less plastic: solid fill, walls or infill"
+        ),
         "seams_moved": Metric("count", "seams of b over 1 mm from every seam of a on its layer", priority=0),
         "features": Metric("table", "per feature: feature delta_mm3 delta_pct (b - a)", "table"),
     },
@@ -48,7 +61,7 @@ _TESTS = "tests/ops/gcode/test_compare.py::"
     cost="slow",
     stability="stable",
     errors=("E_KERNEL_MISMATCH", "E_GEOM_EMPTY", "E_TWIN_REGISTRATION", "E_PARAM_RANGE"),
-    findings=("GCODE_SOLID_FILL_SHORT", "GCODE_SEAM_MOVED"),
+    findings=("GCODE_LAYER_MISSING", "GCODE_SOLID_FILL_SHORT", "GCODE_SEAM_MOVED"),
     keywords=(
         "compare slices",
         "compare G-code files",
@@ -57,6 +70,9 @@ _TESTS = "tests/ops/gcode/test_compare.py::"
         "seam jump",
         "travel",
         "dropped infill",
+        "lost walls",
+        "lost layers",
+        "truncated file",
         "before after",
     ),
     validated_by=(
@@ -65,6 +81,13 @@ _TESTS = "tests/ops/gcode/test_compare.py::"
         _TESTS + "test_dropped_solid_fill_is_short_and_counted",
         _TESTS + "test_model_names_the_faces_of_moved_seams",
         _TESTS + "test_moved_print_compares_in_the_model_frame",
+        _TESTS + "test_lost_walls_and_infill_fail",
+        _TESTS + "test_infill_that_lies_elsewhere",
+        _TESTS + "test_other_settings_leave_a_doubt",
+        _TESTS + "test_lost_layers_fail",
+        _TESTS + "test_a_part_made_lower_misses_nothing",
+        _TESTS + "test_a_taller_part_lost_no_infill",
+        _TESTS + "test_other_layer_height_is_compared_per_mm",
     ),
     examples=[
         Example(
@@ -83,19 +106,22 @@ def compare(
     max_travel_delta_m: PathLength = 5,
     max_solid_fill_short_layers: int = 0,
 ) -> Result:
-    """Compare two slices: time, travel, filament, solid fill per layer and seams.
+    """Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 
     Args:
         a: earlier toolpath.
         b: new toolpath.
-        model: model of b (names moved seams' faces).
+        model: model of b. Tells a part made lower from lost layers and names moved seams' faces.
         max_time_delta_pct: most extra print time.
         max_travel_delta_m: most extra travel.
-        max_solid_fill_short_layers: most short unchanged layers.
+        max_solid_fill_short_layers: most unchanged layers with less plastic.
 
     Notes:
-        Model frame via plate transforms; unchanged: same outer walls.
+        Layers pair by height. Walls, solid fill and infill are judged where the outline of the layer and of those
+        around it is unchanged; at another layer height solid fill alone, per mm. Not every layer of b judged, or other
+        settings of walls or infill: warn.
     """
+    from cad_for_ai.lib.gcode.beads import section_at
     from cad_for_ai.lib.gcode.compare import SEAM_MOVED_MM
     from cad_for_ai.lib.gcode.compare import compare as compare_toolpaths
     from cad_for_ai.lib.gcode.register import load_mesh, load_toolpath, register
@@ -103,7 +129,12 @@ def compare(
 
     ta = load_toolpath(ctx, a, "a")
     tb = load_toolpath(ctx, b, "b")
-    cmp = compare_toolpaths(ta, tb)
+
+    def material(height_mm: float) -> bool:
+        mesh = load_mesh(ctx, model)
+        return not section_at(mesh, float(mesh.bbox()[0][2]) + height_mm).is_empty()
+
+    cmp = compare_toolpaths(ta, tb, None if model is None else material)
     if cmp.density_assumed:
         ctx.warn("W_ESTIMATE", "no filament density in the files: filament_delta_g uses 1.24 g/cm3")
     moved = cmp.moved
@@ -114,7 +145,7 @@ def compare(
         moved = reg.points(cmp.moved_plate)
         near = wall_faces_near(moved, mesh, 0.8)
         refs = [face_name(mesh, labs[0]) if labs else None for labs in near]
-    changed = cmp.unchanged_layers < cmp.layers_compared or cmp.layers_compared == 0
+    changed = cmp.outlines_changed > 0 or cmp.layers_compared == 0
     if cmp.frame == "plate" and cmp.plate_why and (cmp.seams_moved or changed):
         ctx.warn(
             "W_GCODE_PLATE_FRAME",
@@ -127,19 +158,26 @@ def compare(
         "travel_delta_m": cmp.travel_delta_m,
         "filament_delta_g": cmp.filament_delta_g,
         "retractions_delta": cmp.retractions_delta,
+        "layers_a": cmp.layers_a,
+        "layers_b": cmp.layers_b,
         "layers_compared": cmp.layers_compared,
+        "layers_judged": cmp.judged_layers,
+        "layers_missing": cmp.layers_missing,
+        "layers_added": cmp.layers_added,
+        "settings_changed": None if cmp.settings_changed is None else cmp.settings_changed[:SETTINGS_SHOWN],
         "solid_fill_short_layers": cmp.solid_fill_short_layers,
         "seams_moved": cmp.seams_moved,
         "features": {"cols": ["feature", "delta_mm3", "delta_pct"], "rows": cmp.features},
     }
-    if cmp.unchanged_layers:
+    if cmp.judged_layers:
         solid = Check(
             "gcode.solid_fill_short_layers",
             cmp.solid_fill_short_layers,
             int(max_solid_fill_short_layers),
             "<=",
+            sev="warn" if cmp.settings_changed else "fail",
             tol=0.0,
-            why=f"{cmp.unchanged_layers} unchanged layers",
+            why=f"{cmp.judged_layers} unchanged layers",
         )
     else:  # nothing to compare: say so instead of passing
         solid = Check(
@@ -149,19 +187,33 @@ def compare(
             "<=",
             sev="warn",
             tol=0.0,
-            why="no unchanged layer: solid fill not compared",
+            why="no unchanged layer: plastic not compared",
         )
     checks = [
         Check("gcode.time_delta_pct", cmp.time_delta_pct, float(max_time_delta_pct), "<=", unit="pct", tol=0.0),
         Check("gcode.travel_delta_m", cmp.travel_delta_m, float(max_travel_delta_m), "<=", unit="m", tol=0.0),
+        Check("gcode.layers_missing", cmp.layers_missing, 0, "<=", tol=0.0, why="layers of a that b lacks"),
         solid,
+        Check(
+            "gcode.layers_judged",
+            cmp.judged_layers,
+            cmp.layers_b,
+            ">=",
+            sev="warn",
+            tol=0.0,
+            why="plastic is compared on unchanged layers only",
+        ),
     ]
-    findings = [_short_finding(s) for s in cmp.short]
+    if cmp.settings_changed is not None:
+        why = "with other settings of walls or infill less plastic may be right"
+        checks.append(Check("gcode.settings_changed", len(cmp.settings_changed), 0, "<=", sev="warn", tol=0.0, why=why))
+    findings = [_missing_finding(m, model is not None) for m in cmp.missing]
+    findings += [_short_finding(s, cmp.settings_changed) for s in cmp.short]
     findings += _seam_findings(moved, refs)
     files: dict[str, str] = {}
     with contextlib.suppress(NotImplementedError):
-        lines = ["z_mm,a_mm3,b_mm3,solid_a_mm3,solid_b_mm3,unchanged,seams_moved"]
-        lines += [",".join(f"{v:.6g}" for v in row) for row in cmp.per_layer]
+        lines = ["z_mm,a_mm3,b_mm3,solid_a_mm3,solid_b_mm3,unchanged,seams_moved,state"]
+        lines += [",".join(v if isinstance(v, str) else f"{v:.6g}" for v in row) for row in cmp.per_layer]
         files["per_layer"] = ctx.artifact("per_layer", ("\n".join(lines) + "\n").encode("ascii"), ext="csv")
     return Result(
         data=data,
@@ -180,15 +232,38 @@ def _signed(value: float, digits: int) -> str:
     return f"{0.0:.{digits}f}" if text in (zero, "-" + zero[1:]) else text
 
 
+def _count(n: int, what: str) -> str:
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
+def _names(settings: list[str]) -> str:
+    more = f" and {len(settings) - 2} more" if len(settings) > 2 else ""
+    return ", ".join(settings[:2]) + more
+
+
 def _summary(cmp: Any) -> str:
     parts = []
+    bare = sum(m["layers"] for m in cmp.missing if m["printed"])
+    if cmp.layers_missing > bare:
+        parts.append(f"{cmp.layers_missing - bare} of {_count(cmp.layers_a, 'layer')} missing")
+    if bare:
+        parts.append(f"{_count(bare, 'layer')} without outer walls")
+    if cmp.solid_fill_short_layers:
+        lost = "with less plastic in" if cmp.settings_changed else "lost"
+        kinds = "/".join(sorted({s["what"] for s in cmp.short}))
+        parts.append(f"{_count(cmp.solid_fill_short_layers, 'layer')} {lost} {kinds}")
+    if cmp.settings_changed:
+        parts.append(f"{_names(cmp.settings_changed)} changed")
+    if cmp.layers_added:
+        parts.append(f"{_count(cmp.layers_added, 'layer')} added")
+    if abs(cmp.layer_mm[1] - cmp.layer_mm[0]) > 1e-3:
+        parts.append(f"layer height {cmp.layer_mm[0]:.3g} to {cmp.layer_mm[1]:.3g} mm")
+    if 0 < cmp.judged_layers < cmp.layers_b:
+        parts.append(f"plastic compared on {cmp.judged_layers} of {cmp.layers_b} layers")
     if abs(cmp.travel_delta_m) >= 0.005:
         parts.append(f"travel {_signed(cmp.travel_delta_m, 2)} m")
-    if cmp.solid_fill_short_layers:
-        n = cmp.solid_fill_short_layers
-        parts.append(f"{n} layer{'' if n == 1 else 's'} lost solid infill")
     if cmp.seams_moved:
-        parts.append(f"{cmp.seams_moved} seams moved")
+        parts.append(f"{_count(cmp.seams_moved, 'seam')} moved")
     if abs(cmp.time_delta_pct) >= 0.005:
         parts.append(f"time {_signed(cmp.time_delta_pct, 2)} %")
     if abs(cmp.filament_delta_g) >= 0.005:
@@ -196,21 +271,47 @@ def _summary(cmp: Any) -> str:
     head = ", ".join(parts) if parts else "no change"
     if cmp.layers_compared == 0:
         head += "; no layer at a matching height"
-    elif cmp.unchanged_layers == 0:
-        head += "; no unchanged layer: solid fill not compared"
+    elif cmp.judged_layers == 0:
+        head += "; no unchanged layer: plastic not compared"
     return head
 
 
-def _short_finding(s: dict[str, float]) -> Finding:
+def _missing_finding(m: dict[str, Any], model_known: bool) -> Finding:
+    low, high = m["z_mm"]
+    if m["printed"]:
+        hint = "b prints these layers without an outer wall: slice again and compare"
+    elif model_known:
+        hint = "b prints nothing here, but its model has material: a truncated file or dropped layers?"
+    else:
+        hint = "b prints nothing here: a truncated file? Pass model= of b if the part was made lower"
+    return Finding(
+        "GCODE_LAYER_MISSING",
+        "fail",
+        at=(m["x_mm"], m["y_mm"], (low + high) / 2.0),
+        value=float(m["layers"]),
+        size=float(m["layers"]),
+        limit=0.0,
+        unit="count",
+        z_mm=(low, high),
+        hint=hint,
+    )
+
+
+def _short_finding(s: dict[str, Any], changed: list[str] | None) -> Finding:
+    hint = f"{s['what']} missing on an unchanged layer: slice again and compare"
+    if changed:
+        hint = f"less plastic in {s['what']} than in a: the changed settings (settings_changed) may explain it"
+    elif changed is None:
+        hint = f"{s['what']} missing on an unchanged layer, or other settings: the files name none"
     return Finding(
         "GCODE_SOLID_FILL_SHORT",
-        "fail",
+        "warn" if changed else "fail",
         at=(s["x_mm"], s["y_mm"], s["z_mm"]),
         value=s["delta_mm3"],
-        size=s["delta_mm3"],
+        size=-s["delta_mm3"],
         unit="mm3",
         z_mm=(s["z_mm"], s["z_mm"]),
-        hint="solid infill missing on an unchanged layer: slice again and compare",
+        hint=hint,
     )
 
 

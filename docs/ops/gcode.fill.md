@@ -31,8 +31,9 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Registers first. Judged: layers without sparse infill or bridges, and layers never printed (ratio 0).
-Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
-reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
+Reasons: first_layer, shell, narrow (under two line widths), face (the model has one in the middle of the
+layer). files.per_layer: every layer, with exclusion reasons. Verdict incomplete when no layer contributes to
+the minimum. Missing layers count as zero fill.
 
 [Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 

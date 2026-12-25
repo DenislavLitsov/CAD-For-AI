@@ -6056,10 +6056,24 @@
             5
           ],
           [
+            "gcode.layers_missing",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
             "gcode.solid_fill_short_layers",
             "pass",
             0,
             0,
+            0
+          ],
+          [
+            "gcode.layers_judged",
+            "pass",
+            10,
+            10,
             0
           ]
         ]
@@ -6095,9 +6109,15 @@
           ]
         },
         "filament_delta_g": 0,
+        "layers_a": 10,
+        "layers_added": 0,
+        "layers_b": 10,
         "layers_compared": 10,
+        "layers_judged": 10,
+        "layers_missing": 0,
         "retractions_delta": 0,
         "seams_moved": 0,
+        "settings_changed": null,
         "solid_fill_short_layers": 0,
         "time_a_s": 339.2,
         "time_b_s": 339.2,
@@ -6182,7 +6202,7 @@
             "limit": 0.9,
             "ref": "bodies()",
             "sev": "fail",
-            "size": 0.5188,
+            "size": 0.3812,
             "unit": "ratio",
             "value": 0.5188
           },
@@ -6339,17 +6359,20 @@
             "a",
             "b",
             "min_gap_mm",
-            "layer"
+            "layer",
+            "empty_layers"
           ],
           "rows": [
             [
               "box_a",
               "box_b",
               0.5,
-              0
+              0,
+              null
             ]
           ]
-        }
+        },
+        "touching_pairs": 0
       },
       "method": "toolpath",
       "ok": true,
@@ -13303,6 +13326,24 @@
         "abs_mm": 0.1,
         "rel": 1e-06
       },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "slice.unprinted_mm3",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
       "data": {
         "compared_to": null,
         "config_hash": "7a3a95eefecaf560",
@@ -13345,7 +13386,8 @@
         "settings_match": true,
         "settings_unreported": 0,
         "slicer_version": "2.4.2",
-        "time_s": 4532
+        "time_s": 4532,
+        "unprinted_mm3": 0
       },
       "files": {
         "gcode": ".cadforai/out/r-<id>-plate.gcode",
@@ -13362,7 +13404,8 @@
       ],
       "ok": true,
       "op": "slice.run@1.1.0",
-      "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
+      "summary": "PASS 100 layers, 1h 15m, 9.94 g (orca 2.4.2)",
+      "verdict": "pass"
     },
     "example_key": "31397543ee119507db645b9abdfe27841eb3d8ac14d8f6c1de0b64c00ae795be"
   },

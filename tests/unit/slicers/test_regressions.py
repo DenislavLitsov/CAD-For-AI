@@ -7,7 +7,6 @@ a case cannot point tools.<name> at a recording); the live runs are in test_live
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 import re
@@ -16,14 +15,15 @@ from pathlib import Path
 from typing import Any
 
 import manifold3d as m3d
-import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.resources import load_json
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, FEATURES, ToolpathModel
+from cad_for_ai.kernel.toolpath import ToolpathModel
+from cad_for_ai.lib.gcode import synth
+from cad_for_ai.lib.gcode.unprinted import Unprinted
 from cad_for_ai.lib.slicers.quirks import version_from_header
 from cad_for_ai.testing import call, envelope, stub_op
 from cad_for_ai.testing.contract import load_cases, run_case
@@ -43,22 +43,16 @@ def _replay(case: dict[str, Any], ws: Any) -> None:
     assert outcome.status == "pass", outcome.failures
 
 
-def _walls(x0: float, y0: float, x1: float, y1: float, height: float) -> ToolpathModel:
-    """Outer-wall loops 0.21 mm (half the generic 0.42 mm outer line) inside a footprint, one per 0.2 mm layer."""
-    rows: dict[str, list[float]] = {c: [] for c in (*COLUMNS, *FDM_COLUMNS)}
-    a0, b0, a1, b1 = x0 + 0.21, y0 + 0.21, x1 - 0.21, y1 - 0.21
-    for layer in range(round(height / 0.2)):
-        z = 0.2 * (layer + 1)
-        corners = [(a0, b0), (a1, b0), (a1, b1), (a0, b1), (a0, b0)]
-        for (p, q), (r, s) in itertools.pairwise(corners):
-            for key, value in (
-                ("layer", layer), ("x0_mm", p), ("y0_mm", q), ("x1_mm", r), ("y1_mm", s), ("z0_mm", z),
-                ("z1_mm", z), ("feature", FEATURES.index("outer_wall")), ("run", layer), ("object", 0),
-                ("feed_mm_s", 40.0), ("kind", 1), ("e_mm3", 0.02 * math.hypot(r - p, s - q)), ("width_mm", 0.42),
-                ("height_mm", 0.2),
-            ):  # fmt: skip
-                rows[key].append(value)
-    return ToolpathModel(cols={k: np.asarray(v) for k, v in rows.items()}, header={"process": "fdm"})
+def _printed(mesh: MeshModel) -> ToolpathModel:
+    """The toolpath of a solid print of a mesh where it stands, one layer per 0.2 mm, its lines as wide as the generic
+    outer wall (0.42 mm)."""
+    return synth.toolpath_of(synth.mesh_print(mesh, w_mm=0.42))
+
+
+def _box(x: float, y: float, z: float, turn_deg: float = 0.0) -> MeshModel:
+    """A box on the plate, its footprint centred at (110, 110)."""
+    solid = m3d.Manifold.cube((x, y, z)).translate((-x / 2, -y / 2, 0)).rotate((0, 0, turn_deg))
+    return MeshModel.from_manifold(solid.translate((110, 110, 0)), feature="box")
 
 
 def _reader(tp: ToolpathModel, layers: int) -> Callable[..., Result]:
@@ -113,7 +107,9 @@ def _comb_fill(path: Path) -> Callable[..., dict[str, Any]]:
     return fill
 
 
-COMB_WALLS = _walls(95, 103, 125, 117, 6)  # the comb's footprint centred at (110, 110), as recorded
+def _recorded(name: str) -> ToolpathModel:
+    """The toolpath of a recorded G-code file."""
+    return synth.toolpath_of((DATA / name).read_text(encoding="utf-8"))
 
 
 def test_every_quirk_has_its_case() -> None:
@@ -149,7 +145,7 @@ def test_r_slice_0002_exit_minus_24(fake_slicer: Callable[..., Path]) -> None:
     record = json.loads((DATA / "orca242_minus24.json").read_text(encoding="utf-8"))
     assert record["returncode"] == 4294967272 and record["outputs"] == []
     fake_slicer(exit=-24, no_output=True, log=record["log"], probe_ok=True)
-    with stub_op("gcode.read", fn=_reader(_walls(105, 105, 115, 115, 10), 50)), pytest.raises(CadError) as info:
+    with stub_op("gcode.read", fn=_reader(_printed(_box(10, 10, 10)), 50)), pytest.raises(CadError) as info:
         call("slice.run", model="fixture:cube", compare_to="none")
     assert info.value.code == "E_TOOL_FAILED" and info.value.fix == "let slice.run write the 3MF"
     assert "File Version 2.5.0.0 not supported" in info.value.msg
@@ -160,7 +156,7 @@ def test_r_slice_0002_fix_and_settings(fake_slicer: Callable[..., Path], tmp_pat
     the cube read from the recorded tagless 3MF, and fixture:cube, through slice.run writes projects that carry the
     tag and Metadata/project_settings.config, so both slice: 10 mm / 0.2 mm = 50 layers."""
     fake_slicer(check_tag=True, record=str(tmp_path / "rec"))
-    cube = _walls(105, 105, 115, 115, 10)
+    cube = _printed(_box(10, 10, 10))
     with stub_op("gcode.read", fn=_reader(cube, 50)), stub_op("gcode.fill"):
         tagless = call("slice.run", model=(DATA / "orca_no_version_tag.3mf").as_posix(), compare_to="none")
         plain = call("slice.run", model="fixture:cube", compare_to="none")
@@ -179,12 +175,12 @@ def test_r_slice_0003_dropout_caught_by_the_fill_guard(fake_slicer: Callable[...
     """R-slice-0003, fill-guard half, with gcode.fill measuring the recorded files: the good comb slice passes (its
     ribs read 0.9535 of their 90 mm2 x 0.2 mm section, above the prediction 0.98 x (1 - 0.1125 x 78/90) = 0.8845:
     bead edges lose width along the 78 mm outline), and the dropout, whose layers z 3.0 and 3.2 lost their internal
-    solid infill (0.590 of the section), raises E_SLICE_FILL_GUARD naming both: the ribs are 3 mm wide (no
-    narrow-region reason) and no section changes near z 3 (no shell reason)."""
+    solid infill (0.590 of the section, 10.6 of 18 mm3), raises E_SLICE_FILL_GUARD naming both: the inside of a rib is
+    11 mm2, and the file fills insides under 15 mm2 solid, so it may not be empty."""
     comb = _comb()
     fake_slicer(gcode=str(DATA / "orca242_comb.gcode"))
     with (
-        stub_op("gcode.read", fn=_reader(COMB_WALLS, 30)),
+        stub_op("gcode.read", fn=_reader(_recorded("orca242_comb.gcode"), 30)),
         stub_op("gcode.fill", fn=_comb_fill(DATA / "orca242_comb.gcode")),
     ):
         good = call("slice.run", model=comb, compare_to="none")
@@ -192,19 +188,23 @@ def test_r_slice_0003_dropout_caught_by_the_fill_guard(fake_slicer: Callable[...
     fake_slicer(gcode=str(DATA / "orca242_comb_dropout.gcode"))
     dropout = DATA / "orca242_comb_dropout.gcode"
     with (
-        stub_op("gcode.read", fn=_reader(COMB_WALLS, 30)),
+        stub_op("gcode.read", fn=_reader(_recorded(dropout.name), 30)),
         stub_op("gcode.fill", fn=_comb_fill(dropout)),
         pytest.raises(CadError) as info,
     ):
         call("slice.run", model=comb, compare_to="none")
     assert info.value.code == "E_SLICE_FILL_GUARD" and info.value.msg.startswith("2 layer(s)")
-    assert "z 3 mm 0.590 of 0.90" in info.value.msg and "z 3.2 mm 0.590 of 0.90" in info.value.msg
+    assert "z 3 mm 10.6 of 16.0 mm3" in info.value.msg and "z 3.2 mm 10.6 of 16.0 mm3" in info.value.msg
 
 
-def test_r_slice_0003_dropout_caught_by_the_comparison(fake_slicer: Callable[..., Path]) -> None:
-    """R-slice-0003 replayed, comparison half: the good comb slice first, then the dropout with gcode.fill seeing
-    nothing (as if the guard missed it): the comparison with the last slice (gcode.compare stubbed with the 2
-    layers whose internal solid infill shrank between the recorded files) fails slice.run and says so."""
+def test_r_slice_0003_dropout_caught_by_the_comparison(
+    fake_slicer: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-slice-0003 replayed, comparison half: the good comb slice first, then the dropout with gcode.fill and the
+    comparison with the model seeing nothing (as if the guard missed it): the comparison with the last slice
+    (gcode.compare stubbed with the 2 layers whose internal solid infill shrank between the recorded files) fails
+    slice.run and says so."""
+    monkeypatch.setattr("cad_for_ai.lib.gcode.unprinted.unprinted", lambda *args, **kwargs: Unprinted())
     good = _layer_e(DATA / "orca242_comb.gcode", "Internal solid infill")
     bad = _layer_e(DATA / "orca242_comb_dropout.gcode", "Internal solid infill")
     short = sum(1 for z in good if bad.get(z, 0.0) < good[z] - 1e-9)
@@ -217,14 +217,13 @@ def test_r_slice_0003_dropout_caught_by_the_comparison(fake_slicer: Callable[...
         stub_op("gcode.compare", returns={"solid_fill_short_layers": short, "travel_delta_m": 0.0}, checks=[check]),
     ):
         fake_slicer(gcode=str(DATA / "orca242_comb.gcode"))
-        with stub_op("gcode.read", fn=_reader(COMB_WALLS, 30)):
+        with stub_op("gcode.read", fn=_reader(_recorded("orca242_comb.gcode"), 30)):
             first = envelope("slice.run", model=comb)
         fake_slicer(gcode=str(DATA / "orca242_comb_dropout.gcode"))
-        moved = _walls(95.01, 103, 125.01, 117, 6)  # a different toolpath version
-        with stub_op("gcode.read", fn=_reader(moved, 30)):
+        with stub_op("gcode.read", fn=_reader(_recorded("orca242_comb_dropout.gcode"), 30)):
             second = envelope("slice.run", model=comb)
-    assert first.get("verdict") is None and second["verdict"] == "fail"
-    assert "2 layers short of solid fill" in second["summary"]
+    assert first["verdict"] == "pass" and second["verdict"] == "fail"
+    assert "2 layers short of plastic" in second["summary"]
 
 
 def test_r_slice_0006_rotation_kept(fake_slicer: Callable[..., Path], tmp_path: Path) -> None:
@@ -232,10 +231,8 @@ def test_r_slice_0006_rotation_kept(fake_slicer: Callable[..., Path], tmp_path: 
     rotation_deg 0 and reads the walls where they belong (placement offset 0 within 0.1 mm) inside the placed
     footprint (110 +- 19.82, 110 +- 14.33)."""
     fake_slicer(record=str(tmp_path / "rec"))
-    c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
-    hx, hy = (40 * c + 10 * s) / 2, (40 * s + 10 * c) / 2
     with (
-        stub_op("gcode.read", fn=_reader(_walls(110 - hx, 110 - hy, 110 + hx, 110 + hy, 6), 30)),
+        stub_op("gcode.read", fn=_reader(_printed(_box(40, 10, 6, 30)), 30)),
         stub_op("gcode.fill"),
     ):
         res = call("slice.run", model=(DATA / "orca_bar30.3mf").as_posix(), compare_to="none")

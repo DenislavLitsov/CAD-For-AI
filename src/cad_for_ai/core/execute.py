@@ -1654,7 +1654,11 @@ def _clean_data(data: Mapping[str, Any], ctx: Ctx) -> dict[str, Any]:
 
 
 def _cluster_findings(findings: list[Any], radius_mm: float = 2.0) -> list[Any]:
-    """Merge findings of the same code, severity and ref whose spots lie within radius_mm (union-find)."""
+    """Merge findings of the same code, severity and ref whose spots lie within radius_mm (union-find). The spot
+    with the largest size is the worst and gives the finding its place, value and hint; extent and heights span all.
+    Sizes add up, except ratios: there the worst spot's counts."""
+    from cad_for_ai.core.errors import size_unit
+
     if len(findings) < 2 or len(findings) > 2000:
         return findings
     parent = list(range(len(findings)))
@@ -1692,12 +1696,15 @@ def _cluster_findings(findings: list[Any], radius_mm: float = 2.0) -> list[Any]:
         lo = tuple(min(p[k] for p in points) for k in range(3))
         hi = tuple(max(p[k] for p in points) for k in range(3))
         sizes = [f.size for f in members if f.size is not None]
+        heights = [z for f in members if f.z_mm is not None for z in f.z_mm]
+        total = max if size_unit(worst.code, worst.unit, worst.value) == "ratio" else sum
         out.append(
             dataclasses.replace(
                 worst,
                 count=sum(f.count for f in members),
-                size=sum(sizes) if sizes else None,
+                size=total(sizes) if sizes else None,
                 extent=(*lo, *hi),
+                z_mm=(min(heights), max(heights)) if heights else None,
             )
         )
     return out

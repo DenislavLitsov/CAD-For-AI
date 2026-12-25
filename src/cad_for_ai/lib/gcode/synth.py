@@ -10,7 +10,7 @@ their rounded sides touch), and an outer wall's centre line lies w / 2 inside th
 Prints (each returns G-code text; the model frame is the frame of the matching core fixture, the toolpath frame
 is the plate, at_mm away, unless shift_mm moves it): box_print (fixture box), two_box_print (fixture two_boxes),
 pillars_print (four pillars, the seam-jump pair), bar_zone_print (a bar with a modifier zone), ngon_print (fixture
-cylinder with segments=n). Fixtures (kernel toolpath): gcode_box, gcode_joint, gcode_pillars, gcode_zone_bar,
+cylinder with segments=n), mesh_print (any mesh, where it stands). Fixtures (kernel toolpath): gcode_box, gcode_joint, gcode_pillars, gcode_zone_bar,
 gcode_neck, gcode_square_loop.
 """
 
@@ -24,6 +24,7 @@ import numpy as np
 
 from cad_for_ai.kernel.fixtures import fixture
 from cad_for_ai.kernel.toolpath import ToolpathModel
+from cad_for_ai.lib.gcode.beads import inset, section_at
 from cad_for_ai.lib.gcode.parse import SQUASH, parse_text
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "bead_area",
     "box_print",
     "hatch_rect",
+    "mesh_print",
     "ngon_loop",
     "ngon_print",
     "pillars_print",
@@ -437,6 +439,38 @@ def ngon_print(
                 break
             g.path(ngon_loop(cx, cy, r_mm, n, d, start_k), "outer_wall" if i == 0 else "inner_wall", w_mm, h_mm)
         g.stop_object("neck", 0)
+    return g.text()
+
+
+def mesh_print(
+    mesh: Any,
+    *,
+    w_mm: float = 0.45,
+    h_mm: float = 0.2,
+    loops: int | None = None,
+    slicer: str = "CadForAI-synth 1.0",
+    settings: dict[str, Any] | None = None,
+) -> str:
+    """Any mesh, printed where it stands (place it on the bed first): per layer its section at mid-height, filled with
+    concentric loops one stadium spacing apart (loops: at most so many). As with classic walls, nothing is printed
+    where the model is thinner than a line."""
+    g = GcodeWriter(slicer=slicer, settings=settings)
+    (_, _, z0), (_, _, z1) = mesh.bbox()
+    s = spacing(w_mm, h_mm)
+    for k in range(max(1, round((z1 - z0) / h_mm))):
+        g.layer(round((k + 1) * h_mm, 6), h_mm)
+        g.object("part", 0)
+        section = section_at(mesh, z0 + (k + 0.5) * h_mm)
+        i = 0
+        while loops is None or i < loops:
+            rings = inset(section, w_mm / 2.0 + i * s).to_polygons()
+            if not len(rings):
+                break
+            for ring in rings:
+                feature = "outer_wall" if i == 0 else "inner_wall" if i == 1 else "solid_infill"
+                g.path(np.vstack([ring, ring[:1]]), feature, w_mm, h_mm)
+            i += 1
+        g.stop_object("part", 0)
     return g.text()
 
 

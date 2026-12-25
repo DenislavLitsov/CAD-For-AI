@@ -23,7 +23,7 @@ Read the measurements and findings in the result.
 | `wall_residual_mm` | mm | scalar | RMS of the outer walls from the model outline inset by w/2 |
 | `extruded_vs_model_min_ratio` | ratio | scalar | gcode.fill min_ratio (judged layers, no reason) |
 | `zones` | table | table | per zone: zone fill_min_ratio along_min_ratio bare_spot_max_mm layers |
-| `min_bead_gap_mm` | mm | scalar | smallest bead gap between parts (null: one body) |
+| `min_bead_gap_mm` | mm | scalar | smallest bead gap between parts, 0 where one is printed on the other (null: none near, or they touch in the model) |
 | `seams_on_tagged_faces` | count | scalar | seams on the faces of no_seam intents |
 
 ## Interpretation
@@ -31,7 +31,7 @@ Read the measurements and findings in the result.
 One registration (E_TWIN_REGISTRATION over 0.05 mm), then gcode.fill (min ratio 0.95), gcode.coverage
 per zone, gcode.gaps (0.25 mm) and gcode.seams (0.8 mm) on it; their checks and findings together.
 
-[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`, `GCODE_ZONE_FILL`, `GCODE_ZONE_ACROSS`, `GCODE_BARE_SPOT`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_SEAM_ON_FACE`.
+[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`, `GCODE_ZONE_FILL`, `GCODE_ZONE_ACROSS`, `GCODE_BARE_SPOT`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_BODIES_TOUCH`, `GCODE_SEAM_ON_FACE`.
 
 ## Example 1
 
@@ -130,6 +130,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_twin.py::test_twin_of_a_clean_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_no_solid_layers_is_incomplete`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_with_zone_intent_gap_and_no_seam`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
+- [`tests/ops/gcode/test_gaps.py::test_parts_printed_on_each_other_are_fused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_raises_on_a_wrong_model`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_without_placement_or_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 

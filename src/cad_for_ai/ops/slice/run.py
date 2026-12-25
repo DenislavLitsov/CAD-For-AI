@@ -13,10 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError, register_error
+from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.extensions import SliceJob, Zone
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Check, Result, apply_status, check_tol, derive_verdict
+from cad_for_ai.core.render import shortened
+from cad_for_ai.core.result import Check, Finding, Result, apply_status, check_tol, derive_verdict
 from cad_for_ai.core.types import Angle, AsmIn, MeshIn, Point2, ProfileRef, Range, ResultRef, Time, Unit
 from cad_for_ai.lib.slicers import orca, prusa  # noqa: F401 - registers the slicer adapters (tools)
 from cad_for_ai.lib.slicers.base import (
@@ -32,19 +33,19 @@ from cad_for_ai.lib.slicers.quirks import (
     ALL_JUDGED,
     BOUNDS_MARGIN_MM,
     CODES,
-    FILL_TOL,
     LayerGeometry,
     bounds_excess,
     extrusion_bounds,
     fill_guard,
     layer_geometry,
-    layer_lift,
     registration_offset,
     version_tested,
 )
 
 if TYPE_CHECKING:
     import numpy as np
+
+    from cad_for_ai.lib.gcode.unprinted import Region, Short, Unprinted
 
 for _code in (
     "E_SLICE_FILL_GUARD",
@@ -54,6 +55,11 @@ for _code in (
     "W_SLICE_BASELINE_LOST",
 ):
     register_error(_code, **CODES[_code])
+register_finding(
+    "SLICE_NOT_PRINTED",
+    unit="mm3",
+    doc="a piece of the model that the slicer left out, where the model is under two lines thick (size: its volume)",
+)
 _LOST = ("E_REF_NOT_FOUND", "E_REF_STALE", "E_MODEL_LOAD")
 _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
 
@@ -85,6 +91,11 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
             "ratio", "lowest measured fill without geometry exceptions, null when unavailable", priority=0
         ),
         "fill_layer_reasons": Metric("table", "reasons and counts for excluded layers and exceptions", "table", 2),
+        "unprinted_mm3": Metric(
+            "mm3",
+            "model volume left out, under two lines thick (findings: where), null when a setting changes the outlines",
+            priority=0,
+        ),
         "settings_match": Metric("bool", "settings agree with the G-code, null when evidence is incomplete"),
         "settings_unreported": Metric("count", "requested keys absent from the G-code settings block"),
         "settings_different": Metric("count", "reported values differing from the effective configuration"),
@@ -112,6 +123,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "E_SCHEMA_INVALID",
         "E_TIMEOUT",
     ),
+    findings=("SLICE_NOT_PRINTED", "GCODE_LOW_FILL", "GCODE_HIGH_FILL"),
     keywords=(
         "slice",
         "slicer",
@@ -123,6 +135,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "modifier zones",
         "support blockers",
         "compare slices",
+        "missing parts",
     ),
     validated_by=(
         "tests/ops/slice/test_run.py::test_argv_and_project",
@@ -130,7 +143,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "tests/ops/slice/test_run.py::test_second_slice_compares_with_first",
         "tests/ops/slice/test_run.py::test_compare_to_none_skips",
         "tests/ops/slice/test_run.py::test_fill_guard_first_layer_ignored",
-        "tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises",
+        "tests/ops/slice/test_run.py::test_a_layer_with_narrow_gaps_is_judged_by_the_others",
         "tests/ops/slice/test_run.py::test_two_models_arranged",
         "tests/ops/slice/test_run.py::test_zones_become_modifier_parts",
         "tests/ops/slice/test_run.py::test_support_blockers_follow_parent",
@@ -148,6 +161,12 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s",
         "tests/ops/slice/test_run.py::test_settings_read_otherwise_warn",
         "tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence",
+        "tests/ops/slice/test_run.py::test_lost_layers_are_refused",
+        "tests/ops/slice/test_run.py::test_a_missing_part_of_a_plate_is_refused",
+        "tests/ops/slice/test_run.py::test_a_fin_that_is_not_printed_fails",
+        "tests/ops/slice/test_run.py::test_a_layer_that_lost_lines_is_refused",
+        "tests/ops/slice/test_run.py::test_a_small_loss_warns",
+        "tests/ops/slice/test_run.py::test_pointed_parts_lose_only_their_tip",
         "tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes",
     ),
     examples=[
@@ -203,9 +222,11 @@ def run(
         support_blockers: print.support_blocker zone references for one source model.
 
     Notes:
-        The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
-        and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
-        The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
+        Compares every layer of the model with the G-code. A lost layer or part, or less than nine tenths of the least
+        plastic of a right layer, stops the call. A smaller loss warns (GCODE_LOW_FILL): compare two runs. Some lost
+        infill shows only against a good slice (compare_to). Places too thin for the slicer fail; tips, dots, strips of
+        one layer warn. Missing evidence for a requested check gives incomplete. files.per_layer: fill ratios. Never
+        contacts a printer.
     """
     printer_p, material_p = ctx.profile(printer), ctx.profile(material)
     require_fdm(printer, printer_p, material, material_p)
@@ -339,6 +360,8 @@ def run(
         outer_mm=layer["outer_mm"],
         foot_mm=layer["foot_mm"],
     )
+    from cad_for_ai.lib.gcode.beads import beads_of, stands_at
+
     lo, hi = combined.bbox()
     tp_bounds = extrusion_bounds(toolpath)
     if tp_bounds is None:
@@ -348,7 +371,7 @@ def run(
             "check the model is a closed solid inside the printable area (io.info, mesh.repair)",
             log=files["log"],
         )
-    lift = layer_lift(tp_bounds, geom)  # a raft raises the model's layers
+    lift = stands_at(toolpath, beads_of(toolpath))  # a raft or the printer's z offset moves the model's layers
     excess = bounds_excess(tp_bounds, (lo, hi), lift)
     if excess > BOUNDS_MARGIN_MM:
         raise CadError(
@@ -360,9 +383,43 @@ def run(
         )
     offset = registration_offset(tp_bounds, (lo, hi), geom.inset_bounds, layer["outer_mm"])
     flow = adapter.flow(cfg)
+    names = [_name(r, i) for i, r in enumerate(object_refs)]
     ctx.progress(0.75, "fill guard")
-    filling = _fill_guard(ctx, toolpath, for_gcode, geom, layer, float(flow["product"]), lift, files)
-    checks: list[Check] = []
+    gone = _against_model(
+        toolpath,
+        meshes[0] if len(matrices) == 1 else combined,
+        matrices[0] if len(matrices) == 1 else None,
+        tp_bounds,
+        geom,
+        offset,
+        zone_list,
+        flow=float(flow["product"]),
+        first_inset_mm=layer["foot_mm"],
+    )
+    parts = list(zip(names, placed)) if len(placed) > 1 else []
+    filling, findings, short = _fill_guard(
+        ctx, toolpath, for_gcode, geom, layer, float(flow["product"]), lift, files, gone
+    )
+    _refuse_lost(gone, short, parts, files)
+    findings += [_doubt(r, parts) for r in gone.places(short)[:5]]
+    thin = [r for r in gone.regions if not r.solid]
+    findings += [_not_printed(r, layer["outer_mm"], toolpath, parts, overrides) for r in thin]
+    why = "every layer of the model against the G-code"
+    if gone.other_shape:
+        why = f"not compared: {gone.other_shape} changes the outlines"
+    filling["unprinted_mm3"] = None if gone.other_shape else float(sum(r.volume_mm3 for r in thin))
+    checks = [
+        Check(
+            "slice.unprinted_mm3",
+            filling["unprinted_mm3"],
+            0.0,
+            "<=",
+            "mm3",
+            sev="warn" if gone.other_shape or all(r.minor for r in thin) else "fail",
+            tol=0.0,
+            why=why,
+        )
+    ]
     missing = []
     if min_fill_ratio is not None:
         if filling["fill_min_ratio"] is None:
@@ -424,8 +481,8 @@ def run(
     layers = int(layer_count) if layer_count and layer_count.is_integer() else None
     time_s = _positive(stats.get("time_s")) or _positive(read.data.get("time_s"))
     objects = [
-        [_name(r, i), float(xy[0]), float(xy[1]), float(rot), float(mesh.volume_mm3())]
-        for i, (r, (xy, rot), mesh) in enumerate(zip(object_refs, spots, placed))
+        [name, float(xy[0]), float(xy[1]), float(rot), float(mesh.volume_mm3())]
+        for name, (xy, rot), mesh in zip(names, spots, placed)
     ]
     result_data = {
         "time_s": time_s,
@@ -447,7 +504,7 @@ def run(
     accuracy = {"abs_mm": 0.1, "rel": 1e-6}
     for c in checks:
         apply_status(c, accuracy)
-    verdict = derive_verdict(checks, [], "incomplete" if missing else None)
+    verdict = derive_verdict(checks, findings, "incomplete" if missing else None)
     head = ", ".join(
         (
             f"{layers} layers" if layers else "layers unknown",
@@ -457,7 +514,9 @@ def run(
     )
     if verdict:
         head = f"{verdict.upper()} {head}"
-    summary = f"{head} ({slicer} {version})" + (f"; {summary_tail}" if summary_tail else "")
+    not_there = f"outlines not compared: {gone.other_shape}" if gone.other_shape else _missing_text(thin)
+    doubt = f"{len(short)} layer(s) may lack lines: {_span(gone.places(short))}" if short else ""
+    summary = "; ".join(t for t in (f"{head} ({slicer} {version})", not_there, doubt, summary_tail) if t)
     entry = {
         "model": refs[0] if len(refs) == 1 and isinstance(refs[0], str) else key.split("|", 1)[0],
         "toolpath": tp_ref,
@@ -476,6 +535,7 @@ def run(
     return Result(
         data=result_data,
         checks=checks,
+        findings=findings,
         models={"toolpath": tp_ref},
         files=files,
         verdict=verdict,
@@ -814,6 +874,147 @@ def _filament_mm3(read: Result, stats: dict[str, Any]) -> float | None:
     return _positive(cm3 * 1000.0) if cm3 else None
 
 
+def _against_model(
+    toolpath: Any,
+    mesh: Any,
+    matrix: np.ndarray | None,
+    bounds: tuple[Any, Any],
+    geom: LayerGeometry,
+    offset: tuple[float, float],
+    zones: list[Zone],
+    **known: float,
+) -> Unprinted:
+    """Every layer of a model against the toolpath (lib/gcode/unprinted.py). matrix: model -> plate (None: the mesh
+    stands on the plate). A print that was moved as a whole is compared where it lies; when its walls span less than
+    the model's do, pieces at its ends are missing, and the offset only measures these."""
+    import numpy as np
+
+    from cad_for_ai.lib.gcode.unprinted import unprinted
+
+    to_model = np.eye(4) if matrix is None else np.linalg.inv(matrix)
+    if geom.inset_bounds is not None:
+        spans = [np.subtract(high[:2], low[:2]) for low, high in (bounds, geom.inset_bounds)]
+        if np.abs(spans[0] - spans[1]).max() < 0.05:
+            to_model[:2, 3] -= to_model[:2, :2] @ np.asarray(offset)
+    walls = [int(z.walls) for z in zones if z.walls is not None]
+    return unprinted(toolpath, mesh, to_model, walls=min(walls, default=None), **known)
+
+
+def _part_at(at: tuple[float, float, float], parts: list[tuple[str, Any]]) -> str:
+    """The name of the part of a plate that holds a point; "" for a single model."""
+    for name, mesh in parts:
+        low, high = mesh.bbox()
+        if all(a - 0.01 <= p <= b + 0.01 for a, p, b in zip(low, at, high)):
+            return name
+    return ""
+
+
+def _span(regions: list[Region]) -> str:
+    """The heights of some regions: "z 2 to 9.8 mm"."""
+    low, high = min(r.z_mm[0] for r in regions), max(r.z_mm[1] for r in regions)
+    return f"z {round(low, 2):g} to {round(high, 2):g} mm"
+
+
+def _not_printed(
+    region: Region, line_mm: float, toolpath: Any, parts: list[tuple[str, Any]], overrides: Mapping[str, Any]
+) -> Finding:
+    """The finding of a piece that is thinner than the slicer prints. Its fix adds one setting to the overrides."""
+    settings = toolpath.header.get("settings") or {}
+    generator = next((k for k in ("wall_generator", "perimeter_generator") if settings.get(k) == "classic"), None)
+    name = _part_at(region.at, parts)
+    width = f"{region.width_mm:.2g} mm"
+    if region.tip:
+        hint = f"the print ends here, {width} wide: too thin for {line_mm:g} mm lines"
+    elif region.width_mm >= 2.0 * line_mm:
+        hint = f"one layer of a spot {width} wide is missing: slice again"
+    elif region.layers == 1 and region.width_mm < line_mm:
+        hint = f"a strip {width} wide on one layer only: too thin for {line_mm:g} mm lines"
+    elif region.gap:
+        layers = "one layer" if region.layers == 1 else f"{region.layers} layers"
+        hint = f"{layers} skipped, printed below and above; {width} thick: slice again or make it {2 * line_mm:.2g} mm"
+    elif region.width_mm >= 1.25 * line_mm:
+        hint = f"{width} thick, wide enough for one {line_mm:g} mm line: slice again or make it {2 * line_mm:.2g} mm"
+    else:
+        hint = f"{width} thick, under two {line_mm:g} mm lines: make it {2 * line_mm:.2g} mm"
+    hint = f"{name}: {hint}" if name else hint
+    other = f", or set {generator}=arachne"
+    if generator and len(hint) + len(other) <= 100:
+        hint += other
+    return Finding(
+        "SLICE_NOT_PRINTED",
+        "warn" if region.minor else "fail",
+        at=region.at,
+        unit="mm3",
+        size=region.volume_mm3,
+        z_mm=region.z_mm,
+        hint=shortened(hint, 100),
+        fix={"param": "overrides", "value": {**(overrides or {}), generator: "arachne"}} if generator else None,
+    )
+
+
+def _doubt(region: Region, parts: list[tuple[str, Any]]) -> Finding:
+    """The finding of a place that holds a little less plastic than it needs. A second run shows whether lines were lost."""
+    name = _part_at(region.at, parts)
+    layers = "one layer" if region.layers == 1 else f"{region.layers} layers"
+    hint = f"{layers} may lack lines, or a narrow inside stays empty: compare two runs (runs=2)"
+    return Finding(
+        "GCODE_LOW_FILL",
+        "warn",
+        at=region.at,
+        unit="mm3",
+        size=region.volume_mm3,
+        z_mm=region.z_mm,
+        hint=shortened(f"{name}: {hint}" if name else hint, 100),
+        fix={"param": "runs", "value": 2},
+    )
+
+
+def _missing_text(thin: list[Region]) -> str:
+    """The summary's words for what is not printed."""
+    if not thin:
+        return ""
+    if all(r.tip for r in thin) and all(r.minor for r in thin):
+        return f"tip not printed: {_span(thin)}"
+    width = min(r.width_mm for r in thin)
+    return f"{sum(r.volume_mm3 for r in thin):.3g} mm3 not printed: {width:.2g} mm thick, {_span(thin)}"
+
+
+def _refuse_lost(gone: Unprinted, short: list[Short], parts: list[tuple[str, Any]], files: dict[str, str]) -> None:
+    """Raise for what is certain: layers above the model, missing pieces that are wide enough to print, and layers that
+    lost lines."""
+    if gone.above:
+        raise CadError(
+            "E_TOOL_SUSPECT",
+            f"the G-code {files['gcode']} prints {len(gone.above)} layers above the top of the model",
+            "slice again; if it repeats, compare the G-code with the model (gcode.twin)",
+            log=files["log"],
+        )
+    solid = [r for r in gone.regions if r.solid]
+    if solid:
+        most = max(solid, key=lambda r: r.volume_mm3)
+        names = sorted({_part_at(r.at, parts) for r in solid} - {""})
+        whose = ", ".join(names[:3]) + (" ..." if len(names) > 3 else "") if names else "the model"
+        more = f" and {len(solid) - 1} more" if len(solid) > 1 else ""
+        raise CadError(
+            "E_SLICE_FILL_GUARD",
+            f"{sum(r.volume_mm3 for r in solid):.4g} mm3 of {whose} not in the G-code {files['gcode']}, though wide "
+            f"enough to print: {_span([most])} at ({most.at[0]:.1f}, {most.at[1]:.1f}){more}",
+            "slice again; if it repeats, look at the model there and at the G-code (gcode.twin)",
+            log=files["log"],
+        )
+    lost = [s for s in short if s.sure]
+    if lost:
+        shown = ", ".join(f"z {s.z_mm:g} mm {s.held_mm3:.1f} of {s.least_mm3:.1f} mm3" for s in lost[:2])
+        more = f" and {len(lost) - 2} more" if len(lost) > 2 else ""
+        raise CadError(
+            "E_SLICE_FILL_GUARD",
+            f"{len(lost)} layer(s) hold too little plastic for their walls and infill (G-code {files['gcode']}): "
+            f"{shown}{more}",
+            CODES["E_SLICE_FILL_GUARD"]["fix"],
+            log=files["log"],
+        )
+
+
 def _fill_guard(
     ctx: Ctx,
     toolpath: Any,
@@ -823,10 +1024,16 @@ def _fill_guard(
     flow: float,
     lift: float,
     files: dict[str, str],
-) -> dict[str, Any]:
-    """gcode.fill for every judged layer (`model` in the frame the toolpath's plate transform expects), judged by
-    quirks.fill_guard on the placed geometry; raises E_SLICE_FILL_GUARD for low layers without a geometry reason
-    and preserves coverage evidence from the same calculation."""
+    gone: Unprinted,
+) -> tuple[dict[str, Any], list[Finding], list[Short]]:
+    """gcode.fill for every judged layer (`model` in the frame the toolpath's plate transform expects): the coverage
+    evidence, its warnings of too much plastic, and the layers that hold too little. These are the ones that the
+    comparison with the model found, and of those with gaps narrower than a line the ones that quirks.fill_guard finds
+    low beside the other layers."""
+    from cad_for_ai.lib.gcode.beads import to_shapely
+    from cad_for_ai.lib.gcode.fill import HIGH_RATIO
+    from cad_for_ai.lib.gcode.unprinted import Short
+
     fill = ctx.call("gcode.fill", toolpath=toolpath, model=model, min_ratio=ALL_JUDGED)
     # ALL_JUDGED is a sentinel used to ask for layer rows. Its deliberately
     # high threshold is never a user requirement. Keep the actual evidence.
@@ -844,13 +1051,18 @@ def _fill_guard(
     }
     if fill.files.get("per_layer"):
         files["per_layer"] = fill.files["per_layer"]
+    # more plastic than fits is wanted when the flow settings ask for it
+    high = [f for f in fill.findings if f.code == "GCODE_HIGH_FILL" and (f.value or 0.0) > HIGH_RATIO * max(flow, 1.0)]
     table = fill.data.get("low_layers") or {}
     cols = list(table.get("cols") or ["z_mm", "extruded_mm3", "expected_mm3", "ratio", "reason"])
-    rows = [dict(zip(cols, row)) for row in table.get("rows") or []]
+    rows = {row[0]: dict(zip(cols, row)) for row in table.get("rows") or []}
+    # the comparison knows skipped layers, and which side of a face in the middle of a layer is printed
+    rows = {z: row for z, row in rows.items() if row["ratio"] and row["reason"] != "face"}
+    short = list(gone.short)
     if not rows:
-        return {**metrics, "fill_guard_low_layers": 0}
+        return {**metrics, "fill_guard_low_layers": 0}, high, short
     verdict = fill_guard(
-        rows,
+        list(rows.values()),
         geom,
         top_layers=int(layer["top"]),
         bottom_layers=int(layer["bottom"]),
@@ -858,18 +1070,14 @@ def _fill_guard(
         flow=flow,
         lift_mm=lift,
     )
-    if verdict.unexplained:
-        n = len(verdict.unexplained)
-        shown = ", ".join(f"z {z:g} mm {r:.3f} of {p:.3f}" for z, r, p in verdict.unexplained[:2])
-        more = f" and {n - 2} more" if n > 2 else ""
-        raise CadError(
-            "E_SLICE_FILL_GUARD",
-            f"{n} layer(s) over {FILL_TOL:.0%} below the predicted fill, no reason (G-code {files['gcode']}): "
-            f"{shown}{more}",
-            CODES["E_SLICE_FILL_GUARD"]["fix"],
-            log=files["log"],
-        )
-    return {**metrics, "fill_guard_low_layers": len(verdict.explained)}
+    for z, ratio, predicted in verdict.unexplained:
+        if round(z, 4) in gone.narrow:
+            k, section = gone.narrow[round(z, 4)]
+            full = float(rows[z]["expected_mm3"])
+            place = (to_shapely(section), (predicted - ratio) * full)
+            short.append(Short(k, z, ratio * full, predicted * full, (place,)))
+    low = len(verdict.explained) + len(verdict.unexplained) - (len(short) - len(gone.short))
+    return {**metrics, "fill_guard_low_layers": low}, high, short
 
 
 def _baseline(index: Any, key: str, compare_to: Any, target: str | None) -> tuple[str | None, str | None]:

@@ -2670,10 +2670,10 @@ Slicing · 3 operations
 As-printed twin · 12 operations
 
 - [`gcode.bridges`](ops/gcode.bridges.md) (stable) — Stretches of bead laid over nothing (bridges and cantilevers), per layer.
-- [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, solid fill per layer and seams.
+- [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 - [`gcode.coverage`](ops/gcode.coverage.md) (stable) — Per-zone fill, line direction along the load and bare spots of the printed beads.
 - [`gcode.fill`](ops/gcode.fill.md) (stable) — Per-layer extruded volume against the model's sections; low layers with reasons.
-- [`gcode.gaps`](ops/gcode.gaps.md) (stable) — Bead gaps between the model's parts per layer, at widths from the extruded volume.
+- [`gcode.gaps`](ops/gcode.gaps.md) (stable) — Bead gaps between the model's parts, in a layer and from layer to layer.
 - [`gcode.read`](ops/gcode.read.md) (stable) — Read FDM G-code into a toolpath model: moves, volumes, widths, layers.
 - [`gcode.register`](ops/gcode.register.md) (stable) — Register a toolpath on its model: plate offset, turn and wall residual.
 - [`gcode.seams`](ops/gcode.seams.md) (stable) — Where the outer-wall loops start, counted per named face of the model.
@@ -2924,10 +2924,10 @@ fit.suggest(nominal_mm, purpose) -> rows [stable]
 flatten.surface(model, faces, tol_mm=0.01) -> area_mm2 [stable]
 frame.member(path_mm, profile, material, roll_deg=0) -> length_mm mass_g [stable]
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm [stable]
-gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0) -> seams_moved [stable]
+gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, ...) -> layers_missing seams_moved [stable]
 gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones [stable]
 gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers [stable]
-gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs [stable]
+gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs touching_pairs [stable]
 gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None) -> layers extruded_mm3 time_s [stable]
 gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm [stable]
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces [stable]
@@ -3072,7 +3072,7 @@ sketch.spline_fit(points_mm, tol_mm=0.01, closed=False, plane=xy) -> max_dev_mm 
 sketch.text(text, size_mm, font=default, plane=xy) -> width_mm height_mm area_mm2 [stable]
 slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_mm changed_from_vendor [stable]
 slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
-slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio [stable]
+slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio unprinted_mm3 [stable]
 std.bearing(designation=608, kernel=brep|mesh) -> d_mm outer_d_mm width_mm [stable]
 std.extrusion(profile=square20, length_mm=100, material=default) -> area_mm2 ixx_mm4 [stable]
 std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [stable]
@@ -6220,13 +6220,15 @@ gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
 gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers
     layers_total layers_excluded missing_layers layer_reasons                                 files.per_layer
 gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones
-gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
+gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs (a b min_gap_mm layer empty_layers)
+    fused_pairs touching_pairs
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm
 gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm transform reference
 gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0)
-    -> time_a_s time_b_s time_delta_pct travel_delta_m filament_delta_g retractions_delta layers_compared
-       solid_fill_short_layers seams_moved features                                           files.per_layer
+    -> time_a_s time_b_s time_delta_pct travel_delta_m filament_delta_g retractions_delta layers_a layers_b
+       layers_compared layers_judged layers_missing layers_added settings_changed solid_fill_short_layers
+       seams_moved features                                                                   files.per_layer
 gcode.twin(toolpath, model, zones="intents") -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones
     min_bead_gap_mm seams_on_tagged_faces
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels                      files.voxels
@@ -6309,9 +6311,12 @@ The CSV's `judged` and `reason` columns identify each decision.
 
 - `judged=0` means excluded. Reasons include `sparse_infill`, `bridge`,
   `sparse_infill+bridge`, `no_feature_labels` and `no_model_section`. A combined reason
-  counts once. A bridge anywhere on a plate can exclude the corresponding layer.
-- `judged=1` with `first_layer`, `shell` or `narrow` is a geometry exception. A low
-  ratio can appear in the table for review without setting the minimum.
+  counts once. A bridge anywhere on a plate can exclude the corresponding layer, and so can walls
+  over air, which slicers lay as thick as bridges.
+- `judged=1` with `first_layer`, `shell`, `narrow` or `face` is a geometry exception. A low
+  ratio can appear in the table for review without setting the minimum. With `face` the model
+  has a face in the middle of the layer, which a slicer may print there or not. The ratio
+  belongs to the section on the side that the layer follows.
 - `judged=1` with an empty reason contributes to the minimum. An index of `-1` identifies
   a missing layer. Use `z_mm` to locate it between adjacent printed layers.
 
@@ -6323,13 +6328,38 @@ The CSV's `judged` and `reason` columns identify each decision.
 - Twin ops register first; walls over 0.05 mm off raise E_TWIN_REGISTRATION. Offsets are against the recorded
   plate transform (or the model passed as placed); round outlines leave the turn unknown (abs_deg 180); without
   a placement `gcode.twin` gives registration_mm null.
-- Fill and coverage use the model's layers: a layer the toolpath never prints counts 0 (truncated prints fail).
+- Fill and coverage use the model's layers, counted from the bed or the raft: a layer the toolpath never prints counts
+  0, so truncated prints and lost first layers fail. The bed lies at the printer's `z_offset` when the file names it.
+- Parts beside each other: `min_gap_mm` between their beads. Parts above each other need a layer without plastic
+  between them (`empty_layers`). With none, beads that lie on each other are fused and the gap reads 0. A gap in height
+  under one layer can vanish in the slice. A slanted gap from one layer to the next is measured inside the layers only.
+- Bodies that touch or overlap in the model itself have no gap: GCODE_BODIES_TOUCH warns that they print as one part.
+  `touching_pairs` counts them, `fused_pairs` does not. Mesh files often draw one part as several shells. Unite them
+  with `mesh.bodies action=split` and `mesh.boolean op=union`. Parts that should move need a gap in the model: for a
+  print-in-place joint both numbers must be 0.
 - Seams count on the wall faces whose outline passes within near_mm in the layer plane (top and bottom faces
   carry none); seams_on_tagged_faces counts the faces of no_seam intents.
-- Compare maps each slice back by its recorded plate transform: a print placed elsewhere is unchanged.
+- Compare maps each slice back by its recorded plate transform: a print placed elsewhere is unchanged. Layers pair by
+  height. `layers_missing` counts those `a` prints and `b` does not, or prints without an outer wall, and fails. Pass
+  `model` (of `b`) when the part was made lower on purpose. Plastic is compared on `layers_judged` layers, whose
+  outline did not change, nor that of the layers above and below that decide where solid fill goes. A hole that got 0.02
+  mm wider is a changed outline. When this is not every layer of `b`, the verdict is `warn` at best: a taller part, a
+  little more clearance or a new layer height is a change to look at, not lost infill.
+- `solid_fill_short_layers` counts the layers where `b` lacks walls, solid lines, bridges or infill, and the finding
+  says which. Two slices of one model at the same place on the plate may differ by half a percent. Where the part
+  changed on other layers, its infill may differ by a tenth.
+- Compare slices at the same place on the plate. When the part was moved, turned or got another size, its infill lies
+  elsewhere on it. Then the walls may lack 2 %, and the rest as much as one line along the outline holds, which can be
+  all the infill of a small part. At another layer height only solid lines are compared, per mm.
+- `settings_changed` names the settings of walls and infill that differ between the files. Then less plastic may be
+  what you asked for: the infill is not compared, less of the other lines only warns, and the verdict is `warn` at
+  best. It is null when neither file names such settings, as with some other slicers. Then less plastic fails, whether it
+  was lost or asked for.
+- A finding marks the worst spot of its place; `size` is how far that lies beyond the limit, `z_mm` spans the place.
 - Codes: GCODE_LOW_FILL, GCODE_HIGH_FILL, GCODE_ZONE_FILL, GCODE_ZONE_ACROSS, GCODE_BARE_SPOT, GCODE_FUSED,
-  GCODE_GAP_NARROW, GCODE_SEAM_ON_FACE, GCODE_SEAM_MOVED, GCODE_SOLID_FILL_SHORT, GCODE_UNSUPPORTED. Warnings:
-  W_GCODE_NO_FEATURES (no ;TYPE: comments), W_GCODE_NO_WALLS (walls unchecked), W_GCODE_PLATE_FRAME.
+  GCODE_GAP_NARROW, GCODE_BODIES_TOUCH, GCODE_SEAM_ON_FACE, GCODE_SEAM_MOVED, GCODE_SOLID_FILL_SHORT,
+  GCODE_LAYER_MISSING, GCODE_UNSUPPORTED. Warnings: W_GCODE_NO_FEATURES (no ;TYPE: comments), W_GCODE_NO_WALLS (walls
+  unchecked), W_GCODE_PLATE_FRAME.
 
 ## Algorithms
 
@@ -6339,9 +6369,10 @@ The CSV's `judged` and `reason` columns identify each decision.
 - Registration: plate transform, identity or bounding boxes, FFT cross-correlation of the first layer, then
   point-to-line ICP of outer walls onto the outline inset by w/2.
 - Fill: extruded volume / (exact section x layer height), judged without sparse infill or bridges; reasons
-  first_layer, shell, narrow. Coverage: bead capsules on 0.02 mm cells (coarser on big zones); along = bead
+  first_layer, shell, narrow, face. Coverage: bead capsules on 0.02 mm cells (coarser on big zones); along = bead
   length within along_deg of the load; bare spot = widest empty circle.
-- Gaps: segment distances minus half the two volume widths. Bridges: points carried by a bead of the layer
+- Gaps: segment distances minus half the two volume widths; from layer to layer, beads of two parts that overlap seen
+  from above. Bridges: points carried by a bead of the layer
   below (by height) overlapping a quarter width; stretches >= 1 mm. Voxels: occupied where the beads cover at
   least half of the voxel's height.
 
@@ -8794,7 +8825,7 @@ slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides
     min_fill_layers=None, require_settings_match=false, support_blockers=None)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
-       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
+       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio unprinted_mm3
        settings_match settings_unreported settings_different gcode_sha256
        models.toolpath files.gcode files.project_3mf files.log files.per_layer
 ```
@@ -8815,6 +8846,19 @@ text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_deg
 
 ## Verify the returned slice
 
+Every slice is compared with the whole model, layer by layer, whatever you request.
+Examine `ok` and `verdict` independently.
+
+| Answer | Meaning | What to do |
+| --- | --- | --- |
+| `pass` | Every layer is there, every outline has its line, and no layer holds less plastic than a right one must. Losses can still go unnoticed, see [Plastic of a layer](#how-it-works). | Check the time, settings and other warnings. |
+| `fail`, `SLICE_NOT_PRINTED` | The slicer left out places that are under two lines thick, such as fins, thin letters or pins. `unprinted_mm3` gives their volume. Each finding has the place, the heights and the thickness, in the model's own coordinates or, for several models, on the plate. | Make them two lines thick, or follow the finding's `fix`. The Arachne wall generator prints thinner walls than the classic one. When the hint says that one line fits in, layers were lost: slice again. |
+| `warn`, `SLICE_NOT_PRINTED` | Only the end of a tip, a tiny dot, or a strip or spot on a single layer is missing. | Decide whether it matters. |
+| `warn`, `GCODE_LOW_FILL` | Lines may be missing here. `z_mm` gives the heights. If so, at least `size` mm³ are missing, and it can be more. Slicers also leave narrow insides empty, and then nothing is wrong. | Slice the same project twice (`runs=2`) or compare it with a good slice (`compare_to`). |
+| `warn`, `unprinted_mm3` null | A setting changes the outlines on purpose (`slicing_mode`, `make_overhang_printable`), so they were not compared with the model. | Look at the holes and overhangs in the G-code. |
+| `warn`, `GCODE_HIGH_FILL` | Solid layers hold more plastic than fits into them. | Check the flow settings. |
+| error `E_SLICE_FILL_GUARD` | A layer, a part or a piece that is wide enough to print is missing, or a layer holds less than nine tenths of the least plastic that a right one holds. The message names the G-code file. | Slice again. If it repeats, look at that place in the model. |
+
 To request a measured fill threshold in the same MCP call, pass the following
 in a fresh workspace with a configured local slicer.
 
@@ -8823,10 +8867,7 @@ in a fresh workspace with a configured local slicer.
  "compare_to":"none","min_fill_ratio":0.95,"min_fill_layers":1}}
 ```
 
-The automatic dropout guard still runs. It can stop a job with
-`E_SLICE_FILL_GUARD` when low material has no geometry explanation.
-On a completed slice, examine `ok` and `verdict` independently. Requesting a
-minimum ratio checks the worst layer without exceptions. Requesting a
+Requesting a minimum ratio checks the worst layer without exceptions. Requesting a
 minimum layer count checks how many such layers contributed. A known zero
 count fails a positive minimum. An unavailable ratio gives an incomplete
 check unless another check has failed.
@@ -8974,9 +9015,11 @@ slicer before printing. The viewer does not send files to a printer.
 
 The first layer stays at 0.20 or 0.30 mm respectively. Choose a layer height from the nozzle's
 list, a whole percentage of infill and grid, gyroid, cubic or rectilinear. At 100% the viewer
-selects rectilinear automatically. At 0% an intentionally hollow region can fail the low-fill
-check (`E_SLICE_FILL_GUARD`). The viewer withholds that preview. Inspect the part and settings
-in your slicer before trying again.
+selects rectilinear automatically. At 0% only walls and solid shells are printed, and each layer
+is checked against its walls. The viewer withholds the G-code when layers lost plastic or when
+places of the model are too thin to print, and says how much is missing. Thicken these places
+before trying again. The warning `GCODE_LOW_FILL` means that some lines may be missing: slice
+again and compare the time and filament.
 
 Expand **Walls, shells, supports and brim** to select 1–10 walls, 0–20 top and bottom layers,
 automatic supports or a 0–15 mm outer brim. All presets start without supports or a brim.
@@ -9133,15 +9176,35 @@ and slice a new revision.
 - **Project 3MF.** Placed meshes, zones as modifier parts (solid: 100 % infill along the load), the version tag and
   the whole configuration.
 - **Guards.** Success is judged from files; exit codes from `data/quirks/orca-2.4.json`; a failed run's inputs are
-  kept in a zip the message names. Settings the G-code reports missing or changed warn. Fill: `gcode.fill` gives
-  each judged layer's volume over section area x height; beads lose width along the outline (0.957 on a 5.6 mm
-  neck), so the prediction is section minus that loss (the slice's median, a quarter to half a line width) x flow.
-  A layer over 2 % below raises `E_SLICE_FILL_GUARD` unless it is the first, within the shell count of a > 5 % area
-  change, or narrower than 2 line widths (`fill_guard_low_layers`). A toolpath over 1 mm outside the placed model
-  is `E_TOOL_SUSPECT`; `placement_offset_mm` compares walls with the sections inset by half a line.
+  kept in a zip the message names. Settings the G-code reports missing or changed warn. A toolpath over 1 mm outside
+  the placed model, or with layers above it, is `E_TOOL_SUSPECT`; `placement_offset_mm` compares walls with the
+  sections inset by half a line.
+- **Against the model.** Every layer of the model counts, printed or not, cut where slicers cut it: half a layer below
+  its top. Each outline needs a line within half its width plus 0.25 mm; gaps under 0.1 mm have none, because slicers
+  close them. Places without a line are joined over the layers. Where the model is wide enough for two lines, the
+  slice is refused. Thinner places are reported (`SLICE_NOT_PRINTED`). Left out of the report: tips that end less than
+  two layers or a line width early, the last 2 mm of sharp corners, and dots or ends of tips on a single layer or
+  smaller than a line width cubed (about 0.1 mm³).
+- **Plastic of a layer.** Each connected piece of a layer, such as a part of a plate, needs its walls, solid lines
+  near the surfaces of the model and in insides up to `minimum_sparse_infill_area`, and between them the infill that
+  the file asks for. That gives the least that a right layer holds. With less than nine tenths of it the call stops. A
+  smaller loss only warns, because slicers also leave a narrow inside empty. Not every loss shows. About a quarter of
+  a layer's plastic can be missing without a word: half of the infill of a part, every second line, or the inner walls
+  along a part of the outline. So can all the infill of a post or a straight wall that fits between two lines, up to
+  about 8 mm thick with 15 % infill, and with `infill_combination` that of a single layer. A comparison with a good
+  slice (`compare_to`) of the same model, with the same settings and at the same place on the plate, shows such losses,
+  also in one part of a plate. `runs=2` shows those that differ from run to run. Gaps narrower than a line may be
+  filled or not, so there the other layers of the slice tell what is usual (`fill_guard_low_layers` counts those that
+  hold less for a reason). With 0 % or lightning infill, or one rising spiral line, only walls and solid places count.
+  Only the outlines count with `top_surface_density=0`, and where the parts of a plate have layers at heights of their
+  own (`precise_z_height`).
 - **Comparison.** The index `slices` keeps the last slice per model, printer, material and slicer; `gcode.compare`
-  runs against it, its checks join the verdict and the summary ends "vs last: travel +50.2 m, 14 seams moved".
-  `compare_to="none"` skips it; a result id (checked before slicing) picks another slice.
+  runs against it, its checks join the verdict and the summary ends "vs last: travel +50.2 m, 14 seams moved". Layers
+  that the last slice had and this one lacks fail, unless the model got lower. So do unchanged layers that lost walls,
+  solid lines, bridges or infill ("6 layers short of plastic"; `gcode.compare` with the two toolpaths says where).
+  Changed or added layers warn, and so does a change of walls or infill in the settings, which the summary names.
+  G-code does not name zones, so a slice with other `zones` can also read as short of plastic. `compare_to="none"`
+  skips it; a result id (checked before slicing) picks another slice.
 
 ## Known slicer quirks (data, each with a regression case)
 
@@ -10204,7 +10267,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_SCRIPTS_DISABLED` | 4 | design scripts disabled | set allow_scripts or start with --allow-scripts |
 | `E_SKETCH_CONFLICT` | 3 | the sketch's constraints contradict each other (residual above 1e-6 mm after solving) | remove or change one of the constraints the message names |
 | `E_SKETCH_UNDER` | 3 | the sketch is under-constrained and require=well was asked | add dimensions or fixes on the entities listed in free, or pass require=any |
-| `E_SLICE_FILL_GUARD` | 5 | a layer extruded more than 2 % less than the model predicts (section minus bead-edge loss), with no geometry reason | slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill |
+| `E_SLICE_FILL_GUARD` | 5 | the G-code lacks a layer, a part or a piece of the model that is wide enough to print, or a layer holds less than nine tenths of the least plastic that its walls, solid places and infill need | slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill |
 | `E_SLICE_NONDETERMINISTIC` | 5 | repeated slices of identical inputs gave different G-code (slice.run reports deterministic=false with a failing check slice.deterministic; callers that need a stable slice raise this code) | slice again later and compare the runs (gcode.compare); a slicer in this state drops infill |
 | `E_TIMEOUT` | 6 | the call timed out | raise timeout_s or run it as a job (--job) |
 | `E_TOOL_FAILED` | 5 | external program failed | read the tool log named in log |
@@ -10337,16 +10400,18 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `FDM_Z_GAP` | count | fewer empty layers than z_gap_layers between two bodies |
 | `FE_HOTSPOT` | ratio | a local maximum of the utilisation (size); value and limit: its stress in MPa |
 | `GCODE_BARE_SPOT` | mm | a spot of a zone wider than a line width with no bead |
-| `GCODE_FUSED` | mm | beads of two parts touch or overlap: the parts print fused |
-| `GCODE_GAP_NARROW` | mm | beads of two parts closer than min_gap_mm |
-| `GCODE_HIGH_FILL` | ratio | a judged layer extrudes over 1.15 x its model section (over-extrusion, or another object on the layer) |
-| `GCODE_LOW_FILL` | ratio | a layer extrudes less than min_ratio of its model section with no geometry reason (dropped lines?) |
+| `GCODE_BODIES_TOUCH` | mm | two bodies touch or overlap in the model itself, so they print as one part: right for a part drawn as several shells, wrong for parts that should move |
+| `GCODE_FUSED` | mm | beads of two parts touch or overlap: the parts print fused (size: the shortfall to min_gap_mm) |
+| `GCODE_GAP_NARROW` | mm | beads of two parts closer than min_gap_mm (size: the shortfall) |
+| `GCODE_HIGH_FILL` | ratio | a judged layer extrudes over 1.15 x its model section: over-extrusion, or another object on the layer (size: the excess) |
+| `GCODE_LAYER_MISSING` | count | layers of the last slice that the new one does not print, or prints without an outer wall (size: layers) |
+| `GCODE_LOW_FILL` | ratio | a layer extrudes less than min_ratio of its model section with no geometry reason: dropped lines? (size: the shortfall). In slice.run: lines may be missing at a place (size: the least volume in mm3) |
 | `GCODE_SEAM_MOVED` | count | seams that moved more than 1 mm from the last slice |
 | `GCODE_SEAM_ON_FACE` | count | layer seams on a face of a no_seam intent |
-| `GCODE_SOLID_FILL_SHORT` | mm3 | an unchanged layer lays less solid fill than the last slice (mm3) |
+| `GCODE_SOLID_FILL_SHORT` | mm3 | an unchanged layer holds less plastic than in the last slice (size: the shortfall) |
 | `GCODE_UNSUPPORTED` | mm | a stretch of bead laid over nothing (bridge or cantilever) |
-| `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load |
-| `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio |
+| `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load (size: the shortfall) |
+| `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio (size: the shortfall) |
 | `LASER_BED_FIT` | mm | cut path extents exceed the selected cutting bed |
 | `LASER_CROSSING` | count | Separate touching or crossing contours. |
 | `LASER_DUPLICATE` | count | Remove repeated segments, including reversed copies. |
@@ -10392,6 +10457,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SLA_PEEL_AREA` | mm2 | largest sampled layer area exceeds the supplied process limit |
 | `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
+| `SLICE_NOT_PRINTED` | mm3 | a piece of the model that the slicer left out, where the model is under two lines thick (size: its volume) |
 | `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
 | `SLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
@@ -12364,6 +12430,7 @@ to see this failure.
 
 For `E_TOOL_MISSING`, check the installed program and configured executable.
 For `E_SLICE_FILL_GUARD`, inspect the affected layers and section geometry.
+A finding `SLICE_NOT_PRINTED` marks a place that is too thin for the printed lines.
 Retain the failing inputs before adjusting settings. The
 [slicing guide](../domains/slicing.md) explains the checks.
 
@@ -25968,7 +26035,7 @@ Source document [ops/gcode.compare.md](https://raw.githubusercontent.com/Denisla
 
 # gcode.compare
 
-Compare two slices: time, travel, filament, solid fill per layer and seams.
+Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 
 **Stable** · version 1.0.0
 
@@ -25981,10 +26048,10 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `a` | `ToolpathIn` | required | earlier toolpath. |
 | `b` | `ToolpathIn` | required | new toolpath. |
-| `model` | `MeshIn \| None` | `null` | model of b (names moved seams' faces). |
+| `model` | `MeshIn \| None` | `null` | model of b. Tells a part made lower from lost layers and names moved seams' faces. |
 | `max_time_delta_pct` | `float pct` | `3` | most extra print time. |
 | `max_travel_delta_m` | `float m` | `5` | most extra travel. |
-| `max_solid_fill_short_layers` | `int` | `0` | most short unchanged layers. |
+| `max_solid_fill_short_layers` | `int` | `0` | most unchanged layers with less plastic. |
 
 ## Results
 
@@ -25996,16 +26063,24 @@ Read the measurements and findings in the result.
 | `travel_delta_m` | m | scalar | travel of b minus travel of a |
 | `filament_delta_g` | g | scalar | filament of b minus a (density from the file, else 1.24) |
 | `retractions_delta` | count | scalar | retractions of b minus a |
-| `layers_compared` | count | scalar | layers at the same model height in both |
-| `solid_fill_short_layers` | count | scalar | unchanged layers where b lays less solid fill |
+| `layers_a` | count | scalar | layers of a that print the part |
+| `layers_b` | count | scalar | layers of b that print the part |
+| `layers_compared` | count | scalar | layers of b at heights that a prints too |
+| `layers_judged` | count | scalar | unchanged layers of b: their plastic was compared |
+| `layers_missing` | count | scalar | layers of a that b lacks or prints without an outer wall |
+| `layers_added` | count | scalar | layers of b at heights that a does not print |
+| `settings_changed` | str | list | settings of walls and infill that differ (first 12): then less plastic only warns; null: the files name none |
+| `solid_fill_short_layers` | count | scalar | unchanged layers where b lays less plastic: solid fill, walls or infill |
 | `seams_moved` | count | scalar | seams of b over 1 mm from every seam of a on its layer |
 | `features` | table | table | per feature: feature delta_mm3 delta_pct (b - a) |
 
 ## Interpretation
 
-Model frame via plate transforms; unchanged: same outer walls.
+Layers pair by height. Walls, solid fill and infill are judged where the outline of the layer and of those
+around it is unchanged; at another layer height solid fill alone, per mm. Not every layer of b judged, or other
+settings of walls or infill: warn.
 
-[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `GCODE_SOLID_FILL_SHORT`, `GCODE_SEAM_MOVED`.
+[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `GCODE_LAYER_MISSING`, `GCODE_SOLID_FILL_SHORT`, `GCODE_SEAM_MOVED`.
 
 ## Example 1
 
@@ -26055,10 +26130,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         5
       ],
       [
+        "gcode.layers_missing",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
         "gcode.solid_fill_short_layers",
         "pass",
         0,
         0,
+        0
+      ],
+      [
+        "gcode.layers_judged",
+        "pass",
+        10,
+        10,
         0
       ]
     ]
@@ -26094,9 +26183,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ]
     },
     "filament_delta_g": 0,
+    "layers_a": 10,
+    "layers_added": 0,
+    "layers_b": 10,
     "layers_compared": 10,
+    "layers_judged": 10,
+    "layers_missing": 0,
     "retractions_delta": 0,
     "seams_moved": 0,
+    "settings_changed": null,
     "solid_fill_short_layers": 0,
     "time_a_s": 339.2,
     "time_b_s": 339.2,
@@ -26126,6 +26221,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_compare.py::test_dropped_solid_fill_is_short_and_counted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 - [`tests/ops/gcode/test_compare.py::test_model_names_the_faces_of_moved_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 - [`tests/ops/gcode/test_compare.py::test_moved_print_compares_in_the_model_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_lost_walls_and_infill_fail`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_infill_that_lies_elsewhere`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_other_settings_leave_a_doubt`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_lost_layers_fail`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_a_part_made_lower_misses_nothing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_a_taller_part_lost_no_infill`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_other_layer_height_is_compared_per_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.compare --format json`
 
@@ -26248,7 +26350,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "limit": 0.9,
         "ref": "bodies()",
         "sev": "fail",
-        "size": 0.5188,
+        "size": 0.3812,
         "unit": "ratio",
         "value": 0.5188
       },
@@ -26331,8 +26433,9 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Registers first. Judged: layers without sparse infill or bridges, and layers never printed (ratio 0).
-Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
-reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
+Reasons: first_layer, shell, narrow (under two line widths), face (the model has one in the middle of the
+layer). files.per_layer: every layer, with exclusion reasons. Verdict incomplete when no layer contributes to
+the minimum. Missing layers count as zero fill.
 
 [Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 
@@ -26446,7 +26549,7 @@ Source document [ops/gcode.gaps.md](https://raw.githubusercontent.com/DenislavLi
 
 # gcode.gaps
 
-Bead gaps between the model's parts per layer, at widths from the extruded volume.
+Bead gaps between the model's parts, in a layer and from layer to layer.
 
 **Stable** · version 1.0.0
 
@@ -26459,23 +26562,27 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
 | `model` | `MeshIn` | required | the model it was sliced from, with two or more bodies (print-in-place parts). |
-| `min_gap_mm` | `float mm >=0` | `0.25` | least gap between the beads of two parts. |
+| `min_gap_mm` | `float mm >=0` | `0.25` | least gap between the beads of two parts in a layer. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `min_bead_gap_mm` | mm | scalar | smallest edge-to-edge gap between beads of two parts |
+| `min_bead_gap_mm` | mm | scalar | smallest edge-to-edge gap between beads of two parts, 0 where one is printed on the other |
 | `at_layer` | count | scalar | layer (0-based) of that gap |
-| `pairs` | table | table | per pair of bodies: a b min_gap_mm layer |
-| `fused_pairs` | count | scalar | pairs of bodies whose beads touch or overlap |
+| `pairs` | table | table | per pair: a b min_gap_mm layer empty_layers (in height, where one lies above the other); null: they touch in the model |
+| `fused_pairs` | count | scalar | pairs whose beads touch, overlap or lie on each other; without the touching_pairs |
+| `touching_pairs` | count | scalar | pairs of bodies that touch or overlap in the model itself: they print as one part |
 
 ## Interpretation
 
 Beads belong to the body whose section is nearest; gap = segment distance - (w_a + w_b)/2 with w from
-the extruded volume (a slicer's ;WIDTH can claim a gap the plastic closes). gap <= 0: fused.
+the extruded volume (a slicer's ;WIDTH can claim a gap the plastic closes). gap <= 0: fused. Parts
+above each other need an empty layer: a gap in height under one layer can vanish in the slice.
+Bodies that touch in the model itself are one part, with a warning. Parts that should move need both
+fused_pairs and touching_pairs at 0.
 
-[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_FUSED`, `GCODE_GAP_NARROW`.
+[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_BODIES_TOUCH`.
 
 ## Example 1
 
@@ -26527,17 +26634,20 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "a",
         "b",
         "min_gap_mm",
-        "layer"
+        "layer",
+        "empty_layers"
       ],
       "rows": [
         [
           "box_a",
           "box_b",
           0.5,
-          0
+          0,
+          null
         ]
       ]
-    }
+    },
+    "touching_pairs": 0
   },
   "method": "toolpath",
   "ok": true,
@@ -26557,6 +26667,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_gaps.py::test_gap_is_exact_from_volume_widths`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_gaps.py::test_widened_beads_fuse_and_nominal_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_gaps.py::test_one_body_has_no_pairs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_parts_printed_on_each_other_are_fused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_empty_layers_between_stacked_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_bodies_that_touch_in_the_model_are_one_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_a_pin_that_touches_its_ring`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.gaps --format json`
 
@@ -27215,7 +27329,7 @@ Read the measurements and findings in the result.
 | `wall_residual_mm` | mm | scalar | RMS of the outer walls from the model outline inset by w/2 |
 | `extruded_vs_model_min_ratio` | ratio | scalar | gcode.fill min_ratio (judged layers, no reason) |
 | `zones` | table | table | per zone: zone fill_min_ratio along_min_ratio bare_spot_max_mm layers |
-| `min_bead_gap_mm` | mm | scalar | smallest bead gap between parts (null: one body) |
+| `min_bead_gap_mm` | mm | scalar | smallest bead gap between parts, 0 where one is printed on the other (null: none near, or they touch in the model) |
 | `seams_on_tagged_faces` | count | scalar | seams on the faces of no_seam intents |
 
 ## Interpretation
@@ -27223,7 +27337,7 @@ Read the measurements and findings in the result.
 One registration (E_TWIN_REGISTRATION over 0.05 mm), then gcode.fill (min ratio 0.95), gcode.coverage
 per zone, gcode.gaps (0.25 mm) and gcode.seams (0.8 mm) on it; their checks and findings together.
 
-[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`, `GCODE_ZONE_FILL`, `GCODE_ZONE_ACROSS`, `GCODE_BARE_SPOT`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_SEAM_ON_FACE`.
+[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`, `GCODE_ZONE_FILL`, `GCODE_ZONE_ACROSS`, `GCODE_BARE_SPOT`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_BODIES_TOUCH`, `GCODE_SEAM_ON_FACE`.
 
 ## Example 1
 
@@ -27322,6 +27436,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_twin.py::test_twin_of_a_clean_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_no_solid_layers_is_incomplete`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_with_zone_intent_gap_and_no_seam`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
+- [`tests/ops/gcode/test_gaps.py::test_parts_printed_on_each_other_are_fused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_raises_on_a_wrong_model`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_without_placement_or_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 
@@ -43627,6 +43742,7 @@ Output model kind is `toolpath`.
 | `fill_missing_layers` | count | scalar | model layers absent from the toolpath |
 | `fill_min_ratio` | ratio | scalar | lowest measured fill without geometry exceptions, null when unavailable |
 | `fill_layer_reasons` | table | table | reasons and counts for excluded layers and exceptions |
+| `unprinted_mm3` | mm3 | scalar | model volume left out, under two lines thick (findings: where), null when a setting changes the outlines |
 | `settings_match` | bool | scalar | settings agree with the G-code, null when evidence is incomplete |
 | `settings_unreported` | count | scalar | requested keys absent from the G-code settings block |
 | `settings_different` | count | scalar | reported values differing from the effective configuration |
@@ -43635,11 +43751,13 @@ Output model kind is `toolpath`.
 
 ## Interpretation
 
-The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
-and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
-The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
+Compares every layer of the model with the G-code. A lost layer or part, or less than nine tenths of the least
+plastic of a right layer, stops the call. A smaller loss warns (GCODE_LOW_FILL): compare two runs. Some lost
+infill shows only against a good slice (compare_to). Places too thin for the slicer fail; tips, dots, strips of
+one layer warn. Missing evidence for a requested check gives incomplete. files.per_layer: fill ratios. Never
+contacts a printer.
 
-[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
+[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`, `SLICE_NOT_PRINTED`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 
 ## Example 1
 
@@ -43666,6 +43784,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 0.1,
     "rel": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "slice.unprinted_mm3",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
   },
   "data": {
     "compared_to": null,
@@ -43709,7 +43845,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "settings_match": true,
     "settings_unreported": 0,
     "slicer_version": "2.4.2",
-    "time_s": 4532
+    "time_s": 4532,
+    "unprinted_mm3": 0
   },
   "files": {
     "gcode": ".cadforai/out/r-<id>-plate.gcode",
@@ -43726,7 +43863,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   ],
   "ok": true,
   "op": "slice.run@1.1.0",
-  "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
+  "summary": "PASS 100 layers, 1h 15m, 9.94 g (orca 2.4.2)",
+  "verdict": "pass"
 }
 ```
 
@@ -43744,7 +43882,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_second_slice_compares_with_first`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_compare_to_none_skips`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_fill_guard_first_layer_ignored`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
-- [`tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_layer_with_narrow_gaps_is_judged_by_the_others`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_two_models_arranged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_zones_become_modifier_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
@@ -43762,6 +43900,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_settings_read_otherwise_warn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_lost_layers_are_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_missing_part_of_a_plate_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_fin_that_is_not_printed_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_layer_that_lost_lines_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_small_loss_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_pointed_parts_lose_only_their_tip`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_slice_dropout.py)
 
 [Related operations](../capabilities.md#slice) · [Agent guide](../agent-guide.md) · `cadforai describe slice.run --format json`

@@ -1,18 +1,21 @@
 """Per-layer fill (section 8.13): does each layer extrude as much plastic as the model's section holds?
 
 The layers are the model's, not only the toolpath's: the printed object layers plus every layer the model needs
-where the toolpath prints nothing (layer_plan: a gap between printed layers wider than half a layer height, and the
-layers above the last printed one up to the model's top). For every layer: the extruded volume of its object
-features against the model section at the layer's mid-height times the layer height (Manifold.slice, exact). Z:
-the bottom of the first object layer is the model's lowest point. A printed layer is judged when nothing on it
-prints sparse infill or bridges (those fill by design less, or differently, than the section) and the toolpath
-names its features; a layer printed nowhere is always judged (ratio 0). Judged layers below the threshold are low
-layers, with a geometry reason when one explains them:
+where the toolpath prints nothing (layer_plan: a gap wider than half a layer height below or between printed layers,
+and the layers above the last printed one up to the model's top). For every layer: the extruded volume of its object
+features against the model section at the layer's mid-height, where slicers cut the model, times the layer height
+(Manifold.slice, exact). Z: the model's lowest point lies on the bed or on the raft (beads.stands_at). A printed layer
+is judged when nothing on it prints sparse infill or bridges (those fill by design less, or differently, than the
+section; walls over air that are laid as thick count as bridges) and the toolpath names its features; a layer printed
+nowhere is always judged (ratio 0). Judged layers below the threshold are low layers, with a geometry reason when one
+explains them:
 
 - first_layer: the first object layer (squashed, elephant-foot compensation);
 - shell: the layer prints top or bottom surface (shells sit at section changes and rounded edges);
 - narrow: the section has regions narrower than two line widths (opening it by one line width loses over 2 % of
-  its area), which slicers fill with gap fill or leave out.
+  its area), which slicers fill with gap fill or leave out;
+- face: the model has a face in the middle of the layer, which a slicer may print there or not, and the layer fits the
+  section on the other side of it better. Its ratio is the one to that section.
 
 min_ratio is the lowest ratio of the judged layers without a reason: the layers the model predicts fully. A solid
 layer reads a little under 1 because a stadium bead's rounded outer side misses h^2 (1 - pi / 4) / 2 per mm of
@@ -21,6 +24,7 @@ outline.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -28,7 +32,16 @@ import numpy as np
 
 from cad_for_ai.core.errors import register_finding
 from cad_for_ai.kernel.toolpath import FEATURES
-from cad_for_ai.lib.gcode.beads import Beads, beads_of, inset, require_beads, section_at
+from cad_for_ai.lib.gcode.beads import (
+    SAME_Z_MM,
+    Beads,
+    beads_of,
+    inset,
+    layer_height,
+    require_beads,
+    section_at,
+    stands_at,
+)
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import MeshModel
@@ -48,16 +61,22 @@ __all__ = [
 register_finding(
     "GCODE_LOW_FILL",
     unit="ratio",
-    doc="a layer extrudes less than min_ratio of its model section with no geometry reason (dropped lines?)",
+    doc="a layer extrudes less than min_ratio of its model section with no geometry reason: dropped lines? "
+    "(size: the shortfall). In slice.run: lines may be missing at a place (size: the least volume in mm3)",
 )
 register_finding(
     "GCODE_HIGH_FILL",
     unit="ratio",
-    doc="a judged layer extrudes over 1.15 x its model section (over-extrusion, or another object on the layer)",
+    doc="a judged layer extrudes over 1.15 x its model section: over-extrusion, or another object on the layer "
+    "(size: the excess)",
 )
 
 NARROW_LOSS = 0.02  # share of the section lost by an opening of one line width that marks narrow regions
 HIGH_RATIO = 1.15  # a judged layer above this extrudes more than its section can hold
+FACE_MM = 0.01  # a level face this near to the cut may lie on either side of it
+_FACE_SHARE = 0.05  # and changes the section by more than this, while a slope changes it less
+_FITS = (0.7, HIGH_RATIO)  # ratios of a layer that follows a section
+_OVER_AIR = 0.1  # with more than this share of a layer's plastic in thick walls over air its volume says nothing
 _UNJUDGED = ("sparse_infill", "bridge")
 _SHELL = ("top", "bottom")
 _MAX_MISSING = 100_000  # layer slots added above the print (a model far taller than the print)
@@ -74,34 +93,35 @@ class PlanLayer:
 
 
 def layer_plan(beads: Beads, mesh: MeshModel, dz: float) -> list[PlanLayer]:
-    """The layers of the model's z range, lowest first: the printed layers (by layer id) and the missing ones (see
-    the module docstring); dz = model z - beads z."""
+    """The layers of the model's z range, lowest first: the printed layers and the missing ones (see the module
+    docstring); dz = model z - beads z. What a toolpath prints at one height is one layer, also when it prints one
+    object after the other and numbers the layers on; it has the lowest of these numbers."""
     out: list[PlanLayer] = []
     if len(beads) == 0:
         return out
     order = np.argsort(beads.layer, kind="stable")
     ids, starts = np.unique(beads.layer[order], return_index=True)
-    printed = []
-    for k, rows in zip(ids, np.split(order, starts[1:])):
-        h = beads.h[rows]
-        printed.append((float(np.median(beads.z[rows])), float(np.median(h[h > 0])) if np.any(h > 0) else 0.0, k, rows))
-    printed.sort(key=lambda t: t[0])
+    printed: list[tuple[float, float, int, np.ndarray]] = []
+    tops = [float(np.median(beads.z[rows])) for rows in np.split(order, starts[1:])]
+    for z, k, rows in sorted(zip(tops, ids.tolist(), np.split(order, starts[1:])), key=lambda t: t[:2]):
+        if printed and z - printed[-1][0] <= SAME_Z_MM:
+            z, _, k, more = printed.pop()
+            rows = np.concatenate([more, rows])
+        printed.append((z, layer_height(beads.h[rows], beads.feature[rows]), k, rows))
     hs = [h for _, h, _, _ in printed if h > 0]
     h_ref = float(np.median(hs)) if hs else 0.2
     empty = np.zeros(0, dtype=np.int64)
-    top: float | None = None
+    (_, _, model_bottom), (_, _, model_top) = mesh.bbox()
+    top = float(model_bottom) - dz
     for z, h, k, rows in printed:
         hk = h if h > 0 else h_ref
-        if top is not None:
-            span = (z - hk) - top
-            if span > 0.5 * h_ref:
-                n = max(1, round(span / h_ref))
-                for i in range(1, n + 1):
-                    out.append(PlanLayer(-1, top + i * span / n, span / n, empty))
+        span = (z - hk) - top
+        if span > 0.5 * h_ref:
+            n = max(1, round(span / h_ref))
+            for i in range(1, n + 1):
+                out.append(PlanLayer(-1, top + i * span / n, span / n, empty))
         out.append(PlanLayer(int(k), z, h, rows))
-        top = z if top is None else max(top, z)
-    model_top = float(mesh.bbox()[1][2])
-    assert top is not None
+        top = max(top, z)
     for _ in range(_MAX_MISSING):
         z_next = top + h_ref
         if z_next - h_ref / 2.0 + dz >= model_top - 0.25 * h_ref:
@@ -127,15 +147,6 @@ class FillLayer:
     at: tuple[float, float]  # centre of the layer's beads (plate frame; the section's centre when missing)
 
 
-def z_offset(beads: Beads, mesh: MeshModel) -> float:
-    """Model z minus toolpath z: the bottom of the first object layer is the model's lowest point."""
-    k0 = int(beads.layer.min())
-    first = beads.of_layer(k0)
-    h0 = float(np.median(first.h)) if np.any(first.h > 0) else 0.0
-    z_bed = float(np.median(first.z)) - h0
-    return float(mesh.bbox()[0][2]) - z_bed
-
-
 def features_known(tp: ToolpathModel) -> bool:
     """Whether the toolpath names the features of its extrusions (anything but travel and other)."""
     cols = tp.cols
@@ -149,17 +160,12 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
     model transform of a registration (only its xy part is used, to place missing layers' spots); None: none."""
     beads = beads_of(tp)
     require_beads(beads, "compare with the model")
-    dz = z_offset(beads, mesh)
+    dz = float(mesh.bbox()[0][2]) - stands_at(tp, beads)
     k0 = int(beads.layer.min())
     _, z_top = (v[2] for v in mesh.bbox())
-    cols = tp.cols
-    kind = np.asarray(cols["kind"])
-    feat = np.asarray(cols["feature"])
-    layer_all = np.asarray(cols["layer"])
     shell_ids = [FEATURES.index(f) for f in _SHELL]
-    ext = kind == 1
-    excluded = {name: set(layer_all[ext & (feat == FEATURES.index(name))].tolist()) for name in _UNJUDGED}
     known = features_known(tp)
+    levels = np.unique(mesh.arrays()[0][:, 2])
     out: list[FillLayer] = []
     for pl in layer_plan(beads, mesh, dz):
         b = beads.subset(pl.rows)
@@ -167,6 +173,8 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
         bottom = z - h + dz
         top = min(z + dz, z_top)
         mid = (bottom + top) / 2.0
+        if pl.layer >= 0:  # where slicers cut the model, or just under its top when it ends there
+            mid = min(z - h / 2.0 + dz, max(top - SAME_Z_MM, mid))
         extruded = float(b.e.sum())
         cs = section_at(mesh, mid) if top > bottom else None
         area = float(cs.area()) if cs is not None and not cs.is_empty() else 0.0
@@ -179,12 +187,18 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
         if expected <= 0:
             reason = "no_model_section"
         elif not missing:
-            reason = (
-                "+".join(name for name, ids in excluded.items() if pl.layer in ids) if known else "no_feature_labels"
-            )
+            there = [name for name in _UNJUDGED if b.features([name]).any()]
+            over_air = b.features(["overhang_wall"]) & (b.h > 1.5 * h)  # walls laid as thick as bridges
+            if "bridge" not in there and float(b.e[over_air].sum()) > _OVER_AIR * extruded:
+                there.append("bridge")
+            reason = "+".join(there) if known else "no_feature_labels"
         judged = not reason
         if judged and not missing:
-            if pl.layer == k0:
+            other = _across_a_face(mesh, levels, mid, area)
+            fit = extruded / (other * h) if other else 0.0
+            if _FITS[0] <= fit <= _FITS[1] and abs(math.log(fit)) < abs(math.log(ratio)):
+                reason, expected, ratio = "face", other * h, fit
+            elif pl.layer == k0:
                 reason = "first_layer"
             elif np.isin(b.feature, shell_ids).any():
                 reason = "shell"
@@ -210,6 +224,16 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
             )
         )
     return out
+
+
+def _across_a_face(mesh: MeshModel, levels: np.ndarray, z_mm: float, area_mm2: float) -> float:
+    """The area of the section on the other side of a level face at height z (within FACE_MM); 0 without such a face.
+    levels: the heights of the mesh's vertices, sorted."""
+    low, high = z_mm - FACE_MM, z_mm + FACE_MM
+    if np.searchsorted(levels, low) == np.searchsorted(levels, high):
+        return 0.0
+    other = max((float(section_at(mesh, z).area()) for z in (low, high)), key=lambda a: abs(a - area_mm2))
+    return other if abs(other - area_mm2) > _FACE_SHARE * area_mm2 else 0.0
 
 
 def _section_centre(cs: object, xy: np.ndarray | None) -> tuple[float, float]:
@@ -250,7 +274,8 @@ def _model_at(fl: FillLayer, xy: np.ndarray) -> tuple[float, float, float]:
 def fill_findings(low: list[FillLayer], plain: list[FillLayer], limit: float, tol: float, xy: np.ndarray) -> list[Any]:
     """GCODE_LOW_FILL for low layers without a reason (sev warn inside the check's tolerance band, 4.6 near; fail
     beyond it) and GCODE_HIGH_FILL (warn) for judged layers without a reason over HIGH_RATIO; spots in the model
-    frame (xy: the registration's plate -> model transform)."""
+    frame (xy: the registration's plate -> model transform). The size is the distance to the limit, so that the
+    worst of several near layers names the place."""
     from cad_for_ai.core.result import Finding
     from cad_for_ai.kernel import guards
 
@@ -271,7 +296,7 @@ def fill_findings(low: list[FillLayer], plain: list[FillLayer], limit: float, to
                 value=fl.ratio,
                 limit=limit,
                 unit="ratio",
-                size=fl.ratio,
+                size=limit - fl.ratio,
                 z_mm=(fl.z_model_mm - fl.height_mm / 2.0, fl.z_model_mm + fl.height_mm / 2.0),
                 hint=hint[:100],
             )
@@ -284,7 +309,7 @@ def fill_findings(low: list[FillLayer], plain: list[FillLayer], limit: float, to
             value=fl.ratio,
             limit=HIGH_RATIO,
             unit="ratio",
-            size=fl.ratio,
+            size=fl.ratio - HIGH_RATIO,
             z_mm=(fl.z_model_mm - fl.height_mm / 2.0, fl.z_model_mm + fl.height_mm / 2.0),
             hint=f"layer {fl.layer} extrudes {fl.ratio:.2f} x its section: over-extrusion or a second object?"[:100],
         )

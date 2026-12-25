@@ -67,6 +67,7 @@ to see this failure.
 
 For `E_TOOL_MISSING`, check the installed program and configured executable.
 For `E_SLICE_FILL_GUARD`, inspect the affected layers and section geometry.
+A finding `SLICE_NOT_PRINTED` marks a place that is too thin for the printed lines.
 Retain the failing inputs before adjusting settings. The
 [slicing guide](../domains/slicing.md) explains the checks.
 

@@ -1,6 +1,6 @@
 # gcode.compare
 
-Compare two slices: time, travel, filament, solid fill per layer and seams.
+Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 
 **Stable** · version 1.0.0
 
@@ -13,10 +13,10 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `a` | `ToolpathIn` | required | earlier toolpath. |
 | `b` | `ToolpathIn` | required | new toolpath. |
-| `model` | `MeshIn \| None` | `null` | model of b (names moved seams' faces). |
+| `model` | `MeshIn \| None` | `null` | model of b. Tells a part made lower from lost layers and names moved seams' faces. |
 | `max_time_delta_pct` | `float pct` | `3` | most extra print time. |
 | `max_travel_delta_m` | `float m` | `5` | most extra travel. |
-| `max_solid_fill_short_layers` | `int` | `0` | most short unchanged layers. |
+| `max_solid_fill_short_layers` | `int` | `0` | most unchanged layers with less plastic. |
 
 ## Results
 
@@ -28,16 +28,24 @@ Read the measurements and findings in the result.
 | `travel_delta_m` | m | scalar | travel of b minus travel of a |
 | `filament_delta_g` | g | scalar | filament of b minus a (density from the file, else 1.24) |
 | `retractions_delta` | count | scalar | retractions of b minus a |
-| `layers_compared` | count | scalar | layers at the same model height in both |
-| `solid_fill_short_layers` | count | scalar | unchanged layers where b lays less solid fill |
+| `layers_a` | count | scalar | layers of a that print the part |
+| `layers_b` | count | scalar | layers of b that print the part |
+| `layers_compared` | count | scalar | layers of b at heights that a prints too |
+| `layers_judged` | count | scalar | unchanged layers of b: their plastic was compared |
+| `layers_missing` | count | scalar | layers of a that b lacks or prints without an outer wall |
+| `layers_added` | count | scalar | layers of b at heights that a does not print |
+| `settings_changed` | str | list | settings of walls and infill that differ (first 12): then less plastic only warns; null: the files name none |
+| `solid_fill_short_layers` | count | scalar | unchanged layers where b lays less plastic: solid fill, walls or infill |
 | `seams_moved` | count | scalar | seams of b over 1 mm from every seam of a on its layer |
 | `features` | table | table | per feature: feature delta_mm3 delta_pct (b - a) |
 
 ## Interpretation
 
-Model frame via plate transforms; unchanged: same outer walls.
+Layers pair by height. Walls, solid fill and infill are judged where the outline of the layer and of those
+around it is unchanged; at another layer height solid fill alone, per mm. Not every layer of b judged, or other
+settings of walls or infill: warn.
 
-[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `GCODE_SOLID_FILL_SHORT`, `GCODE_SEAM_MOVED`.
+[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_TWIN_REGISTRATION`, `E_PARAM_RANGE`, `GCODE_LAYER_MISSING`, `GCODE_SOLID_FILL_SHORT`, `GCODE_SEAM_MOVED`.
 
 ## Example 1
 
@@ -87,10 +95,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         5
       ],
       [
+        "gcode.layers_missing",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
         "gcode.solid_fill_short_layers",
         "pass",
         0,
         0,
+        0
+      ],
+      [
+        "gcode.layers_judged",
+        "pass",
+        10,
+        10,
         0
       ]
     ]
@@ -126,9 +148,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ]
     },
     "filament_delta_g": 0,
+    "layers_a": 10,
+    "layers_added": 0,
+    "layers_b": 10,
     "layers_compared": 10,
+    "layers_judged": 10,
+    "layers_missing": 0,
     "retractions_delta": 0,
     "seams_moved": 0,
+    "settings_changed": null,
     "solid_fill_short_layers": 0,
     "time_a_s": 339.2,
     "time_b_s": 339.2,
@@ -158,5 +186,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_compare.py::test_dropped_solid_fill_is_short_and_counted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 - [`tests/ops/gcode/test_compare.py::test_model_names_the_faces_of_moved_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 - [`tests/ops/gcode/test_compare.py::test_moved_print_compares_in_the_model_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_lost_walls_and_infill_fail`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_infill_that_lies_elsewhere`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_other_settings_leave_a_doubt`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_lost_layers_fail`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_a_part_made_lower_misses_nothing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_a_taller_part_lost_no_infill`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
+- [`tests/ops/gcode/test_compare.py::test_other_layer_height_is_compared_per_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_compare.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.compare --format json`

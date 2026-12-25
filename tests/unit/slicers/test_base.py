@@ -106,13 +106,27 @@ def test_index_keys() -> None:
 
 def test_compare_summary() -> None:
     """Section 8.12's example: travel +50.2 m and 14 seams moved; lost solid fill and the time change join it; changes
-    that round to zero (-0.04 m is 0.0 at one decimal) and non-finite values are left out."""
+    that round to zero (-0.04 m is 0.0 at one decimal) and non-finite values are left out. Missing, new and changed
+    layers (compared by height, but not judged) come first."""
     assert compare_summary({"travel_delta_m": 50.2, "seams_moved": 14}) == "vs last: travel +50.2 m, 14 seams moved"
     text = compare_summary({"travel_delta_m": -1.0, "solid_fill_short_layers": 2, "time_delta_pct": 2.73})
-    assert text == "vs last: travel -1 m, 2 layers short of solid fill, time +2.7 %"
+    assert text == "vs last: travel -1 m, 2 layers short of plastic, time +2.7 %"
     assert compare_summary({}) == "vs last: no change"
     assert compare_summary({"travel_delta_m": -0.04, "seams_moved": 0, "time_delta_pct": 0.01}) == "vs last: no change"
     assert compare_summary({"travel_delta_m": float("nan")}) == "vs last: no change"
+    layers = {"layers_compared": 50, "layers_judged": 45, "layers_added": 10, "layers_missing": 0}
+    assert compare_summary({**layers, "travel_delta_m": 0.7}) == (
+        "vs last: 10 layers added, 5 layers changed, travel +0.7 m"
+    )
+    layers = {"layers_compared": 60, "layers_judged": 60, "layers_added": 0, "layers_missing": 3}
+    assert compare_summary(layers) == "vs last: 3 layers missing"
+    assert compare_summary({"solid_fill_short_layers": 1}) == "vs last: 1 layer short of plastic"
+    assert compare_summary({"settings_changed": []}) == "vs last: no change"
+    assert compare_summary({"settings_changed": ["wall_loops"]}) == "vs last: wall_loops changed"
+    names = ["wall_loops", "line_width", "infill_direction"]
+    assert compare_summary({"settings_changed": names, "seams_moved": 3}) == (
+        "vs last: wall_loops and 2 more changed, 3 seams moved"
+    )
 
 
 def test_layer_settings_and_adapter_lookup() -> None:

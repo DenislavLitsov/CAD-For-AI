@@ -4,14 +4,18 @@ first layer and sparse layers, and the narrow and shell reasons."""
 from __future__ import annotations
 
 import csv
+import re
 
+import manifold3d as m3d
 import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.lib.gcode import synth
 from cad_for_ai.ops.gcode import fill as _fill  # noqa: F401 - registers gcode.fill
 from cad_for_ai.ops.gcode import read as _read  # noqa: F401 - registers gcode.read and the toolpath fixtures
+from cad_for_ai.ops.gcode import twin as _twin  # noqa: F401 - registers gcode.twin
 from cad_for_ai.testing import call
 
 W, H = 0.45, 0.2
@@ -189,3 +193,100 @@ def test_summary_says_what_was_judged() -> None:
     one = call("gcode.fill", toolpath="fixture:gcode_box:z_mm=0.2", model="fixture:box:x_mm=20,y_mm=20,z_mm=0.2")
     assert one.summary.startswith("min ratio not checked: only first_layer layers judged") and not one.checks
     assert one.verdict == "incomplete" and one.data["layer_reasons"]["rows"] == [["exception", "first_layer", 1]]
+
+
+def _block(infill: dict[int, float], layers: int) -> object:
+    """A solid 24 x 16 mm block; the infill lines of layer k (from 0) carry infill[k] of their plastic."""
+    g = synth.GcodeWriter()
+    d = W / 2 + 2 * S
+    for k in range(layers):
+        g.layer(round(H * (k + 1), 6), H)
+        synth._walls_and_fill(g, 110.0, 110.0, 24.0, 16.0, W, H, 2, "none", "x", "+x")
+        hatch = synth.hatch_rect(98 + d, 102 + d, 122 - d, 118 - d, S, "x")
+        g.path(hatch, "solid_infill", W, H, volume_scale=infill.get(k, 1.0))
+    return _tp(g.text())
+
+
+@pytest.mark.parametrize("op", ["gcode.fill", "gcode.twin"])
+def test_a_finding_names_the_worst_layer(op: str) -> None:
+    """Layers 5, 6 and 7 lay 85, 10 and 90 % of their infill. They lie within 2 mm of each other, so they are one
+    finding: at layer 6, with its ratio (walls + 0.1 x infill) A / (24 x 16 h). Its size is what that layer lacks,
+    0.95 minus the ratio, not a sum over the three. A lone layer at 10 % comes before four pairs at 90 %."""
+    d = W / 2 + 2 * S
+    walls = sum(2.0 * (24 + 16 - 4 * (W / 2 + i * S)) for i in range(2))
+    hatch = synth.hatch_rect(0, 0, 24 - 2 * d, 16 - 2 * d, S, "x")
+    worst = (walls + 0.1 * float(np.hypot(*np.diff(hatch, axis=0).T).sum())) * A / (24 * 16 * H)
+    res = call(op, toolpath=_block({5: 0.85, 6: 0.1, 7: 0.9}, 12), model="fixture:box:x_mm=24,y_mm=16,z_mm=2.4")
+    (low,) = (f for f in res.findings if f.code == "GCODE_LOW_FILL")
+    assert low.count == 3 and low.hint.startswith("layer 6 extrudes") and low.at[2] == pytest.approx(1.3)
+    assert low.value == pytest.approx(worst, rel=1e-4) and low.size == pytest.approx(0.95 - worst, rel=1e-4)
+    pairs = {k: 0.9 for first in (4, 18, 32, 46) for k in (first, first + 1)}
+    res = call(op, toolpath=_block({**pairs, 60: 0.1}, 64), model="fixture:box:x_mm=24,y_mm=16,z_mm=12.8")
+    low = [f for f in res.findings if f.code == "GCODE_LOW_FILL"]
+    assert [f.count for f in low] == [1, 2, 2, 2, 2] and low[0].value == pytest.approx(worst, rel=1e-4)
+
+
+def test_parts_printed_one_after_the_other_share_their_layers() -> None:
+    """Two boxes of 4 and 2 mm height, the second printed when the first is finished: 20 layers by height, all of them
+    full. Without the top half of the second box, layers 6 to 10 hold too little."""
+
+    def box(x: float, y: float, z: float, at: float) -> MeshModel:
+        return MeshModel.from_manifold(m3d.Manifold.cube((x, y, z)).translate((at, 0, 0)), feature="box")
+
+    first, second, half = box(14, 10, 4, 0), box(10, 12, 2, 30), box(10, 12, 1, 30)
+    plate = first.boolean([second], "union", feature="plate")
+    one = synth.mesh_print(first)
+    res = call("gcode.fill", toolpath=synth.toolpath_of(one + synth.mesh_print(second)), model=plate)
+    assert res.verdict == "pass" and res.data["layers_total"] == 20 and res.data["missing_layers"] == 0
+    short = call("gcode.fill", toolpath=synth.toolpath_of(one + synth.mesh_print(half)), model=plate)
+    assert short.verdict == "fail"
+    assert [row[0] for row in short.data["low_layers"]["rows"]] == pytest.approx([1.2, 1.4, 1.6, 1.8, 2.0])
+
+
+@pytest.mark.parametrize("part", ["letters", "floor"])
+def test_a_face_in_the_middle_of_a_layer(part: str) -> None:
+    """Letters 3.5 mm high and a floor of 3.7 mm end in the middle of a layer of 0.2 mm. A slicer may print them there or
+    not: neither print holds too much or too little, and the layer that follows the section above or below the face
+    counts as an exception. One layer more or one less is wrong."""
+
+    def solid(face_mm: float) -> MeshModel:
+        cube = m3d.Manifold.cube
+        if part == "floor":
+            body = cube((40, 24, face_mm)) + cube((40, 2, 12))
+        else:
+            low = [cube((1.4, 9, face_mm - 1.9)).translate((3 + 5 * i, 2, 1.9)) for i in range(4)]
+            high = [cube((1.4, 9, 2.5)).translate((23 + 5 * i, 2, 1.9)) for i in range(3)]
+            body = m3d.Manifold.batch_boolean([cube((40, 14, 2)), *low, *high], m3d.OpType.Add)
+        return MeshModel.from_manifold(body, feature="part")
+
+    face = 3.7 if part == "floor" else 3.5
+    cases = [(-0.3, "LOW"), (-0.1, ""), (0.1, "")]
+    cases += [(0.3, "HIGH")] if part == "floor" else []  # the registration refuses walls that the model has not
+    exceptions = 0
+    for printed, codes in cases:
+        given = synth.toolpath_of(synth.mesh_print(solid(face + printed)))
+        res = call("gcode.fill", toolpath=given, model=solid(face), min_ratio=0.8)
+        assert {f.code for f in res.findings} == ({f"GCODE_{codes}_FILL"} if codes else set()), printed
+        if not codes:
+            assert res.verdict == "pass"
+            exceptions += sum(row[2] for row in res.data["layer_reasons"]["rows"] if row[1] == "face")
+    assert exceptions == 1  # a cut at the height of the face itself gives one of the two sections
+
+
+@pytest.mark.parametrize(("walls", "reason"), [("inner_wall", "bridge"), ("none", "")])
+def test_walls_over_air_are_as_thick_as_bridges(walls: str, reason: str) -> None:
+    """Slicers lay walls over air 0.4 mm high on a layer of 0.2 mm. A layer that consists of them for a good part says
+    nothing about lost or surplus plastic, like one with bridges."""
+    block = MeshModel.from_manifold(m3d.Manifold.cube((12, 9, 3)), feature="block")
+    layers = re.split(r"(?=^;LAYER_CHANGE)", synth.mesh_print(block), flags=re.MULTILINE)
+    layers[8] = re.sub(
+        rf";TYPE:{walls}\n((?:;WIDTH.*\n)?)((?:[^;].*\n)*)",
+        lambda m: (
+            f";TYPE:overhang_wall\n{m[1]};HEIGHT:0.4\n" + re.sub(r" E(\S+)", lambda e: f" E{3 * float(e[1]):.6f}", m[2])
+        ),
+        layers[8],
+    )
+    res = call("gcode.fill", toolpath=synth.toolpath_of("".join(layers)), model=block)
+    assert res.verdict == "pass" and res.findings == []
+    kinds = [row[1] for row in res.data["layer_reasons"]["rows"] if row[0] == "excluded"]
+    assert kinds == ([reason] if reason else [])

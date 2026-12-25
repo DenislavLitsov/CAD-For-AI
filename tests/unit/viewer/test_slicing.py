@@ -10,7 +10,7 @@ import pytest
 from cad_for_ai.core.config import load_settings
 from cad_for_ai.core.errors import CadError, ErrorInfo
 from cad_for_ai.core.paths import config_dir
-from cad_for_ai.core.result import Envelope, Result
+from cad_for_ai.core.result import Envelope, Finding, Result
 from cad_for_ai.core.workspace import PROFILES_DIR
 from cad_for_ai.viewer import slicing
 from cad_for_ai.viewer.print_profiles import native_settings
@@ -314,6 +314,8 @@ def test_slice_pins_installation_profiles_and_native_arguments(tmp_path, monkeyp
             op=op,
             id="r:abc",
             result=Result(data=data, files={"gcode": "out.gcode"}),
+            verdict="warn",
+            findings=[Finding("GCODE_LOW_FILL", "warn", size=2.1), Finding("GCODE_LOW_FILL", "warn", size=1.4)],
             warn=[{"code": "W_SLICER_UNTESTED", "msg": "not tested"}],
         )
 
@@ -327,7 +329,7 @@ def test_slice_pins_installation_profiles_and_native_arguments(tmp_path, monkeyp
         "layers": 32,
         "time_s": None,
         "filament_g": None,
-        "warnings": ["W_SLICER_UNTESTED"],
+        "warnings": ["W_SLICER_UNTESTED", "GCODE_LOW_FILL"],
     }
     assert dst.read_bytes() == b";preview\n"
     assert not roots[0].exists()
@@ -337,6 +339,7 @@ def test_slice_pins_installation_profiles_and_native_arguments(tmp_path, monkeyp
     ("issue", "code"),
     [
         ("fail", "E_TOOL_SUSPECT"),
+        ("thin", "E_TOOL_SUSPECT"),
         ("incomplete", "E_TOOL_SUSPECT"),
         ("hollow", "E_SLICE_FILL_GUARD"),
         ("outside", "E_TOOL_NO_OUTPUT"),
@@ -359,8 +362,18 @@ def test_unverified_or_invalid_outputs_are_not_downloadable(tmp_path, monkeypatc
         path = "../model.stl" if issue == "outside" else "part.gcode"
         if issue != "outside":
             (workspace / path).write_bytes(b"large" if issue == "large" else b"")
-        verdict = issue if issue in {"fail", "incomplete"} else None
-        return Envelope(ok=True, op=op, id="r:abc", verdict=verdict, result=Result(files={"gcode": path}))
+        verdict = {"fail": "fail", "thin": "fail", "incomplete": "incomplete"}.get(issue)
+        data = {"unprinted_mm3": 28.08 if issue == "thin" else 0.0}
+        hint = "0.3 mm thick, under two 0.42 mm lines: make it 0.84 mm"
+        lost = [Finding("SLICE_NOT_PRINTED", "fail", at=(4.12, 5.5, 5.9), size=28.08, hint=hint)]
+        return Envelope(
+            ok=True,
+            op=op,
+            id="r:abc",
+            verdict=verdict,
+            findings=lost if issue == "thin" else [],
+            result=Result(data=data, files={"gcode": path}),
+        )
 
     monkeypatch.setattr(slicing, "call", fake)
     with pytest.raises(CadError) as err:
@@ -368,4 +381,9 @@ def test_unverified_or_invalid_outputs_are_not_downloadable(tmp_path, monkeypatc
     assert err.value.code == code
     if issue == "hollow":
         assert "withheld" in err.value.msg and "temporary.gcode" not in err.value.msg
+    if issue == "thin":
+        assert "left out 28.1 mm3" in err.value.msg and "withheld" in err.value.msg
+        # the preview always slices with the generator of its profile, so only the model can be changed
+        assert "x 4.1, y 5.5, z 5.9 mm" in err.value.msg and "make it 0.84 mm" in err.value.msg
+        assert "Arachne" not in err.value.msg + err.value.fix
     assert list(tmp_path.iterdir()) == [src]

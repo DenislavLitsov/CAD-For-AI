@@ -42,6 +42,25 @@ def test_bridge_span_is_exact() -> None:
     assert {f.sev for f in res.findings} == {"info"}
 
 
+def test_a_thick_bridge_rests_on_the_layer_right_below() -> None:
+    """OrcaSlicer lays bridges over infill 0.4 mm high on a 0.2 mm layer and names that height in the file. They rest on
+    the layer right below, here the two pads, not on the full deck one layer further down: 4.775 mm in the air."""
+    g = synth.GcodeWriter()
+    g.layer(0.2, H)
+    g.path(synth.hatch_rect(OX + W / 2, OY + W / 2, OX + 15 - W / 2, OY + 4 - W / 2, S, "y"), "bottom", W, H)
+    g.layer(0.4, H)
+    for x0, x1 in ((0.0, 5.0), (10.0, 15.0)):
+        g.path(synth.hatch_rect(OX + x0 + W / 2, OY + W / 2, OX + x1 - W / 2, OY + 4 - W / 2, S, "y"), "bottom", W, H)
+    g.layer(0.6, H)
+    g.path([(OX + 0.5, OY + 0.3), (OX + 4.5, OY + 0.3)], "outer_wall", W, H)
+    g.raw(";HEIGHT:0.4")
+    for y in (1.0, 2.0, 3.0):
+        g.path([(OX + 2.0, OY + y), (OX + 13.0, OY + y)], "bridge", 0.45, 0.4)
+    res = call("gcode.bridges", toolpath=_toolpath(g.text()))
+    assert res.data["unsupported_beads"] == 3
+    assert res.data["max_unsupported_mm"] == pytest.approx(9.8875 - 5.1125, abs=res.accuracy["abs_mm"])
+
+
 def test_cantilever_is_free_and_supported_layer_is_clean() -> None:
     """A line from x 2 to 8 over the left pad hangs in the air from 5.1125 to its free end at 8: 2.8875 mm, warn;
     a layer laid on the pads only has no stretch (negative control of the finding)."""

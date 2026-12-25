@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+- `slice.run` results changed. Every slice is compared with the whole model, layer by
+  layer. Fins, letters and pins thinner than a line, which slicers leave out, give the
+  verdict `fail` with their place, thickness and volume (`unprinted_mm3`). Before, the
+  answer was `pass` or no verdict. Lost tips, and strips or spots on a single layer, only
+  warn. Missing layers at the top and a missing part of a plate stop the call with
+  `E_SLICE_FILL_GUARD`. So does a layer with less than nine tenths of the least plastic that
+  its walls, solid places and infill take. A smaller or less certain loss gives the new
+  warning `GCODE_LOW_FILL` with its place, heights and volume, and the reply keeps its
+  files. A complete slice says `pass`, also the first one. The guide names the losses that
+  only a comparison with a good slice shows. No longer refused: hollow, lightning and
+  spiral prints, thin posts whose small inside gets no line of infill, and layers 2 to 10 %
+  below the prediction. Settings that change the outlines on purpose (`slicing_mode`,
+  `make_overhang_printable`) give `warn`, because nothing was compared. Too much plastic is
+  reported. The slicing report of the viewer lists the codes of these warnings.
+
+- `gcode.compare` results changed. Layers that the new slice lost fail, at the top, at the
+  bottom and in between. The answer counts missing, added and compared layers. Before, a
+  file cut in half passed. Layers whose outline did not change are compared in their walls,
+  solid lines, bridges and infill. Before, only solid infill counted, so a post without
+  any of its infill passed. A taller part, another layer height, a hole that got a little
+  wider, or a part that changed or moved elsewhere no longer reads as lost infill. When the
+  files ask for other walls or infill, the new value `settings_changed` names the settings,
+  and less plastic only warns. The verdict is no better than `warn` then, and when only
+  some of the layers could be compared.
+
+- `gcode.gaps` and `gcode.twin` results changed. Parts printed directly on each other count
+  as fused. Before, only gaps inside a layer were measured. The table `pairs` has a new
+  last column `empty_layers`, the layers without plastic between two parts. Bodies that
+  touch or overlap in the model itself, such as the shells of a downloaded mesh, give the
+  warning `GCODE_BODIES_TOUCH`. Before, shells that overlap sideways failed as fused.
+  `gcode.gaps` counts them in the new value `touching_pairs`, not in `fused_pairs`. A joint
+  that should move needs 0 in both.
+
+- `gcode.coverage` and `gcode.fill` results changed, like those above, in their findings:
+  each names the worst of several places that lie close together. Before, it named the
+  mildest. `size` is now the distance to the limit. `z_mm` of joined findings spans all
+  their places, also in other operations.
+
+- `gcode.bridges` results changed where OrcaSlicer lays thick bridges over sparse infill.
+  They are compared with the layer right below. Before, it was the layers under that one.
+
+- `gcode.fill`, `gcode.coverage`, `gcode.twin` and `gcode.register` count layers from the
+  bed or the raft. A file without its first layers no longer shifts all others. Parts that
+  are printed one after the other share their layers instead of failing. An ironed top
+  surface no longer reads as a missing layer. `gcode.fill` cuts the last layer where
+  slicers do, also when the part ends in the middle of it. When the model has a face in the
+  middle of a layer, the slicer may print it there or not. The layer is then compared with
+  the side that it follows and gets the new reason `face`. Before, a thin wall that ends
+  there could read as over-extrusion. Layers that consist of walls over air for a good part
+  are left out like those with bridges, because slicers lay such walls thicker.
+
 - `model.transform` turns and mirrors the arcs of a CNC path. Their centres stayed where they were: a hole milled
   round (20, 0) was written round (-5, 25) after a quarter turn instead of (0, 20), without a warning. Other arcs
   were refused by `cam.post`. A mirrored path swaps G2 and G3 now, and the summary says that climb milling becomes

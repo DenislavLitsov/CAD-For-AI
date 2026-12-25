@@ -33,6 +33,7 @@ __all__ = [
     "register_error",
     "register_finding",
     "registered_by",
+    "size_unit",
     "wrap",
 ]
 
@@ -258,6 +259,15 @@ def register_finding(code: str, *, unit: str, doc: str) -> None:
     if problems:
         raise ValueError(f"register_finding({code!r}): " + "; ".join(problems))
     _store(FINDINGS, _FINDING_OWNERS, code, FindingInfo(code=code, unit=unit, doc=doc), _caller_module())
+
+
+def size_unit(code: str, unit: str | None, value: object) -> str | None:
+    """The unit of a finding's size: the one its code declares (None: unknown code). The finding's own `unit` belongs to
+    its value and limit; without a value it is that of the size."""
+    if unit and value is None:
+        return unit
+    info = FINDINGS.get(code)
+    return info.unit if info is not None else None
 
 
 def registered_by(code: str) -> str | None:

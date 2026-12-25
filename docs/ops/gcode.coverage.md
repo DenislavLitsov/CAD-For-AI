@@ -113,7 +113,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "limit": 0.9,
         "ref": "bodies()",
         "sev": "fail",
-        "size": 0.5188,
+        "size": 0.3812,
         "unit": "ratio",
         "value": 0.5188
       },

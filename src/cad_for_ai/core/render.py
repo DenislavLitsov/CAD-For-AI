@@ -516,11 +516,10 @@ def _round_margin(key: str, margin: Any, sides: Sequence[float], **how: Any) -> 
 
 
 def _finding(f: Mapping[str, Any], size: Any, *, exact: bool = False) -> dict[str, Any]:
-    from cad_for_ai.core.errors import FINDINGS
+    from cad_for_ai.core.errors import size_unit
 
     out: dict[str, Any] = {}
-    info = FINDINGS.get(str(f.get("code", "")))
-    size_unit = info.unit if info is not None and info.unit != "count" else None
+    unit = size_unit(str(f.get("code", "")), f.get("unit"), f.get("value"))
     for key in FINDING_KEYS:
         value = f.get(key)
         if value is None or (key == "count" and value == 1):
@@ -531,7 +530,7 @@ def _finding(f: Mapping[str, Any], size: Any, *, exact: bool = False) -> dict[st
         if key in ("at", "extent"):
             value = round_value(key, value, size_mm=size)
         elif key == "size":
-            value = round_value("size", value, unit=size_unit)
+            value = round_value("size", value, unit=unit if unit != "count" else None)
         elif key in ("value", "limit"):
             value = round_value(key, value, unit=f.get("unit") or None)
         elif key == "z_mm":

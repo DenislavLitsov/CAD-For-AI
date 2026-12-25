@@ -14,6 +14,7 @@ import pytest
 from cad_for_ai.core.resources import load_json
 from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, FEATURES, ToolpathModel
+from cad_for_ai.lib.gcode.beads import beads_of, stands_at
 from cad_for_ai.lib.slicers import quirks
 from cad_for_ai.lib.slicers.base import normalise_gcode
 from cad_for_ai.testing import fixture_model, polygon
@@ -21,7 +22,9 @@ from cad_for_ai.testing import fixture_model, polygon
 DATA = Path(__file__).resolve().parents[2] / "data" / "slicers"
 
 
-def _toolpath(loops: list[tuple[float, float, float, float, float]], feature: str = "outer_wall") -> ToolpathModel:
+def _toolpath(
+    loops: list[tuple[float, float, float, float, float]], feature: str = "outer_wall", **settings: str
+) -> ToolpathModel:
     """One closed rectangular loop per entry (x0, y0, x1, y1, z) of extruding moves of `feature`."""
     rows: dict[str, list[float]] = {c: [] for c in (*COLUMNS, *FDM_COLUMNS)}
     for layer, (x0, y0, x1, y1, z) in enumerate(loops):
@@ -34,7 +37,8 @@ def _toolpath(loops: list[tuple[float, float, float, float, float]], feature: st
                 ("height_mm", 0.2),
             ):  # fmt: skip
                 rows[key].append(value)
-    return ToolpathModel(cols={k: np.asarray(v) for k, v in rows.items()}, header={"process": "fdm"})
+    header = {"process": "fdm", "settings": settings}
+    return ToolpathModel(cols={k: np.asarray(v) for k, v in rows.items()}, header=header)
 
 
 def test_version_from_recorded_probe_header() -> None:
@@ -209,16 +213,17 @@ def test_bounds_and_registration() -> None:
 
 
 def test_raft_lifts_the_layers() -> None:
-    """A 20 mm cube printed on a raft: its walls start at z 2.0 instead of 0.2, so the model's layers are lifted by
-    2.0 - 0.2 = 1.8 mm. The top check takes the lift off (excess 0, not 1.8 mm > 1 mm), and the fill guard maps the
+    """A 20 mm cube printed on a raft of 6 layers: its walls start at z 2.0 instead of 0.2, so the model's layers are
+    lifted by 2.0 - 0.2 = 1.8 mm. The top check takes the lift off (excess 0, not 1.8 mm > 1 mm), and the fill guard maps the
     first object layer (z 2.0) to the model's first layer, so its low reading has the reason first_layer."""
     model = ((100.0, 100.0, 0.0), (120.0, 120.0, 20.0))
     cube = MeshModel.from_manifold(m3d.Manifold.cube((20, 20, 20)).translate((100, 100, 0)), feature="cube")
     geom = quirks.layer_geometry(cube, 0.2, 0.2, 0.45, outer_mm=0.42)
-    raised = quirks.extrusion_bounds(
-        _toolpath([(100.21, 100.21, 119.79, 119.79, 1.8 + 0.2 * (k + 1)) for k in range(100)])
-    )
-    lift = quirks.layer_lift(raised, geom)
+    loops = [(100.21, 100.21, 119.79, 119.79, 1.8 + 0.2 * (k + 1)) for k in range(100)]
+    raised = quirks.extrusion_bounds(_toolpath(loops))
+    plain, on_raft = _toolpath(loops), _toolpath(loops, raft_layers="6")
+    assert stands_at(plain, beads_of(plain)) == 0  # without a raft the first layers are missing
+    lift = stands_at(on_raft, beads_of(on_raft))
     assert lift == pytest.approx(1.8)
     assert quirks.bounds_excess(raised, model) == pytest.approx(1.8)
     assert quirks.bounds_excess(raised, model, lift) == pytest.approx(0.0, abs=1e-9)

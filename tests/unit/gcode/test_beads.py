@@ -12,8 +12,10 @@ from cad_for_ai.kernel.toolpath import FEATURES
 from cad_for_ai.lib.gcode import synth
 from cad_for_ai.lib.gcode.beads import (
     beads_of,
+    closest_point,
     half_width_at,
     inset,
+    layer_height,
     object_mask,
     point_segment_distance,
     raster_capsules,
@@ -21,6 +23,9 @@ from cad_for_ai.lib.gcode.beads import (
     rigid2d,
     sample_points,
     segment_distance,
+    setting,
+    shell_layers,
+    stands_at,
     to_shapely,
 )
 from cad_for_ai.lib.gcode.parse import SQUASH, parse_text
@@ -126,3 +131,93 @@ def test_object_mask_without_feature_names() -> None:
     named = synth.toolpath_of(synth.box_print(4.0, 4.0, 0.2))
     mask = object_mask(named)
     assert not np.any(np.isin(named.cols["feature"][mask], [FEATURES.index("skirt")]))
+
+
+def test_layer_height_comes_from_the_walls() -> None:
+    """Beads can be thicker or thinner than their layer: bridges over infill (0.4 mm on a 0.2 mm layer) and ironing
+    (0.015 mm). The walls tell the height, else the thinnest known bead, else it is unknown (0)."""
+    ids = {name: FEATURES.index(name) for name in FEATURES}
+    h = np.array([0.4, 0.4, 0.4, 0.2, 0.015])
+    feature = np.array([ids["bridge"]] * 3 + [ids["outer_wall"], ids["ironing"]])
+    assert layer_height(h, feature) == 0.2
+    assert layer_height(h[:3], feature[:3]) == 0.4
+    assert layer_height(np.array([0.4, 0.2]), np.array([ids["bridge"], ids["solid_infill"]])) == 0.2
+    # walls over air are laid as thick as bridges, in many short pieces round a pin
+    over_air = [ids["overhang_wall"]] * 3 + [ids["inner_wall"]]
+    assert layer_height(np.array([0.4, 0.4, 0.4, 0.2]), np.array(over_air)) == 0.2
+    assert layer_height(np.zeros(2), feature[:2]) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("settings", "under", "first_top_mm", "h", "base_mm"),
+    [
+        ({}, None, 0.2, 0.2, 0.0),
+        ({}, None, 0.25, 0.2, 0.05),  # the nozzle is offset by 0.05 mm
+        ({}, None, 0.05, 0.2, -0.15),  # below the bed: no layer can be missing there, so it is an offset
+        ({}, None, 1.0, 0.2, 0.0),  # the first four layers are missing
+        ({"z_offset": "0.15"}, None, 0.35, 0.2, 0.15),
+        ({"z_offset": "-0.3"}, None, -0.1, 0.2, -0.3),
+        ({"z_offset": "0.3"}, None, 0.7, 0.2, 0.3),  # the nozzle is offset, and the first layer is missing
+        ({"z_offset": "0"}, None, 0.35, 0.25, 0.0),  # a first layer of 0.1 mm is missing below layers of 0.25 mm
+        ({"raft_layers": "3", "z_offset": "0"}, None, 1.0, 0.2, 0.8),
+        ({"raft_layers": "0"}, ("support", 110.0), 1.0, 0.2, 0.0),  # supports, no raft
+        # a file that does not say so: what lies under the part carries it, whatever it is called
+        ({}, ("support", 110.0), 1.0, 0.2, 0.8),
+        ({}, ("RAFT", 110.0), 1.0, 0.2, 0.8),
+        ({}, ("skirt", 110.0), 1.0, 0.2, 0.0),
+        ({}, ("Custom", 5.0), 1.0, 0.2, 0.0),  # a line beside the part that primes the nozzle
+    ],
+)
+def test_where_the_model_stands(
+    settings: dict[str, str], under: tuple[str, float] | None, first_top_mm: float, h: float, base_mm: float
+) -> None:
+    """The model's lowest point lies on the bed, which a z offset of the printer moves, or on a raft, wherever its
+    first printed layer starts."""
+    g = synth.GcodeWriter(settings=settings)
+    if under:
+        g.layer(0.8, 0.2)
+        g.path(synth.rect_loop(under[1], 110, 4, 4), under[0], 0.4, 0.2)
+    g.layer(first_top_mm, h)
+    g.path(synth.rect_loop(110, 110, 5, 5), "outer_wall", 0.45, h)
+    tp = synth.toolpath_of(g.text())
+    assert stands_at(tp, beads_of(tp)) == pytest.approx(base_mm)
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "at"),
+    [
+        (((0, 0), (10, 0)), ((4, 2), (20, 2)), (7.0, 1.0)),  # parallel: the middle of the common stretch
+        (((0, 0), (10, 0)), ((5, -3), (5, 3)), (5.0, 0.0)),  # crossing
+        (((0, 0), (4, 0)), ((6, 1), (6, 9)), (5.0, 0.5)),  # end to end
+    ],
+)
+def test_closest_point_of_two_segments(a: tuple, b: tuple, at: tuple[float, float]) -> None:
+    assert closest_point(*map(np.array, (*a, *b))) == pytest.approx(at)
+
+
+def test_settings_in_percent() -> None:
+    """A percentage counts as a share, or of the length that the caller names; a number is taken as it is, of a list the
+    first entry. The first key that the file gives as a number counts."""
+    settings = {"width": "125%", "overlap": "0.1", "nozzle": "0.4,0.6", "density": "15%", "none": "nil"}
+    tp = synth.toolpath_of(synth.GcodeWriter(settings=settings).text())
+    assert setting(tp, "density") == pytest.approx(0.15) and setting(tp, "nozzle") == 0.4
+    assert setting(tp, "width", percent_of=0.4) == pytest.approx(0.5)
+    assert setting(tp, "overlap", percent_of=0.45) == 0.1
+    assert setting(tp, "none", "missing") is None and setting(tp, "none", "density") == pytest.approx(0.15)
+
+
+@pytest.mark.parametrize(
+    ("h_mm", "layers"), [(0.0799999, 10), (0.08, 10), (0.0999999, 8), (0.1000001, 8), (0.12, 7), (0.28, 5), (0.4, 5)]
+)
+def test_shell_layers_of_a_thickness(h_mm: float, layers: int) -> None:
+    """A top shell of at least 5 layers and 0.8 mm. OrcaSlicer writes a layer of 0.08 mm as 0.0799999: ten of them are as
+    thick as asked."""
+    tp = synth.toolpath_of(synth.GcodeWriter(settings={"top_shell_layers": 5, "top_shell_thickness": 0.8}).text())
+    assert shell_layers(tp, "top", h_mm) == layers and shell_layers(tp, "bottom", h_mm) is None
+
+
+def test_a_thick_first_layer_counts_for_the_shell() -> None:
+    """At least 0.8 mm of solid bottom in layers of 0.12 mm takes 7 of them, and 6 when the first one has 0.25 mm."""
+    settings = {"bottom_shell_layers": 5, "bottom_shell_thickness": 0.8}
+    tp = synth.toolpath_of(synth.GcodeWriter(settings=settings).text())
+    assert [shell_layers(tp, "bottom", 0.12, first) for first in (0.0, 0.1, 0.12, 0.25)] == [7, 7, 7, 6]

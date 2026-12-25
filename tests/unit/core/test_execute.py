@@ -15,14 +15,14 @@ import pytest
 from cad_for_ai import call, session
 from cad_for_ai.core import execute as execute_mod
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.execute import CallOptions, execute, pipeline_defaults, set_session, split_multicall
 from cad_for_ai.core.op import Case, Metric, interface, op
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.core.render import estimate_tokens
-from cad_for_ai.core.result import Check, Result
+from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import Density, Length, PosLength, ProfileRef, SolidIn
-from cad_for_ai.testing import profile, stub_op, table
+from cad_for_ai.testing import envelope, profile, stub_op, table
 
 MASS = {"mass_g": Metric("g", "mass", priority=0), "density_g_cm3": Metric("g_cm3", "density used")}
 
@@ -329,6 +329,45 @@ def test_checks_get_status_margin_verdict_and_summary(reg: Registry) -> None:
     env = call("asm.fakesweep", min_gap_mm=0.4)
     assert env.verdict == "fail"
     assert env.summary == "FAIL asm.min_gap_mm 0.344 mm < 0.4 mm"
+
+
+def test_merged_findings_keep_the_worst_spot(reg: Registry) -> None:
+    """Three spots 1 mm apart are one finding at the worst of them (the largest size), with count 3, the box of all
+    three and their heights from the lowest to the highest. Volumes add up (2 + 7 + 3 mm3). Ratios do not: the size is
+    that of the worst spot. The unit of a finding is that of its value, here a stress, and that of its size only when
+    it has no value: such a volume adds up although the code declares a ratio."""
+    register_finding("X_MERGETEST_VOLUME", unit="mm3", doc="a test volume")
+    register_finding("X_MERGETEST_RATIO", unit="ratio", doc="a test ratio")
+
+    @op("measure.fakespots", version="1.0.0", returns={"n": Metric("count", "spots")})
+    def spots(code: str, unit: str | None, valued: bool) -> Result:
+        """Three spots in a row, each 0.2 mm high.
+
+        Args:
+            code: finding code.
+            unit: unit of the findings.
+            valued: give each finding a value.
+        """
+        found = [
+            Finding(code, "fail", (x, 0.0, 0.5 * x), size=s, value=x if valued else None, unit=unit, z_mm=(z, z + 0.2))
+            for x, s, z in ((0, 2.00004, 0.4), (1, 7.00004, 0.9), (2, 3.00004, 1.4))
+        ]
+        return Result(data={"n": 3}, findings=found)
+
+    cases = [
+        ("X_MERGETEST_VOLUME", None, True, 12.0),
+        ("X_MERGETEST_VOLUME", "ratio", True, 12.0),
+        ("X_MERGETEST_RATIO", None, True, 7.0),
+        ("X_MERGETEST_RATIO", "mpa", True, 7.0),
+        ("X_MERGETEST_RATIO", "mm3", False, 12.0),
+    ]
+    for code, unit, valued, size in cases:
+        res = call("measure.fakespots", code=code, unit=unit, valued=valued)
+        (f,) = res.findings
+        assert f.count == 3 and f.at == (1, 0, 0.5) and f.value == (1 if valued else None)
+        assert f.size == pytest.approx(size, abs=1e-3), (code, unit)
+        assert f.extent == (0, 0, 0, 2, 0, 1) and f.z_mm == pytest.approx((0.4, 1.6))
+        assert envelope("measure.fakespots", code=code, unit=unit, valued=valued)["findings"]["top"][0]["size"] == size
 
 
 def test_stub_op_answers_nested_calls_and_restores(reg: Registry) -> None:

@@ -1,6 +1,6 @@
 # gcode.gaps
 
-Bead gaps between the model's parts per layer, at widths from the extruded volume.
+Bead gaps between the model's parts, in a layer and from layer to layer.
 
 **Stable** · version 1.0.0
 
@@ -13,23 +13,27 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
 | `model` | `MeshIn` | required | the model it was sliced from, with two or more bodies (print-in-place parts). |
-| `min_gap_mm` | `float mm >=0` | `0.25` | least gap between the beads of two parts. |
+| `min_gap_mm` | `float mm >=0` | `0.25` | least gap between the beads of two parts in a layer. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `min_bead_gap_mm` | mm | scalar | smallest edge-to-edge gap between beads of two parts |
+| `min_bead_gap_mm` | mm | scalar | smallest edge-to-edge gap between beads of two parts, 0 where one is printed on the other |
 | `at_layer` | count | scalar | layer (0-based) of that gap |
-| `pairs` | table | table | per pair of bodies: a b min_gap_mm layer |
-| `fused_pairs` | count | scalar | pairs of bodies whose beads touch or overlap |
+| `pairs` | table | table | per pair: a b min_gap_mm layer empty_layers (in height, where one lies above the other); null: they touch in the model |
+| `fused_pairs` | count | scalar | pairs whose beads touch, overlap or lie on each other; without the touching_pairs |
+| `touching_pairs` | count | scalar | pairs of bodies that touch or overlap in the model itself: they print as one part |
 
 ## Interpretation
 
 Beads belong to the body whose section is nearest; gap = segment distance - (w_a + w_b)/2 with w from
-the extruded volume (a slicer's ;WIDTH can claim a gap the plastic closes). gap <= 0: fused.
+the extruded volume (a slicer's ;WIDTH can claim a gap the plastic closes). gap <= 0: fused. Parts
+above each other need an empty layer: a gap in height under one layer can vanish in the slice.
+Bodies that touch in the model itself are one part, with a warning. Parts that should move need both
+fused_pairs and touching_pairs at 0.
 
-[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_FUSED`, `GCODE_GAP_NARROW`.
+[Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_FUSED`, `GCODE_GAP_NARROW`, `GCODE_BODIES_TOUCH`.
 
 ## Example 1
 
@@ -81,17 +85,20 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "a",
         "b",
         "min_gap_mm",
-        "layer"
+        "layer",
+        "empty_layers"
       ],
       "rows": [
         [
           "box_a",
           "box_b",
           0.5,
-          0
+          0,
+          null
         ]
       ]
-    }
+    },
+    "touching_pairs": 0
   },
   "method": "toolpath",
   "ok": true,
@@ -111,5 +118,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_gaps.py::test_gap_is_exact_from_volume_widths`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_gaps.py::test_widened_beads_fuse_and_nominal_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 - [`tests/ops/gcode/test_gaps.py::test_one_body_has_no_pairs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_parts_printed_on_each_other_are_fused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_empty_layers_between_stacked_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_bodies_that_touch_in_the_model_are_one_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
+- [`tests/ops/gcode/test_gaps.py::test_a_pin_that_touches_its_ring`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_gaps.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.gaps --format json`

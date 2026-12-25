@@ -568,17 +568,29 @@ def _signed(value: float, digits: int) -> str | None:
 
 def compare_summary(data: Mapping[str, Any]) -> str:
     """The key changes of a gcode.compare result for the summary: "vs last: travel +50.2 m, 14 seams moved";
-    changes that round to zero are left out ("vs last: no change" when nothing is left)."""
-    parts = []
+    changes that round to zero are left out ("vs last: no change" when nothing is left). Layers that could not be
+    compared with the last slice count as changed."""
+
+    def count(key: str) -> int:
+        value = data.get(key)
+        return int(value) if isinstance(value, (int, float)) and math.isfinite(value) else 0
+
+    def layers(n: int, what: str) -> list[str]:
+        return [f"{n} layer{'' if n == 1 else 's'} {what}"] if n > 0 else []
+
+    changed = count("layers_compared") - count("layers_judged") if "layers_judged" in data else 0
+    parts = layers(count("layers_missing"), "missing") + layers(count("layers_added"), "added")
+    parts += layers(changed, "changed")
+    if settings := data.get("settings_changed"):
+        more = f" and {len(settings) - 1} more" if len(settings) > 1 else ""
+        parts.append(f"{settings[0]}{more} changed")
     travel = data.get("travel_delta_m")
     if isinstance(travel, (int, float)) and (text := _signed(float(travel), 1)) is not None:
         parts.append(f"travel {text} m")
     seams = data.get("seams_moved")
     if isinstance(seams, (int, float)) and math.isfinite(seams) and int(seams):
         parts.append(f"{int(seams)} seams moved")
-    short = data.get("solid_fill_short_layers")
-    if isinstance(short, (int, float)) and math.isfinite(short) and int(short):
-        parts.append(f"{int(short)} layers short of solid fill")
+    parts += layers(count("solid_fill_short_layers"), "short of plastic")
     time_pct = data.get("time_delta_pct")
     if isinstance(time_pct, (int, float)) and (text := _signed(float(time_pct), 1)) is not None:
         parts.append(f"time {text} %")

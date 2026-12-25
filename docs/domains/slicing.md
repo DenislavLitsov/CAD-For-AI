@@ -19,7 +19,7 @@ slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides
     min_fill_layers=None, require_settings_match=false, support_blockers=None)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
-       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
+       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio unprinted_mm3
        settings_match settings_unreported settings_different gcode_sha256
        models.toolpath files.gcode files.project_3mf files.log files.per_layer
 ```
@@ -40,6 +40,19 @@ text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_deg
 
 ## Verify the returned slice
 
+Every slice is compared with the whole model, layer by layer, whatever you request.
+Examine `ok` and `verdict` independently.
+
+| Answer | Meaning | What to do |
+| --- | --- | --- |
+| `pass` | Every layer is there, every outline has its line, and no layer holds less plastic than a right one must. Losses can still go unnoticed, see [Plastic of a layer](#how-it-works). | Check the time, settings and other warnings. |
+| `fail`, `SLICE_NOT_PRINTED` | The slicer left out places that are under two lines thick, such as fins, thin letters or pins. `unprinted_mm3` gives their volume. Each finding has the place, the heights and the thickness, in the model's own coordinates or, for several models, on the plate. | Make them two lines thick, or follow the finding's `fix`. The Arachne wall generator prints thinner walls than the classic one. When the hint says that one line fits in, layers were lost: slice again. |
+| `warn`, `SLICE_NOT_PRINTED` | Only the end of a tip, a tiny dot, or a strip or spot on a single layer is missing. | Decide whether it matters. |
+| `warn`, `GCODE_LOW_FILL` | Lines may be missing here. `z_mm` gives the heights. If so, at least `size` mm³ are missing, and it can be more. Slicers also leave narrow insides empty, and then nothing is wrong. | Slice the same project twice (`runs=2`) or compare it with a good slice (`compare_to`). |
+| `warn`, `unprinted_mm3` null | A setting changes the outlines on purpose (`slicing_mode`, `make_overhang_printable`), so they were not compared with the model. | Look at the holes and overhangs in the G-code. |
+| `warn`, `GCODE_HIGH_FILL` | Solid layers hold more plastic than fits into them. | Check the flow settings. |
+| error `E_SLICE_FILL_GUARD` | A layer, a part or a piece that is wide enough to print is missing, or a layer holds less than nine tenths of the least plastic that a right one holds. The message names the G-code file. | Slice again. If it repeats, look at that place in the model. |
+
 To request a measured fill threshold in the same MCP call, pass the following
 in a fresh workspace with a configured local slicer.
 
@@ -48,10 +61,7 @@ in a fresh workspace with a configured local slicer.
  "compare_to":"none","min_fill_ratio":0.95,"min_fill_layers":1}}
 ```
 
-The automatic dropout guard still runs. It can stop a job with
-`E_SLICE_FILL_GUARD` when low material has no geometry explanation.
-On a completed slice, examine `ok` and `verdict` independently. Requesting a
-minimum ratio checks the worst layer without exceptions. Requesting a
+Requesting a minimum ratio checks the worst layer without exceptions. Requesting a
 minimum layer count checks how many such layers contributed. A known zero
 count fails a positive minimum. An unavailable ratio gives an incomplete
 check unless another check has failed.
@@ -199,9 +209,11 @@ slicer before printing. The viewer does not send files to a printer.
 
 The first layer stays at 0.20 or 0.30 mm respectively. Choose a layer height from the nozzle's
 list, a whole percentage of infill and grid, gyroid, cubic or rectilinear. At 100% the viewer
-selects rectilinear automatically. At 0% an intentionally hollow region can fail the low-fill
-check (`E_SLICE_FILL_GUARD`). The viewer withholds that preview. Inspect the part and settings
-in your slicer before trying again.
+selects rectilinear automatically. At 0% only walls and solid shells are printed, and each layer
+is checked against its walls. The viewer withholds the G-code when layers lost plastic or when
+places of the model are too thin to print, and says how much is missing. Thicken these places
+before trying again. The warning `GCODE_LOW_FILL` means that some lines may be missing: slice
+again and compare the time and filament.
 
 Expand **Walls, shells, supports and brim** to select 1–10 walls, 0–20 top and bottom layers,
 automatic supports or a 0–15 mm outer brim. All presets start without supports or a brim.
@@ -358,15 +370,35 @@ and slice a new revision.
 - **Project 3MF.** Placed meshes, zones as modifier parts (solid: 100 % infill along the load), the version tag and
   the whole configuration.
 - **Guards.** Success is judged from files; exit codes from `data/quirks/orca-2.4.json`; a failed run's inputs are
-  kept in a zip the message names. Settings the G-code reports missing or changed warn. Fill: `gcode.fill` gives
-  each judged layer's volume over section area x height; beads lose width along the outline (0.957 on a 5.6 mm
-  neck), so the prediction is section minus that loss (the slice's median, a quarter to half a line width) x flow.
-  A layer over 2 % below raises `E_SLICE_FILL_GUARD` unless it is the first, within the shell count of a > 5 % area
-  change, or narrower than 2 line widths (`fill_guard_low_layers`). A toolpath over 1 mm outside the placed model
-  is `E_TOOL_SUSPECT`; `placement_offset_mm` compares walls with the sections inset by half a line.
+  kept in a zip the message names. Settings the G-code reports missing or changed warn. A toolpath over 1 mm outside
+  the placed model, or with layers above it, is `E_TOOL_SUSPECT`; `placement_offset_mm` compares walls with the
+  sections inset by half a line.
+- **Against the model.** Every layer of the model counts, printed or not, cut where slicers cut it: half a layer below
+  its top. Each outline needs a line within half its width plus 0.25 mm; gaps under 0.1 mm have none, because slicers
+  close them. Places without a line are joined over the layers. Where the model is wide enough for two lines, the
+  slice is refused. Thinner places are reported (`SLICE_NOT_PRINTED`). Left out of the report: tips that end less than
+  two layers or a line width early, the last 2 mm of sharp corners, and dots or ends of tips on a single layer or
+  smaller than a line width cubed (about 0.1 mm³).
+- **Plastic of a layer.** Each connected piece of a layer, such as a part of a plate, needs its walls, solid lines
+  near the surfaces of the model and in insides up to `minimum_sparse_infill_area`, and between them the infill that
+  the file asks for. That gives the least that a right layer holds. With less than nine tenths of it the call stops. A
+  smaller loss only warns, because slicers also leave a narrow inside empty. Not every loss shows. About a quarter of
+  a layer's plastic can be missing without a word: half of the infill of a part, every second line, or the inner walls
+  along a part of the outline. So can all the infill of a post or a straight wall that fits between two lines, up to
+  about 8 mm thick with 15 % infill, and with `infill_combination` that of a single layer. A comparison with a good
+  slice (`compare_to`) of the same model, with the same settings and at the same place on the plate, shows such losses,
+  also in one part of a plate. `runs=2` shows those that differ from run to run. Gaps narrower than a line may be
+  filled or not, so there the other layers of the slice tell what is usual (`fill_guard_low_layers` counts those that
+  hold less for a reason). With 0 % or lightning infill, or one rising spiral line, only walls and solid places count.
+  Only the outlines count with `top_surface_density=0`, and where the parts of a plate have layers at heights of their
+  own (`precise_z_height`).
 - **Comparison.** The index `slices` keeps the last slice per model, printer, material and slicer; `gcode.compare`
-  runs against it, its checks join the verdict and the summary ends "vs last: travel +50.2 m, 14 seams moved".
-  `compare_to="none"` skips it; a result id (checked before slicing) picks another slice.
+  runs against it, its checks join the verdict and the summary ends "vs last: travel +50.2 m, 14 seams moved". Layers
+  that the last slice had and this one lacks fail, unless the model got lower. So do unchanged layers that lost walls,
+  solid lines, bridges or infill ("6 layers short of plastic"; `gcode.compare` with the two toolpaths says where).
+  Changed or added layers warn, and so does a change of walls or infill in the settings, which the summary names.
+  G-code does not name zones, so a slice with other `zones` can also read as short of plastic. `compare_to="none"`
+  skips it; a result id (checked before slicing) picks another slice.
 
 ## Known slicer quirks (data, each with a regression case)
 

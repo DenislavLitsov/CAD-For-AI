@@ -21,18 +21,21 @@
        "a",
        "b",
        "min_gap_mm",
-       "layer"
+       "layer",
+       "empty_layers"
       ],
       "rows": [
        [
         "box_a",
         "box_b",
         0.5,
-        0
+        0,
+        null
        ]
       ]
      },
-     "fused_pairs": 0
+     "fused_pairs": 0,
+     "touching_pairs": 0
     },
     "checks": {
      "cols": [

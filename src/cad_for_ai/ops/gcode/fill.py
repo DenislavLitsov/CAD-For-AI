@@ -79,8 +79,9 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
 
     Notes:
         Registers first. Judged: layers without sparse infill or bridges, and layers never printed (ratio 0).
-        Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
-        reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
+        Reasons: first_layer, shell, narrow (under two line widths), face (the model has one in the middle of the
+        layer). files.per_layer: every layer, with exclusion reasons. Verdict incomplete when no layer contributes to
+        the minimum. Missing layers count as zero fill.
     """
     from cad_for_ai.lib.gcode.fill import features_known, fill_findings, fill_layers
     from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration

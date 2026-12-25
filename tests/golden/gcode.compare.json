@@ -20,7 +20,13 @@
      "travel_delta_m": 0,
      "filament_delta_g": 0,
      "retractions_delta": 0,
+     "layers_a": 10,
+     "layers_b": 10,
      "layers_compared": 10,
+     "layers_judged": 10,
+     "layers_missing": 0,
+     "layers_added": 0,
+     "settings_changed": null,
      "solid_fill_short_layers": 0,
      "seams_moved": 0,
      "features": {
@@ -77,10 +83,24 @@
        5
       ],
       [
+       "gcode.layers_missing",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
        "gcode.solid_fill_short_layers",
        "pass",
        0,
        0,
+       0
+      ],
+      [
+       "gcode.layers_judged",
+       "pass",
+       10,
+       10,
        0
       ]
      ]

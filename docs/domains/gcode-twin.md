@@ -17,13 +17,15 @@ gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
 gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers
     layers_total layers_excluded missing_layers layer_reasons                                 files.per_layer
 gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones
-gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
+gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs (a b min_gap_mm layer empty_layers)
+    fused_pairs touching_pairs
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm
 gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm transform reference
 gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0)
-    -> time_a_s time_b_s time_delta_pct travel_delta_m filament_delta_g retractions_delta layers_compared
-       solid_fill_short_layers seams_moved features                                           files.per_layer
+    -> time_a_s time_b_s time_delta_pct travel_delta_m filament_delta_g retractions_delta layers_a layers_b
+       layers_compared layers_judged layers_missing layers_added settings_changed solid_fill_short_layers
+       seams_moved features                                                                   files.per_layer
 gcode.twin(toolpath, model, zones="intents") -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones
     min_bead_gap_mm seams_on_tagged_faces
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels                      files.voxels
@@ -106,9 +108,12 @@ The CSV's `judged` and `reason` columns identify each decision.
 
 - `judged=0` means excluded. Reasons include `sparse_infill`, `bridge`,
   `sparse_infill+bridge`, `no_feature_labels` and `no_model_section`. A combined reason
-  counts once. A bridge anywhere on a plate can exclude the corresponding layer.
-- `judged=1` with `first_layer`, `shell` or `narrow` is a geometry exception. A low
-  ratio can appear in the table for review without setting the minimum.
+  counts once. A bridge anywhere on a plate can exclude the corresponding layer, and so can walls
+  over air, which slicers lay as thick as bridges.
+- `judged=1` with `first_layer`, `shell`, `narrow` or `face` is a geometry exception. A low
+  ratio can appear in the table for review without setting the minimum. With `face` the model
+  has a face in the middle of the layer, which a slicer may print there or not. The ratio
+  belongs to the section on the side that the layer follows.
 - `judged=1` with an empty reason contributes to the minimum. An index of `-1` identifies
   a missing layer. Use `z_mm` to locate it between adjacent printed layers.
 
@@ -120,13 +125,38 @@ The CSV's `judged` and `reason` columns identify each decision.
 - Twin ops register first; walls over 0.05 mm off raise E_TWIN_REGISTRATION. Offsets are against the recorded
   plate transform (or the model passed as placed); round outlines leave the turn unknown (abs_deg 180); without
   a placement `gcode.twin` gives registration_mm null.
-- Fill and coverage use the model's layers: a layer the toolpath never prints counts 0 (truncated prints fail).
+- Fill and coverage use the model's layers, counted from the bed or the raft: a layer the toolpath never prints counts
+  0, so truncated prints and lost first layers fail. The bed lies at the printer's `z_offset` when the file names it.
+- Parts beside each other: `min_gap_mm` between their beads. Parts above each other need a layer without plastic
+  between them (`empty_layers`). With none, beads that lie on each other are fused and the gap reads 0. A gap in height
+  under one layer can vanish in the slice. A slanted gap from one layer to the next is measured inside the layers only.
+- Bodies that touch or overlap in the model itself have no gap: GCODE_BODIES_TOUCH warns that they print as one part.
+  `touching_pairs` counts them, `fused_pairs` does not. Mesh files often draw one part as several shells. Unite them
+  with `mesh.bodies action=split` and `mesh.boolean op=union`. Parts that should move need a gap in the model: for a
+  print-in-place joint both numbers must be 0.
 - Seams count on the wall faces whose outline passes within near_mm in the layer plane (top and bottom faces
   carry none); seams_on_tagged_faces counts the faces of no_seam intents.
-- Compare maps each slice back by its recorded plate transform: a print placed elsewhere is unchanged.
+- Compare maps each slice back by its recorded plate transform: a print placed elsewhere is unchanged. Layers pair by
+  height. `layers_missing` counts those `a` prints and `b` does not, or prints without an outer wall, and fails. Pass
+  `model` (of `b`) when the part was made lower on purpose. Plastic is compared on `layers_judged` layers, whose
+  outline did not change, nor that of the layers above and below that decide where solid fill goes. A hole that got 0.02
+  mm wider is a changed outline. When this is not every layer of `b`, the verdict is `warn` at best: a taller part, a
+  little more clearance or a new layer height is a change to look at, not lost infill.
+- `solid_fill_short_layers` counts the layers where `b` lacks walls, solid lines, bridges or infill, and the finding
+  says which. Two slices of one model at the same place on the plate may differ by half a percent. Where the part
+  changed on other layers, its infill may differ by a tenth.
+- Compare slices at the same place on the plate. When the part was moved, turned or got another size, its infill lies
+  elsewhere on it. Then the walls may lack 2 %, and the rest as much as one line along the outline holds, which can be
+  all the infill of a small part. At another layer height only solid lines are compared, per mm.
+- `settings_changed` names the settings of walls and infill that differ between the files. Then less plastic may be
+  what you asked for: the infill is not compared, less of the other lines only warns, and the verdict is `warn` at
+  best. It is null when neither file names such settings, as with some other slicers. Then less plastic fails, whether it
+  was lost or asked for.
+- A finding marks the worst spot of its place; `size` is how far that lies beyond the limit, `z_mm` spans the place.
 - Codes: GCODE_LOW_FILL, GCODE_HIGH_FILL, GCODE_ZONE_FILL, GCODE_ZONE_ACROSS, GCODE_BARE_SPOT, GCODE_FUSED,
-  GCODE_GAP_NARROW, GCODE_SEAM_ON_FACE, GCODE_SEAM_MOVED, GCODE_SOLID_FILL_SHORT, GCODE_UNSUPPORTED. Warnings:
-  W_GCODE_NO_FEATURES (no ;TYPE: comments), W_GCODE_NO_WALLS (walls unchecked), W_GCODE_PLATE_FRAME.
+  GCODE_GAP_NARROW, GCODE_BODIES_TOUCH, GCODE_SEAM_ON_FACE, GCODE_SEAM_MOVED, GCODE_SOLID_FILL_SHORT,
+  GCODE_LAYER_MISSING, GCODE_UNSUPPORTED. Warnings: W_GCODE_NO_FEATURES (no ;TYPE: comments), W_GCODE_NO_WALLS (walls
+  unchecked), W_GCODE_PLATE_FRAME.
 
 ## Algorithms
 
@@ -136,9 +166,10 @@ The CSV's `judged` and `reason` columns identify each decision.
 - Registration: plate transform, identity or bounding boxes, FFT cross-correlation of the first layer, then
   point-to-line ICP of outer walls onto the outline inset by w/2.
 - Fill: extruded volume / (exact section x layer height), judged without sparse infill or bridges; reasons
-  first_layer, shell, narrow. Coverage: bead capsules on 0.02 mm cells (coarser on big zones); along = bead
+  first_layer, shell, narrow, face. Coverage: bead capsules on 0.02 mm cells (coarser on big zones); along = bead
   length within along_deg of the load; bare spot = widest empty circle.
-- Gaps: segment distances minus half the two volume widths. Bridges: points carried by a bead of the layer
+- Gaps: segment distances minus half the two volume widths; from layer to layer, beads of two parts that overlap seen
+  from above. Bridges: points carried by a bead of the layer
   below (by height) overlapping a quarter width; stretches >= 1 mm. Voxels: occupied where the beads cover at
   least half of the voxel's height.
 

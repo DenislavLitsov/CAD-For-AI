@@ -5,7 +5,6 @@ footprint centre lands at (110, 110) unless at_mm says otherwise."""
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 import re
@@ -21,7 +20,8 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, FEATURES, ToolpathModel
+from cad_for_ai.lib.gcode import synth
+from cad_for_ai.lib.slicers.base import place
 from cad_for_ai.lib.slicers.project3mf import read_project_3mf
 from cad_for_ai.testing import approx, call, envelope, fixture_model, stub_op
 
@@ -47,22 +47,18 @@ def fake(ws: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     return configure
 
 
+def printed(mesh: Any, shift: tuple[float, float] = (0, 0)) -> Any:
+    """The toolpath of a solid print of a mesh where it stands, its first lines 0.225 mm (half a 0.45 mm line) inside
+    the outline, one layer per 0.2 mm; shift: printed so far beside it."""
+    move = np.eye(4)
+    move[:2, 3] = shift
+    return synth.toolpath_of(synth.mesh_print(mesh.transform(move)))
+
+
 def walls(x0: float, y0: float, x1: float, y1: float, height: float, *, shift: tuple[float, float] = (0, 0)) -> Any:
-    """A toolpath of outer-wall loops 0.225 mm (half a 0.45 mm line) inside a box footprint, one per 0.2 mm layer."""
-    rows: dict[str, list[float]] = {c: [] for c in (*COLUMNS, *FDM_COLUMNS)}
-    a0, b0, a1, b1 = x0 + 0.225 + shift[0], y0 + 0.225 + shift[1], x1 - 0.225 + shift[0], y1 - 0.225 + shift[1]
-    for layer in range(round(height / 0.2)):
-        z = 0.2 * (layer + 1)
-        corners = [(a0, b0), (a1, b0), (a1, b1), (a0, b1), (a0, b0)]
-        for (p, q), (r, s) in itertools.pairwise(corners):
-            for key, value in (
-                ("layer", layer), ("x0_mm", p), ("y0_mm", q), ("x1_mm", r), ("y1_mm", s), ("z0_mm", z),
-                ("z1_mm", z), ("feature", FEATURES.index("outer_wall")), ("run", layer), ("object", 0),
-                ("feed_mm_s", 40.0), ("kind", 1), ("e_mm3", 0.02 * math.hypot(r - p, s - q)), ("width_mm", 0.45),
-                ("height_mm", 0.2),
-            ):  # fmt: skip
-                rows[key].append(value)
-    return ToolpathModel(cols={k: np.asarray(v) for k, v in rows.items()}, header={"process": "fdm"})
+    """`printed` for a box with this footprint."""
+    solid = m3d.Manifold.cube((x1 - x0, y1 - y0, height)).translate((x0, y0, 0))
+    return printed(MeshModel.from_manifold(solid, feature="box"), shift)
 
 
 def reader(tp: Any, **data: Any) -> Any:
@@ -147,7 +143,7 @@ def test_second_slice_compares_with_first(fake: Any) -> None:
     ):
         with stub_op("gcode.read", fn=reader(CUBE)):
             first = call("slice.run", model="fixture:cube")
-        assert calls == [] and first.data["compared_to"] is None and first.verdict is None
+        assert calls == [] and first.data["compared_to"] is None and first.verdict == "pass"
         moved = walls(105, 105, 115, 115, 10, shift=(0.1, 0))  # another toolpath: a new version
         with stub_op("gcode.read", fn=reader(moved)):
             env = envelope("slice.run", model="fixture:cube")
@@ -157,7 +153,7 @@ def test_second_slice_compares_with_first(fake: Any) -> None:
     assert env["verdict"] == "fail"
     assert "vs last: travel +50.2 m, 14 seams moved" in env["summary"]
     assert env["data"]["compared_to"].startswith("r:")
-    assert env["checks"]["rows"][0][:2] == ["gcode.travel_delta_m", "fail"]
+    assert ["gcode.travel_delta_m", "fail"] in [row[:2] for row in env["checks"]["rows"]]
 
 
 def test_compare_to_none_skips(fake: Any) -> None:
@@ -225,18 +221,33 @@ def test_fill_guard_first_layer_ignored(fake: Any) -> None:
     assert res.data["fill_guard_low_layers"] == 1
 
 
-def test_fill_guard_middle_layer_raises(fake: Any) -> None:
-    """The same prism with its middle layer (z 10 mm) at 0.9: under its prediction 0.958 with no geometry reason,
-    so E_SLICE_FILL_GUARD naming the layer, its prediction and the kept G-code; nothing is added to the slices
-    index. A layer at 0.96 (above 0.958) is not low."""
-    with (
-        stub_op("gcode.read", fn=reader(PRISM_WALLS, layers=100)),
-        stub_op("gcode.fill", fn=prism_fill({10.0: 0.9, 12.0: 0.96})),
-        pytest.raises(CadError) as info,
-    ):
-        call("slice.run", model="fixture:prism", compare_to="none")
-    assert info.value.code == "E_SLICE_FILL_GUARD" and "1 layer(s)" in info.value.msg
-    assert "z 10 mm 0.900 of 0.977" in info.value.msg and "-plate.gcode" in info.value.msg
+@pytest.mark.parametrize(("thick", "line", "answer"), [(2.15, 0.0, "refused"), (2.1, 0.0, "warn"), (2.1, 0.95, "pass")])
+def test_a_layer_with_narrow_gaps_is_judged_by_the_others(replay: Any, thick: float, line: float, answer: str) -> None:
+    """Between the walls of ribs 2.1 mm thick remains a gap of 0.4 mm. Whether a slicer fills it depends on settings, so
+    only the other layers tell that three layers lost the line in it. They hold 0.80 of the section where 0.88 is the
+    least, a doubt; in ribs 0.05 mm thicker 0.78, less than nine tenths of it, which is certain."""
+    ribs = box(20, 18, 2, *[((thick, 14, 8.1), (2 + 6 * i, 2, 1.9)) for i in range(3)])
+    full, two = (split(sliced(ribs, settings=GRID, loops=n)) for n in (None, 2))
+
+    def layer(k: int, share: float) -> str:
+        g = synth.GcodeWriter()
+        for i in range(3):
+            x = 102 + thick / 2 + 6 * i
+            g.path([(x, 103.2), (x, 116.8)], "solid_infill", thick - 1.67, 0.2, volume_scale=max(share, 1e-6))
+        return two[k] + "\n".join(g.lines[g.lines.index(";TYPE:solid_infill") - 1 :]) + "\n"
+
+    text = "".join([*full[:11], *(layer(k, line if k in (25, 26, 27) else 1.0) for k in range(11, len(two)))])
+    env = replay(text, ribs)
+    if answer == "refused":
+        assert (
+            env["error"]["code"] == "E_SLICE_FILL_GUARD" and "3 layer(s) hold too little plastic" in env["error"]["msg"]
+        )
+        assert "z 5 mm" in env["error"]["msg"] and "-plate.gcode" in env["error"]["msg"]
+        return
+    assert env["ok"] and env["verdict"] == answer, env.get("error")
+    if answer == "warn":
+        (found,) = env["findings"]["top"]
+        assert found["code"] == "GCODE_LOW_FILL" and found["z_mm"] == approx([4.8, 5.4]) and "3 layers" in found["hint"]
 
 
 def test_two_models_arranged(fake: Any, ws: Any) -> None:
@@ -244,7 +255,10 @@ def test_two_models_arranged(fake: Any, ws: Any) -> None:
     objects in the project 3MF and in the objects table; the union's walls pass the bounds check."""
     placed = {"cols": ["model", "plate", "x_mm", "y_mm", "rotation_deg"], "rows": []}
     placed["rows"] = [["fixture:cube", 1, 60.0, 110.0, 0.0], ["fixture:cube:size_mm=20", 1, 160.0, 110.0, 0.0]]
-    tp = walls(55, 100, 170, 120, 20)
+    small, large = (
+        m3d.Manifold.cube((x, x, x)).translate((at - x / 2, 110 - x / 2, 0)) for x, at in ((10, 60), (20, 160))
+    )
+    tp = printed(MeshModel.from_manifold(small + large, feature="cubes"))
     with (
         stub_op("print.arrange", returns={"plates": 1, "placed": placed, "utilisation_ratio": 0.01}) as arranged,
         stub_op("gcode.read", fn=reader(tp, layers=100)),
@@ -293,11 +307,12 @@ def test_a_zone_with_a_model_in_front_is_for_that_model(fake: Any, ws: Any) -> N
     on the lid and its number then used on the other part too."""
     for name, x in (("lid", 20), ("base", 30), ("spare", 10)):
         ws.save(fixture_model("box", x_mm=x, y_mm=12, z_mm=4)[0], name, op="test", result=None)
-    _, _, x, y, _ = call("print.arrange", models=["lid", "base"]).data["placed"]["rows"][0]
+    spots = call("print.arrange", models=["lid", "base"]).data["placed"]["rows"]
+    lid, base = (place(ws.load(name), (x, y), turn)[0] for name, _, x, y, turn in spots)
     table = {"cols": ["name", "role", "direction_deg", "volume_mm3"], "rows": []}
     with (
         stub_op("print.zones", returns={"zones": table}) as calls,
-        stub_op("gcode.read", fn=reader(walls(x - 5, y - 5, x + 5, y + 5, 4))),
+        stub_op("gcode.read", fn=reader(printed(lid.boolean([base], "union", feature="plate")))),
         stub_op("gcode.fill", fn=no_low),
     ):
         given = {"model": ["lid", "base"], "compare_to": "none"}
@@ -586,3 +601,424 @@ def test_settings_read_otherwise_warn(fake: Any) -> None:
     warned = [w for w in env.get("warn") or [] if w["code"] == "W_SLICE_SETTINGS_IGNORED"]
     assert len(warned) == 1
     assert "sparse_infill_density '0.4' read as '0.4%'" in warned[0]["msg"] and "wall_count" in warned[0]["msg"]
+
+
+# -- the G-code against the model, with the real gcode operations ------------------------------------------------------
+
+CUBE_GCODE = (DATA / "orca242_cube10.gcode").read_text(encoding="utf-8")
+
+
+def box(x: float, y: float, z: float, *more: tuple[tuple[float, float, float], tuple[float, float, float]]) -> Any:
+    """A box in the first octant with more boxes (size, corner) added to it."""
+    solid = m3d.Manifold.cube((x, y, z))
+    for size, corner in more:
+        solid += m3d.Manifold.cube(size).translate(corner)
+    return MeshModel.from_manifold(solid, feature="part")
+
+
+def sliced(mesh: Any, at_mm: tuple[float, float] = (110, 110), rotate_deg: float = 0.0, **kw: Any) -> str:
+    """The G-code of a solid print of a mesh where slice.run places it. Like OrcaSlicer with classic walls, it prints
+    nothing where the model is thinner than a line."""
+    return synth.mesh_print(place(mesh, at_mm, rotate_deg)[0], slicer="OrcaSlicer 2.4.2", **kw)
+
+
+def lose(text: str, layers: Any, types: tuple[str, ...] = (), keep: int = 0) -> str:
+    """G-code whose given layers (from 0) print no line of the given ;TYPE: comments (default: of any); keep: every
+    keep-th of these lines stays."""
+    out, layer, kind, n = [], -1, "", 0
+    for line in text.splitlines():
+        if line.startswith(";LAYER_CHANGE"):
+            layer += 1
+        elif line.startswith(";TYPE:"):
+            kind = line[6:]
+        elif layer in layers and (not types or kind in types) and re.match(r"G1 X.* E\.?\d", line):
+            n += 1
+            if not keep or n % keep:
+                line = re.sub(r" E\.?\d\S*", "", line)
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def cut(text: str, layers: int) -> str:
+    """G-code that ends after so many layers."""
+    head, *parts = split(text)
+    tail = parts[-1][parts[-1].index("; EXECUTABLE_BLOCK_END") :]
+    return head + "".join(parts[:layers]) + tail
+
+
+@pytest.fixture
+def replay(fake: Any, tmp_path: Path) -> Any:
+    """Slice with a stand-in that writes the given G-code; everything after the slicer is real."""
+
+    def run(text: str, model: Any = "fixture:cube", **params: Any) -> dict[str, Any]:
+        path = tmp_path / "given.gcode"
+        path.write_text(text, encoding="utf-8")
+        fake(gcode=str(path))
+        return envelope("slice.run", model=model, detail="full", **{"compare_to": "none", **params})
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("damage", "z_mm"),
+    [
+        (lambda t: cut(t, 49), "z 9.8 to 10 mm"),
+        (lambda t: cut(t, 46), "z 9.2 to 10 mm"),
+        (lambda t: cut(t, 10), "z 2 to 10 mm"),
+        (lambda t: lose(t, {0}), "z 0 to 0.2 mm"),
+        (lambda t: lose(t, {24, 25}), "z 4.8 to 5.2 mm"),
+        (lambda t: lose(t, {24, 25}, ("Outer wall", "Inner wall")), "z 4.8 to 5.2 mm"),
+    ],
+)
+def test_lost_layers_are_refused(replay: Any, damage: Any, z_mm: str) -> None:
+    """The recorded slice of the 10 mm cube without its top, its first layer, two layers in the middle or the walls of
+    these: no geometry explains the loss, so there is no result, also when two equal runs would pass their check."""
+    env = replay(damage(CUBE_GCODE), runs=2)
+    assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD", env.get("summary")
+    assert "not in the G-code" in env["error"]["msg"] and z_mm in env["error"]["msg"]
+
+
+def test_a_complete_slice_passes(replay: Any) -> None:
+    """The recorded slice itself holds the whole cube: pass, although one run without a comparison checks nothing
+    else."""
+    env = replay(CUBE_GCODE)
+    assert env["verdict"] == "pass" and env["data"]["unprinted_mm3"] == 0 and not env.get("findings")
+
+
+@pytest.mark.parametrize("offset", [0.15, 0.3, -0.15, -0.3])
+def test_a_printer_with_a_z_offset(replay: Any, offset: float) -> None:
+    """The recorded slice as a printer with a z offset gets it: every height moves, also by more than half a layer. It is
+    still complete, and a lost first layer still shows."""
+    moved = re.sub(
+        r"^(G1 Z|G1 X\S+ Y\S+ Z|;Z:)(\.?\d\S*)",
+        lambda m: f"{m[1]}{float(m[2]) + offset:g}",
+        CUBE_GCODE,
+        flags=re.MULTILINE,
+    )
+    moved = moved.replace("; z_offset = 0", f"; z_offset = {offset}")
+    env = replay(moved, overrides={"z_offset": offset})
+    assert env["ok"] and env["verdict"] == "pass", env.get("error")
+    assert env["data"]["fill_missing_layers"] == 0 and env["data"]["fill_layers_total"] == 50
+    env = replay(lose(moved, {0}), overrides={"z_offset": offset})
+    assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD" and "z 0 to 0.2 mm" in env["error"]["msg"]
+
+
+def test_a_missing_part_of_a_plate_is_refused(replay: Any) -> None:
+    """Three cubes ordered and one printed; then a saved plate of two different boxes whose right one is missing: the
+    message says how much is missing and names the part."""
+    env = replay(CUBE_GCODE, ["fixture:cube"] * 3, runs=2)
+    assert env["error"]["code"] == "E_SLICE_FILL_GUARD" and "2000 mm3" in env["error"]["msg"]
+    left, right = box(12, 9, 4), box(8, 14, 6)
+    spots = {"left": {"at_mm": [60, 70]}, "right": {"at_mm": [100, 80]}}
+    plate = call("print.plate", models={"left": left, "right": right}, placements=spots).models["out"]
+    env = replay(sliced(left, (60, 70)), plate)
+    assert env["error"]["code"] == "E_SLICE_FILL_GUARD"
+    assert "672 mm3" in env["error"]["msg"] and "right" in env["error"]["msg"]
+    both = place(left, (60, 70), 0)[0].boolean([place(right, (100, 80), 0)[0]], "union", feature="plate")
+    assert replay(synth.mesh_print(both, slicer="OrcaSlicer 2.4.2"), plate)["verdict"] == "pass"
+
+
+def test_a_plate_without_its_infill_is_refused(replay: Any) -> None:
+    """Every layer of a 1.6 mm plate counts as near its top or bottom. That explains a small loss, not a print of
+    the walls alone (about a tenth of the plastic)."""
+    env = replay(sliced(box(30, 30, 1.6), loops=2), box(30, 30, 1.6))
+    assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD"
+
+
+@pytest.mark.parametrize("placement", [{}, {"rotate_deg": 30, "at_mm": [90, 125]}])
+def test_a_fin_that_is_not_printed_fails(replay: Any, placement: dict[str, Any]) -> None:
+    """A plate with a 0.3 mm fin, thinner than a line, of which the G-code holds only the plate: 39 of 49 layers and
+    12 x 0.3 x 7.8 = 28.08 mm3 are missing. The check fails, the finding lies in the fin in the model's own frame, and a
+    second slice that equals the first does not make it a pass."""
+    part = box(16, 16, 2, ((12, 0.3, 7.9), (2, 8, 1.9)))
+    env = replay(
+        sliced(part, tuple(placement.get("at_mm", (110, 110))), placement.get("rotate_deg", 0)), part, **placement
+    )
+    assert env["ok"] and env["verdict"] == "fail" and env["data"]["unprinted_mm3"] == approx(28.08, rel=1e-3)
+    assert "28.1 mm3" in env["summary"]
+    (found,) = [f for f in env["findings"]["top"] if f["code"] == "SLICE_NOT_PRINTED"]
+    x, y, z = found["at"]
+    assert found["sev"] == "fail" and 2 < x < 14 and 8 < y < 8.3 and 2 < z < 9.8
+    assert found["z_mm"] == approx([2.0, 9.8]) and "0.3 mm" in found["hint"]
+    again = replay(
+        sliced(part, tuple(placement.get("at_mm", (110, 110))), placement.get("rotate_deg", 0)),
+        part,
+        compare_to="last",
+        runs=2,
+        **placement,
+    )
+    assert again["verdict"] == "fail"
+
+
+def test_the_fix_keeps_the_other_overrides(replay: Any) -> None:
+    """With classic walls the finding proposes the Arachne generator, added to the overrides that were passed. A gap in a
+    pin that goes on above, or a lost end of it, asks for another slice."""
+    part = box(16, 16, 2, ((12, 0.3, 7.9), (2, 8, 1.9)))
+    text = sliced(part, settings={"wall_generator": "classic"})
+    env = replay(text, part, overrides={"wall_generator": "classic", "brim_width": 0})
+    (found,) = env["findings"]["top"]
+    assert found["fix"] == {"param": "overrides", "value": {"wall_generator": "arachne", "brim_width": 0}}
+    pin = box(16, 16, 2, ((0.8, 3, 7.9), (6, 8, 1.9)))
+    gap = replay(lose(sliced(pin), {20, 21, 22, 23, 24}), pin)
+    assert gap["verdict"] == "fail" and "5 layers skipped" in gap["findings"]["top"][0]["hint"]
+    # one line fits into the pin, so its end was lost and is not just too thin
+    end = replay(sliced(box(16, 16, 2, ((0.8, 3, 7.3), (6, 8, 1.9)))), pin)
+    hint = "0.8 mm thick, wide enough for one 0.42 mm line: slice again or make it 0.84 mm"
+    assert end["verdict"] == "fail" and end["findings"]["top"][0]["hint"] == hint
+
+
+@pytest.mark.parametrize(
+    ("name", "end"), [("bracket", "or make it 0.84 mm"), ("bracket_for_the_left_door", "or make ...")]
+)
+def test_a_hint_does_not_end_inside_a_number(replay: Any, name: str, end: str) -> None:
+    """The hint names the part of a plate. When the name is so long that the hint would get over 100 characters, whole words
+    are left out, not half of "0.84 mm"."""
+    pin, short = (box(16, 16, 2, ((0.8, 3, z), (6, 8, 1.9))) for z in (7.9, 7.3))
+    spots = {name: {"at_mm": [60, 70]}, "foot": {"at_mm": [100, 80]}}
+    plate = call("print.plate", models={name: pin, "foot": box(9, 9, 4)}, placements=spots).models["out"]
+    foot = place(box(9, 9, 4), (100, 80), 0)[0]
+    printed_part = place(short, (60, 70), 0)[0].boolean([foot], "union", feature="plate")
+    text = synth.mesh_print(printed_part, slicer="OrcaSlicer 2.4.2")
+    (found,) = replay(text, plate)["findings"]["top"]
+    assert (
+        found["hint"].startswith(f"{name}: 0.8 mm thick") and found["hint"].endswith(end) and len(found["hint"]) <= 100
+    )
+
+
+def test_strips_and_spots_of_one_layer_warn(replay: Any) -> None:
+    """What only one layer lacks gives a warning, with a hint that fits: a stroke of 0.3 mm that is raised by one layer,
+    and a post whose last layer (1.2 x 1.2 mm) is lost. The last layer of a post of 3 x 2 mm is no small spot."""
+    stroke = box(20, 15, 2, ((0.3, 9, 0.2), (6, 3, 2)))
+    env = replay(sliced(stroke), stroke)
+    (found,) = env["findings"]["top"]
+    assert (
+        env["verdict"] == "warn" and found["sev"] == "warn" and env["data"]["unprinted_mm3"] == approx(0.54, rel=0.01)
+    )
+    assert found["hint"] == "a strip 0.3 mm wide on one layer only: too thin for 0.42 mm lines"
+    for x, y, code in ((1.2, 1.2, None), (3, 2, "E_SLICE_FILL_GUARD")):
+        lower, whole = (box(20, 15, 2, ((x, y, z), (6, 3, 2))) for z in (3.8, 4))
+        env = replay(sliced(lower), whole)
+        if code:
+            assert env["error"]["code"] == code and "z 5.8 to 6 mm" in env["error"]["msg"]
+        else:
+            (found,) = env["findings"]["top"]
+            assert env["verdict"] == "warn" and found["hint"].startswith("one layer of a spot 1.2 mm wide is missing")
+
+
+def test_settings_that_close_holes_are_not_compared(replay: Any) -> None:
+    """With slicing_mode=close_holes the slicer prints no walls round the holes, as it was asked to. The slice is given
+    back, but with a warning that says what was not compared."""
+    drilled = MeshModel.from_manifold(
+        m3d.Manifold.cube((24, 16, 2)) - m3d.Manifold.cylinder(9, 2, 2, 48).translate((8, 7, -1)), feature="part"
+    )
+    text = sliced(box(24, 16, 2), settings={"slicing_mode": "close_holes"})
+    env = replay(text, drilled, overrides={"slicing_mode": "close_holes"})
+    assert env["ok"] and env["verdict"] == "warn" and env["data"]["unprinted_mm3"] is None
+    assert "outlines not compared: slicing_mode=close_holes" in env["summary"]
+
+
+@pytest.mark.parametrize("offset", [0.0, 1.7])
+def test_a_small_post_without_infill_passes(replay: Any, offset: float) -> None:
+    """A post of 6 mm on a plate: the lines of 15 % infill miss its inside, so 31 layers hold two walls. That is right, as
+    long as the last four layers are solid. When the file asks for 100 % infill, the same print has lost lines."""
+    solid = m3d.Manifold.cube((24, 16, 3)) + m3d.Manifold.cylinder(7, 3, 3, 48).translate((8 + offset, 7, 3))
+    part = MeshModel.from_manifold(solid, feature="part")
+    settings = {"wall_loops": 2, "sparse_infill_density": "15%", "top_shell_layers": 4, "bottom_shell_layers": 4}
+    full, walls = (split(sliced(part, settings=settings, loops=n)) for n in (None, 2))
+    text = "".join([*full[:16], *walls[16:47], *full[47:]])
+    env = replay(text, part)
+    assert env["ok"] and env["verdict"] == "pass", env.get("error")
+    assert env["data"]["fill_guard_low_layers"] == 31 and env["data"]["unprinted_mm3"] == 0
+    for damaged in ("".join([*full[:16], *walls[16:]]), text.replace("density = 15%", "density = 100%")):
+        env = replay(damaged, part)
+        assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD"
+
+
+def split(text: str) -> list[str]:
+    return re.split(r"(?=^;LAYER_CHANGE)", text, flags=re.MULTILINE)
+
+
+GRID = {
+    "wall_loops": 2,
+    "sparse_infill_density": "15%",
+    "sparse_infill_pattern": "grid",
+    "minimum_sparse_infill_area": 15,
+    "infill_wall_overlap": "15%",
+    "top_shell_layers": 4,
+    "bottom_shell_layers": 4,
+}
+
+
+@pytest.mark.parametrize("lost", [range(14, 16), range(10, 20), range(4, 26)], ids=len)
+def test_a_tube_without_its_infill_is_refused(replay: Any, lost: range) -> None:
+    """A tube of 32 mm with a wall of 7 mm. Its inside is 5.3 mm wide, so it fits between two lines of a grid with 15 %
+    infill, 6 mm apart, but the lines cross the ring. Two layers, ten or all that the solid ones leave open lack them.
+    The message counts these layers."""
+    ring = m3d.Manifold.cylinder(6, 16, 16, 64) - m3d.Manifold.cylinder(8, 9, 9, 64).translate((0, 0, -1))
+    tube = MeshModel.from_manifold(ring, feature="tube")
+    layers, walls = (split(sliced(tube, settings=GRID, loops=n)) for n in (None, 2))
+    assert replay("".join(layers), tube)["verdict"] == "pass"
+    env = replay("".join(walls[k] if k - 1 in lost else layer for k, layer in enumerate(layers)), tube)
+    assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD", env.get("summary")
+    assert f"{len(lost)} layer(s) hold too little plastic" in env["error"]["msg"]
+
+
+def test_ribs_that_lost_their_inside_are_refused(replay: Any) -> None:
+    """The known fault of a slicer: ribs 3 mm thick lose the solid lines between their walls on two layers. The slicer
+    fills their inside solid because it has less than 15 mm2."""
+    ribs = box(20, 15.2, 2, *[((3, 11.2, 8.1), (2 + 6 * i, 2, 1.9)) for i in range(3)])
+    layers, walls = (split(sliced(ribs, settings=GRID, loops=n)) for n in (None, 2))
+    assert replay("".join(layers), ribs)["verdict"] == "pass"
+    env = replay("".join([*layers[:25], *walls[25:27], *layers[27:]]), ribs)
+    assert env["error"]["code"] == "E_SLICE_FILL_GUARD" and "2 layer(s) hold too little plastic" in env["error"]["msg"]
+
+
+@pytest.mark.parametrize(("floor_mm", "printed_mm"), [(3.7, 3.6), (2.1, 2.2)])
+def test_a_floor_that_ends_in_the_middle_of_a_layer(replay: Any, floor_mm: float, printed_mm: float) -> None:
+    """A floor under ribs with an empty gap of 0.4 mm between their walls. The slicer prints its last layer or leaves it
+    out. Both are right, although a section with the floor in it has five times the area of the ribs."""
+    comb = [((2.1, 14, 8.5), (2 + 6 * i, 2, 1.5)) for i in range(3)]
+    full, two = (split(sliced(box(20, 18, printed_mm, *comb), settings=GRID, loops=n)) for n in (None, 2))
+    k = round(printed_mm / 0.2) + 1
+    env = replay("".join([*full[:k], *two[k:]]), box(20, 18, floor_mm, *comb))
+    assert env["ok"] and env["verdict"] == "pass", env.get("error") or env["findings"]
+
+
+def test_a_small_loss_warns(replay: Any) -> None:
+    """A plate of a large block and a tube. On three layers the tube has lost its infill, 5 % of the plastic of these
+    layers: no proof, but a warning that names the part, the heights and the volume, and the reply keeps its files. When
+    the tube is alone on the bed the same loss is a third of its layers and stops the call."""
+    ring = m3d.Manifold.cylinder(6, 8, 8, 64) - m3d.Manifold.cylinder(8, 2.4, 2.4, 64).translate((0, 0, -1))
+    parts = {"block": box(44, 30, 6), "tube": MeshModel.from_manifold(ring, feature="tube")}
+    spots = {"block": {"at_mm": [60, 70]}, "tube": {"at_mm": [110, 80]}}
+    plate = call("print.plate", models=parts, placements=spots).models["out"]
+    placed = [place(parts[name], tuple(spots[name]["at_mm"]), 0)[0] for name in parts]
+
+    def printed_with(tube_loops: int | None) -> list[str]:
+        """The block with its infill, the tube solid or with its walls only."""
+        block, tube = (
+            split(synth.mesh_print(mesh, slicer="OrcaSlicer 2.4.2", settings=GRID, loops=n))
+            for mesh, n in zip(placed, (None, tube_loops))
+        )
+        return [block[0], *(a + b.split("\n", 3)[3] for a, b in zip(block[1:], tube[1:]))]
+
+    whole, hollow = printed_with(None), printed_with(2)
+    assert replay("".join(whole), plate)["verdict"] == "pass"
+    env = replay("".join([*whole[:14], *hollow[14:17], *whole[17:]]), plate)
+    assert env["ok"] and env["verdict"] == "warn", env.get("error")
+    (found,) = env["findings"]["top"]
+    assert (
+        found["code"] == "GCODE_LOW_FILL" and found["sev"] == "warn" and found["fix"] == {"param": "runs", "value": 2}
+    )
+    x, y, z = found["at"]
+    assert 2.4 < math.hypot(x - 110, y - 80) < 8 and 2.6 < z < 3.2 and found["z_mm"] == approx([2.6, 3.2])
+    assert found["hint"] == "tube: 3 layers may lack lines, or a narrow inside stays empty: compare two runs (runs=2)"
+    # 15 % of what lies between the walls of the tube, a ring from 3.26 to 7.14 mm, 0.6 mm high
+    assert found["size"] == approx(0.15 * math.pi * (7.14**2 - 3.26**2) * 0.6, rel=0.02)
+    assert "3 layer(s) may lack lines: z 2.6 to 3.2 mm" in env["summary"]
+    assert {"gcode", "project_3mf", "per_layer"} <= set(env["files"]) and env["data"]["unprinted_mm3"] == 0
+    # two losses one above the other, 1 mm apart, are one place with all of its layers, heights and plastic
+    env = replay("".join([*whole[:14], *hollow[14:17], *whole[17:22], *hollow[22:24], *whole[24:]]), plate)
+    (both,) = env["findings"]["top"]
+    assert both["hint"].startswith("tube: 5 layers may lack lines") and both["z_mm"] == approx([2.6, 4.6])
+    assert both["size"] == approx(5 / 3 * found["size"], rel=1e-3) and both.get("count", 1) == 1
+    assert "5 layer(s) may lack lines: z 2.6 to 4.6 mm" in env["summary"]
+    alone, walls = (split(sliced(parts["tube"], settings=GRID, loops=n)) for n in (None, 2))
+    env = replay("".join([*alone[:14], *walls[14:17], *alone[17:]]), parts["tube"])
+    assert not env["ok"] and "3 layer(s) hold too little plastic" in env["error"]["msg"]
+
+
+def test_less_plastic_on_purpose_passes(replay: Any) -> None:
+    """The recorded cube with the top surface at a flow of 0.6 or a density of 60 %: right when the file asks for it, as
+    some printer presets do for the flow. Without the setting the same plastic is a loss."""
+    for key, value, share in (("top_solid_infill_flow_ratio", "0.6", 0.6), ("top_surface_density", "60%", 0.6)):
+        layers = split(CUBE_GCODE)
+        top = re.compile(r"(;TYPE:Top surface\n)((?:(?!;TYPE:).*\n)*)")
+        assert top.search(layers[-1])
+        layers[-1] = top.sub(
+            lambda m, s=share: m[1] + re.sub(r" E(\.?\d\S*)", lambda e: f" E{s * float(e[1]):.5f}", m[2]), layers[-1]
+        )
+        text = "".join(layers)
+        env = replay(text)
+        assert env["error"]["code"] == "E_SLICE_FILL_GUARD" and "z 10 mm" in env["error"]["msg"], key
+        asked = re.sub(rf"(?m)^; {key} = .*$", f"; {key} = {value}", text)
+        assert asked != text
+        env = replay(asked, overrides={key: value})
+        assert env["ok"] and env["verdict"] == "pass" and env["data"]["unprinted_mm3"] == 0, env.get("error")
+
+
+def test_the_end_of_a_gusset_may_hold_less(replay: Any) -> None:
+    """The last layer of a triangular rib is a spot of 1.0 x 0.67 mm. OrcaSlicer lays 0.29 of its plastic there, 0.095 mm3
+    less than fits: the slice is right and passes."""
+    rib = m3d.Manifold.extrude(m3d.CrossSection([[(0, 0), (6, 0), (0, 9)]]), 1.0).rotate((90, 0, 0))
+    solid = m3d.Manifold.cube((26, 18, 2)) + rib.translate((8, 8, 1.9))
+    part = MeshModel.from_manifold(solid ^ m3d.Manifold.cube((40, 40, 10)), feature="part")
+    layers = split(sliced(part))
+    layers[-1] = re.sub(r" E(\S+)", lambda m: f" E{0.31 * float(m[1]):.6f}", layers[-1])
+    env = replay("".join(layers), part)
+    assert env["ok"] and env["verdict"] == "pass", env.get("error")
+    assert env["data"]["fill_min_ratio"] == approx(0.29, abs=0.01) and env["data"]["fill_guard_low_layers"] == 1
+
+
+def test_an_unprinted_wall_beside_other_parts_fails(replay: Any) -> None:
+    """A 16 x 0.4 x 10 mm wall that stands free beside a block: every layer is printed, only the wall is not."""
+    part = box(16, 12, 10, ((16, 0.4, 10), (0, 15, 0)))
+    env = replay(sliced(part), part)
+    assert env["verdict"] == "fail" and env["data"]["unprinted_mm3"] == approx(64.0, rel=1e-3)
+    assert env["data"]["fill_missing_layers"] == 0
+
+
+def test_a_layer_that_lost_lines_is_refused(replay: Any) -> None:
+    """On sparse layers of the recorded 20 mm cube (2 walls, 15 % infill), the inner walls or two of three infill lines
+    of layers 20 to 29 vanish: the plastic of these layers no longer covers the walls and the infill."""
+    text = (DATA.parent / "gcode" / "orca242_cube20.gcode").read_text(encoding="utf-8")
+    assert replay(text, "fixture:cube:size_mm=20")["verdict"] == "pass"
+    for types, keep in ((("Inner wall",), 0), (("Sparse infill",), 3)):
+        env = replay(lose(text, range(20, 30), types, keep), "fixture:cube:size_mm=20")
+        assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD", types
+        assert "10 layer(s)" in env["error"]["msg"] and "z 4.2 mm" in env["error"]["msg"]
+
+
+def test_too_much_plastic_warns(replay: Any) -> None:
+    """The recorded cube with every extrusion doubled: gcode.fill's own warning reaches the reply."""
+    double = re.sub(
+        r"^(G1 X\S+ Y\S+ E)(\.?\d\S*)", lambda m: f"{m[1]}{2 * float(m[2]):.5f}", CUBE_GCODE, flags=re.MULTILINE
+    )
+    env = replay(double, runs=2)
+    assert env["verdict"] == "warn"
+    assert "GCODE_HIGH_FILL" in [f["code"] for f in env["findings"]["top"]]
+
+
+def test_pointed_parts_lose_only_their_tip(replay: Any) -> None:
+    """A cone 12 mm high loses its last 0.4 mm, less than a line width, which is no loss. A needle of 30 mm is thinner than a line over its
+    last 3.4 mm: a warning that says so."""
+    cone = MeshModel.from_manifold(m3d.Manifold.cylinder(12, 8, 0, 64), feature="cone")
+    env = replay(sliced(cone), cone)
+    assert env["verdict"] == "pass" and env["data"]["fill_missing_layers"] == 2 and env["data"]["unprinted_mm3"] == 0
+    needle = MeshModel.from_manifold(m3d.Manifold.cylinder(30, 2, 0, 64), feature="needle")
+    env = replay(sliced(needle), needle)
+    assert env["verdict"] == "warn"
+    (found,) = env["findings"]["top"]
+    assert found["code"] == "SLICE_NOT_PRINTED" and found["sev"] == "warn" and found["z_mm"] == approx([26.6, 30.0])
+
+
+def test_a_hollow_print_is_held_to_its_walls(replay: Any) -> None:
+    """The recorded cube without its sparse infill: right when the settings in the file ask for 0 % infill, a loss
+    when they ask for 15 %. A hollow print still needs its walls and its solid top."""
+    hollow = lose(CUBE_GCODE, range(50), ("Sparse infill",))
+    assert replay(hollow)["error"]["code"] == "E_SLICE_FILL_GUARD"
+    asked = hollow.replace("; sparse_infill_density = 15%", "; sparse_infill_density = 0%")
+    env = replay(asked, overrides={"sparse_infill_density": "0%"})
+    assert env["ok"] and env["verdict"] == "pass"
+    for layers, types in (
+        ({30}, ("Outer wall", "Inner wall")),
+        ({47, 48, 49}, ("Top surface", "Internal solid infill")),
+    ):
+        env = replay(lose(asked, layers, types), overrides={"sparse_infill_density": "0%"})
+        assert not env["ok"] and env["error"]["code"] == "E_SLICE_FILL_GUARD", types
+
+
+def test_layers_above_the_model_are_suspect(replay: Any) -> None:
+    """G-code of a part 0.8 mm higher than the model (within the 1 mm that placement checks allow) is another part's."""
+    env = replay(sliced(box(20, 16, 10.8)), box(20, 16, 10))
+    assert not env["ok"] and env["error"]["code"] == "E_TOOL_SUSPECT" and "4 layers above" in env["error"]["msg"]

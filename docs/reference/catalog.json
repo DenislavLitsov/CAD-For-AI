@@ -2851,15 +2851,18 @@
         "seam jump",
         "travel",
         "dropped infill",
+        "lost walls",
+        "lost layers",
+        "truncated file",
         "before after"
       ],
       "name": "gcode.compare",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.compare.md",
       "requires": [],
-      "signature": "gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0) -> seams_moved [stable]",
+      "signature": "gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, ...) -> layers_missing seams_moved [stable]",
       "stability": "stable",
-      "summary": "Compare two slices: time, travel, filament, solid fill per layer and seams.",
+      "summary": "Compare two slices: time, travel, filament, lost layers, lost plastic and seams.",
       "verification": {
         "examples": 1,
         "live_tools": false,
@@ -2954,15 +2957,17 @@
         "clearance",
         "bead widening",
         "beads touch",
-        "gap"
+        "gap",
+        "empty layers",
+        "vertical gap"
       ],
       "name": "gcode.gaps",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.gaps.md",
       "requires": [],
-      "signature": "gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs [stable]",
+      "signature": "gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs touching_pairs [stable]",
       "stability": "stable",
-      "summary": "Bead gaps between the model's parts per layer, at widths from the extruded volume.",
+      "summary": "Bead gaps between the model's parts, in a layer and from layer to layer.",
       "verification": {
         "examples": 1,
         "live_tools": false,
@@ -7532,13 +7537,14 @@
         "filament",
         "modifier zones",
         "support blockers",
-        "compare slices"
+        "compare slices",
+        "missing parts"
       ],
       "name": "slice.run",
       "produces": "toolpath",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/slice.run.md",
       "requires": [],
-      "signature": "slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio [stable]",
+      "signature": "slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio unprinted_mm3 [stable]",
       "stability": "stable",
       "summary": "Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.",
       "verification": {

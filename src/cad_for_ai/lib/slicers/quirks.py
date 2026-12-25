@@ -12,7 +12,9 @@ the guards are code.
   layer more than 2 % below its prediction is low; it is accepted only with a geometry reason: it is the first
   layer, it lies within the top or bottom shell count of a section-area change above 5 %, or its section has
   regions narrower than 2 line widths (a morphological opening of one line width removes part of it). A dropped
-  narrow solid infill (0.59 of the section on the recorded comb) stays far below every prediction.
+  narrow solid infill (0.59 of the section on the recorded comb) stays far below every prediction. slice.run compares
+  every layer with the model (lib/gcode/unprinted.py) and asks this guard only about layers with gaps narrower than a
+  line, which a slicer may fill or not: there the other layers of the slice tell.
 - auto_rotate / vendor_plate_offset: the toolpath of the model's own features must lie inside the placed model's
   bounds plus 1 mm (`bounds_excess`, else E_TOOL_SUSPECT); `registration_offset` measures where the walls landed
   against where they belong: the model's layer sections inset by half the outer wall line width.
@@ -46,7 +48,6 @@ __all__ = [
     "extrusion_bounds",
     "fill_guard",
     "layer_geometry",
-    "layer_lift",
     "quirk_ids",
     "registration_offset",
     "version_from_header",
@@ -58,8 +59,8 @@ CODES: dict[str, dict[str, Any]] = {
     "E_SLICE_FILL_GUARD": {
         "exit": 5,
         "fix": "slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill",
-        "doc": "a layer extruded more than 2 % less than the model predicts (section minus bead-edge loss), with no "
-        "geometry reason",
+        "doc": "the G-code lacks a layer, a part or a piece of the model that is wide enough to print, or a layer holds "
+        "less than nine tenths of the least plastic that its walls, solid places and infill need",
     },
     "E_SLICE_NONDETERMINISTIC": {
         "exit": 5,
@@ -279,8 +280,8 @@ def fill_guard(
     change: float = AREA_CHANGE,
 ) -> FillVerdict:
     """Judge gcode.fill's rows (every judged layer: z_mm, the nozzle height on the plate, and ratio = extruded /
-    (section area x layer height)); a row's layer is the one whose top is nearest z_mm - lift_mm (layer_lift: a
-    raft raises the model's layers).
+    (section area x layer height)); a row's layer is the one whose top is nearest z_mm - lift_mm (a raft or the
+    printer's z offset moves the model's layers).
 
     The prediction of a layer with section area A and outline length P is flow x (1 - loss x P / A): `loss` (mm)
     is the median of (1 - ratio / flow) x A / P over the rows without a geometry reason, held within
@@ -369,15 +370,6 @@ def bounds_excess(
     (t0, t1), (m0, m1) = tp_bounds, (np.asarray(model_bounds[0], float), np.asarray(model_bounds[1], float))
     over = [m0[0] - t0[0], m0[1] - t0[1], t1[0] - m1[0], t1[1] - m1[1], t1[2] - float(lift_mm) - m1[2]]
     return float(max(over))
-
-
-def layer_lift(tp_bounds: tuple[np.ndarray, np.ndarray], geom: LayerGeometry) -> float:
-    """How far (mm, >= 0) the model's first printed layer sits above the first layer of its sections: the raft's
-    height under the model (0 without a raft). gcode.fill aligns its layers the same way (the first object layer
-    is the model's bottom)."""
-    if not len(geom.tops_mm):
-        return 0.0
-    return max(0.0, float(tp_bounds[0][2]) - float(geom.tops_mm[0]))
 
 
 def registration_offset(

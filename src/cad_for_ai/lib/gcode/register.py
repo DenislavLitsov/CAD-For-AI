@@ -16,7 +16,7 @@
    TURN_OBSERVABLE_DEG (round outlines: no lever arm) the turn is not observable, a shift-only ICP at the start's
    turn is used and the turn is reported as unknown.
 
-Z: the bottom of the first object layer is the model's lowest point. The residual is the RMS distance of the
+Z: the model's lowest point lies on the bed or on the raft (beads.stands_at). The residual is the RMS distance of the
 nearest 95 % of the wall points from the inset outline; over RESIDUAL_LIMIT_MM (0.05 mm) the twin's ops raise
 E_TWIN_REGISTRATION. Without outer walls (no feature comments) only steps 1 and 2 run: the residual is unknown and
 the ops warn W_GCODE_NO_WALLS. The deviation from the reference placement (the recorded plate transform, or the
@@ -45,6 +45,7 @@ from cad_for_ai.lib.gcode.beads import (
     rigid2d,
     sample_points,
     section_at,
+    stands_at,
     to_shapely,
 )
 
@@ -190,9 +191,8 @@ def _register(
     k0 = int(beads.layer.min())
     first = beads.of_layer(k0)
     h0 = float(np.median(first.h)) if np.any(first.h > 0) else 0.2
-    z_bed = float(np.median(first.z)) - h0
-    dz = mz0 - z_bed
-    section0 = section_at(mesh, mz0 + h0 / 2.0)
+    dz = mz0 - stands_at(tp, beads)
+    section0 = section_at(mesh, float(np.median(first.z)) - h0 / 2.0 + dz)
     if section0.is_empty():
         raise CadError(
             "E_GEOM_EMPTY",

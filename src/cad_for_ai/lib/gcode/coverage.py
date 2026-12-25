@@ -27,7 +27,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import register_finding
 from cad_for_ai.lib.gcode.beads import Beads, raster_capsules, raster_section, sample_points, section_at
-from cad_for_ai.lib.gcode.fill import layer_plan, z_offset
+from cad_for_ai.lib.gcode.fill import layer_plan
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import MeshModel
@@ -44,8 +44,14 @@ __all__ = [
     "zone_tol",
 ]
 
-register_finding("GCODE_ZONE_FILL", unit="ratio", doc="a zone prints less solid than its min_fill_ratio")
-register_finding("GCODE_ZONE_ACROSS", unit="ratio", doc="too little of a zone's bead length runs along the load")
+register_finding(
+    "GCODE_ZONE_FILL", unit="ratio", doc="a zone prints less solid than its min_fill_ratio (size: the shortfall)"
+)
+register_finding(
+    "GCODE_ZONE_ACROSS",
+    unit="ratio",
+    doc="too little of a zone's bead length runs along the load (size: the shortfall)",
+)
 register_finding("GCODE_BARE_SPOT", unit="mm", doc="a spot of a zone wider than a line width with no bead")
 
 MAX_CELLS = 1_500_000
@@ -123,7 +129,7 @@ def cover_zone(zone: Zone, beads: Beads, mesh: MeshModel, along_deg: float, pitc
             d_xy = xy / float(np.hypot(*xy))
     cos_lim = math.cos(math.radians(float(along_deg)))
     widths: list[np.ndarray] = []
-    for pl in layer_plan(beads, mesh, z_offset(beads, mesh)):
+    for pl in layer_plan(beads, mesh, 0.0):
         b = beads.subset(pl.rows)
         h = pl.height_mm if pl.height_mm > 0 else 0.2
         z_mid = pl.z_mm - h / 2.0
@@ -474,7 +480,7 @@ def zone_checks(results: list[tuple[Any, ZoneResult]]) -> tuple[dict[str, Any], 
                     "GCODE_ZONE_FILL",
                     "fail" if status == "fail" else "warn",
                     at=r.fill_at,
-                    size=r.fill_min_ratio,
+                    size=z.min_fill - r.fill_min_ratio,
                     value=r.fill_min_ratio,
                     limit=z.min_fill,
                     unit="ratio",
@@ -489,7 +495,7 @@ def zone_checks(results: list[tuple[Any, ZoneResult]]) -> tuple[dict[str, Any], 
                     "GCODE_ZONE_ACROSS",
                     "fail" if status == "fail" else "warn",
                     at=r.along_at,
-                    size=r.along_min_ratio,
+                    size=z.min_along - r.along_min_ratio,
                     value=r.along_min_ratio,
                     limit=z.min_along,
                     unit="ratio",

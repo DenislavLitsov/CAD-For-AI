@@ -183,6 +183,31 @@ def test_near_result_warns() -> None:
     assert next(f for f in far.findings if f.code == "GCODE_ZONE_FILL").sev == "fail" and far.verdict == "fail"
 
 
+def test_the_worst_zone_comes_first(ws: object) -> None:
+    """Two blocks side by side: the left one prints 15 % infill, the right one solid lines at 1.8 x their spacing.
+    The left zone lacks more, so its finding comes first, and its size is what is missing to 0.9."""
+    import manifold3d as m3d
+
+    import cad_for_ai as cad
+    from cad_for_ai.kernel.mesh import MeshModel
+
+    g = synth.GcodeWriter()
+    d = W / 2 + 2 * S
+    for k in range(5):
+        g.layer(round(H * (k + 1), 6), H)
+        synth._walls_and_fill(g, -8.0, 0.0, 10.0, 7.0, W, H, 2, "sparse", "x", "+x")
+        synth._walls_and_fill(g, 8.0, 0.0, 10.0, 7.0, W, H, 2, "none", "x", "+x")
+        g.path(synth.hatch_rect(3 + d, -3.5 + d, 13 - d, 3.5 - d, 1.8 * S, "x"), "solid_infill", W, H)
+    left, right = (m3d.Manifold.cube((10, 7, 5 * H)).translate((x, -3.5, 0)) for x in (-13, 3))
+    for name, body in (("right", right), ("left", left)):
+        cad.save(MeshModel.from_manifold(body, feature=name), name)
+    part = MeshModel.from_manifold(left + right, feature="part")
+    res = call("gcode.coverage", toolpath=synth.toolpath_of(g.text()), model=part, zones=["right@v1", "left@v1"])
+    low = [f for f in res.findings if f.code == "GCODE_ZONE_FILL"]
+    assert [f.ref for f in low] == ["left@v1", "right@v1"] and low[0].value == res.data["fill_min_ratio"]
+    assert [f.size for f in low] == pytest.approx([0.9 - f.value for f in low])
+
+
 @pytest.mark.brep
 def test_named_faces_of_an_exact_part(ws) -> None:
     """The zone round a face of an exact bar is that of its mesh, with the bar's name in front too. Lines along y run

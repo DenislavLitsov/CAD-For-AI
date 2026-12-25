@@ -18,7 +18,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import register_finding
 from cad_for_ai.kernel.toolpath import FEATURES
-from cad_for_ai.lib.gcode.beads import Beads, point_segment_distance, sample_points
+from cad_for_ai.lib.gcode.beads import Beads, layer_height, point_segment_distance, sample_points
 
 __all__ = ["MIN_STRETCH_MM", "Stretch", "unsupported"]
 
@@ -61,7 +61,7 @@ def unsupported(tested: Beads, below_all: Beads, *, min_len: float = MIN_STRETCH
         lo, hi = np.searchsorted(t_layers, [k, k + 1])
         cur = tested.subset(t_order[lo:hi])
         z_k = float(np.median(cur.z))
-        h_k = float(np.median(cur.h)) if np.any(cur.h > 0) else 0.2
+        h_k = layer_height(cur.h, cur.feature) or 0.2
         blo, bhi = np.searchsorted(b_z, [z_k - 1.5 * h_k, z_k - 0.5 * h_k], side="left")
         under = below_all.subset(b_order[blo:bhi])
         pts, owner, seg = sample_points(cur.p0, cur.p1, STEP_MM)

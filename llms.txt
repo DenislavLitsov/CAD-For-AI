@@ -357,10 +357,10 @@
 ## As-printed twin
 
 - [gcode.bridges](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.bridges.md) — stable. Stretches of bead laid over nothing (bridges and cantilevers), per layer.
-- [gcode.compare](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.compare.md) — stable. Compare two slices: time, travel, filament, solid fill per layer and seams.
+- [gcode.compare](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.compare.md) — stable. Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 - [gcode.coverage](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.coverage.md) — stable. Per-zone fill, line direction along the load and bare spots of the printed beads.
 - [gcode.fill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.fill.md) — stable. Per-layer extruded volume against the model's sections; low layers with reasons.
-- [gcode.gaps](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.gaps.md) — stable. Bead gaps between the model's parts per layer, at widths from the extruded volume.
+- [gcode.gaps](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.gaps.md) — stable. Bead gaps between the model's parts, in a layer and from layer to layer.
 - [gcode.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.read.md) — stable. Read FDM G-code into a toolpath model: moves, volumes, widths, layers.
 - [gcode.register](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.register.md) — stable. Register a toolpath on its model: plate offset, turn and wall residual.
 - [gcode.seams](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.seams.md) — stable. Where the outer-wall loops start, counted per named face of the model.

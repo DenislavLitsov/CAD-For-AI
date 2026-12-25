@@ -53,6 +53,7 @@ Output model kind is `toolpath`.
 | `fill_missing_layers` | count | scalar | model layers absent from the toolpath |
 | `fill_min_ratio` | ratio | scalar | lowest measured fill without geometry exceptions, null when unavailable |
 | `fill_layer_reasons` | table | table | reasons and counts for excluded layers and exceptions |
+| `unprinted_mm3` | mm3 | scalar | model volume left out, under two lines thick (findings: where), null when a setting changes the outlines |
 | `settings_match` | bool | scalar | settings agree with the G-code, null when evidence is incomplete |
 | `settings_unreported` | count | scalar | requested keys absent from the G-code settings block |
 | `settings_different` | count | scalar | reported values differing from the effective configuration |
@@ -61,11 +62,13 @@ Output model kind is `toolpath`.
 
 ## Interpretation
 
-The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
-and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
-The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
+Compares every layer of the model with the G-code. A lost layer or part, or less than nine tenths of the least
+plastic of a right layer, stops the call. A smaller loss warns (GCODE_LOW_FILL): compare two runs. Some lost
+infill shows only against a good slice (compare_to). Places too thin for the slicer fail; tips, dots, strips of
+one layer warn. Missing evidence for a requested check gives incomplete. files.per_layer: fill ratios. Never
+contacts a printer.
 
-[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
+[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`, `SLICE_NOT_PRINTED`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 
 ## Example 1
 
@@ -92,6 +95,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 0.1,
     "rel": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "slice.unprinted_mm3",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
   },
   "data": {
     "compared_to": null,
@@ -135,7 +156,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "settings_match": true,
     "settings_unreported": 0,
     "slicer_version": "2.4.2",
-    "time_s": 4532
+    "time_s": 4532,
+    "unprinted_mm3": 0
   },
   "files": {
     "gcode": ".cadforai/out/r-<id>-plate.gcode",
@@ -152,7 +174,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   ],
   "ok": true,
   "op": "slice.run@1.1.0",
-  "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
+  "summary": "PASS 100 layers, 1h 15m, 9.94 g (orca 2.4.2)",
+  "verdict": "pass"
 }
 ```
 
@@ -170,7 +193,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_second_slice_compares_with_first`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_compare_to_none_skips`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_fill_guard_first_layer_ignored`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
-- [`tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_layer_with_narrow_gaps_is_judged_by_the_others`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_two_models_arranged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_zones_become_modifier_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
@@ -188,6 +211,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_settings_read_otherwise_warn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_lost_layers_are_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_missing_part_of_a_plate_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_fin_that_is_not_printed_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_layer_that_lost_lines_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_a_small_loss_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_pointed_parts_lose_only_their_tip`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_slice_dropout.py)
 
 [Related operations](../capabilities.md#slice) · [Agent guide](../agent-guide.md) · `cadforai describe slice.run --format json`

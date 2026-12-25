@@ -29,7 +29,12 @@ _GAP_TOL_MM = 0.001  # gcode.gaps' accuracy
         "wall_residual_mm": Metric("mm", "RMS of the outer walls from the model outline inset by w/2", priority=0),
         "extruded_vs_model_min_ratio": Metric("ratio", "gcode.fill min_ratio (judged layers, no reason)", priority=0),
         "zones": Metric("table", "per zone: zone fill_min_ratio along_min_ratio bare_spot_max_mm layers", "table", 0),
-        "min_bead_gap_mm": Metric("mm", "smallest bead gap between parts (null: one body)", priority=0),
+        "min_bead_gap_mm": Metric(
+            "mm",
+            "smallest bead gap between parts, 0 where one is printed on the other (null: none near, or they touch in the "
+            "model)",
+            priority=0,
+        ),
         "seams_on_tagged_faces": Metric("count", "seams on the faces of no_seam intents"),
     },
     accepts=("toolpath", "mesh", "brep"),
@@ -44,6 +49,7 @@ _GAP_TOL_MM = 0.001  # gcode.gaps' accuracy
         "GCODE_BARE_SPOT",
         "GCODE_FUSED",
         "GCODE_GAP_NARROW",
+        "GCODE_BODIES_TOUCH",
         "GCODE_SEAM_ON_FACE",
     ),
     keywords=("as printed", "digital twin", "printed part", "check the slice", "solid zone", "joint gap"),
@@ -51,6 +57,7 @@ _GAP_TOL_MM = 0.001  # gcode.gaps' accuracy
         _TESTS + "test_twin_of_a_clean_box",
         _TESTS + "test_no_solid_layers_is_incomplete",
         _TESTS + "test_twin_with_zone_intent_gap_and_no_seam",
+        "tests/ops/gcode/test_gaps.py::test_parts_printed_on_each_other_are_fused",
         _TESTS + "test_twin_raises_on_a_wrong_model",
         _TESTS + "test_twin_without_placement_or_intents",
     ),
@@ -164,7 +171,10 @@ def twin(
     zone_fill = zone_data["fill_min_ratio"]
     parts.append("no zones" if not results else ("zones n/a" if zone_fill is None else f"zones {zone_fill:.3f}"))
     if gap_data["min_bead_gap_mm"] is not None:
-        parts.append(f"gap {gap_data['min_bead_gap_mm']:.3f} mm")
+        fused = " (fused)" if gap_data["fused_pairs"] else ""
+        parts.append(f"gap {gap_data['min_bead_gap_mm']:.3f} mm{fused}")
+    if gap_data["touching_pairs"]:
+        parts.append(f"{gap_data['touching_pairs']} pair(s) touch in the model")
     parts.append(f"{rep.on_tagged} seams on no_seam faces" if rep.no_seam else "no no_seam faces")
     tol = max([_FILL_TOL] + [zone_tol(r) for _, r in results])
     return Result(

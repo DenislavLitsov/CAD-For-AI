@@ -299,10 +299,10 @@ Slicing · 3 operations
 As-printed twin · 12 operations
 
 - [`gcode.bridges`](ops/gcode.bridges.md) (stable) — Stretches of bead laid over nothing (bridges and cantilevers), per layer.
-- [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, solid fill per layer and seams.
+- [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, lost layers, lost plastic and seams.
 - [`gcode.coverage`](ops/gcode.coverage.md) (stable) — Per-zone fill, line direction along the load and bare spots of the printed beads.
 - [`gcode.fill`](ops/gcode.fill.md) (stable) — Per-layer extruded volume against the model's sections; low layers with reasons.
-- [`gcode.gaps`](ops/gcode.gaps.md) (stable) — Bead gaps between the model's parts per layer, at widths from the extruded volume.
+- [`gcode.gaps`](ops/gcode.gaps.md) (stable) — Bead gaps between the model's parts, in a layer and from layer to layer.
 - [`gcode.read`](ops/gcode.read.md) (stable) — Read FDM G-code into a toolpath model: moves, volumes, widths, layers.
 - [`gcode.register`](ops/gcode.register.md) (stable) — Register a toolpath on its model: plate offset, turn and wall residual.
 - [`gcode.seams`](ops/gcode.seams.md) (stable) — Where the outer-wall loops start, counted per named face of the model.

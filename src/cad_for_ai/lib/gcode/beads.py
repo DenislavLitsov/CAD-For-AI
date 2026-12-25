@@ -26,11 +26,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "OBJECT_IDS",
+    "SAME_Z_MM",
     "Beads",
     "beads_of",
     "capsule_heights",
+    "closest_point",
     "half_width_at",
     "inset",
+    "layer_height",
     "object_mask",
     "plate_to_model",
     "point_segment_distance",
@@ -40,11 +43,17 @@ __all__ = [
     "sample_points",
     "section_at",
     "segment_distance",
+    "setting",
+    "shell_layers",
+    "stands_at",
     "to_shapely",
     "turns_about_z_only",
 ]
 
 OBJECT_IDS = np.array([FEATURES.index(f) for f in OBJECT_FEATURES], dtype=np.uint8)
+_WALL_IDS = np.array([FEATURES.index(f) for f in ("outer_wall", "inner_wall")], dtype=np.uint8)
+SAME_Z_MM = 0.005  # nozzle heights that agree this well are one layer
+_BED_TOL_MM = 0.05  # a first layer that starts higher above a known bed than this is not the first one
 _MAX_WINDOW_CELLS = 4_000_000  # cells evaluated per raster chunk
 
 
@@ -173,6 +182,67 @@ def beads_of(tp: ToolpathModel, mask: np.ndarray | None = None) -> Beads:
         e=e,
         sw=sw,
     )
+
+
+def layer_height(h: np.ndarray, feature: np.ndarray) -> float:
+    """The height of a layer from the heights and features of its beads (mm; 0: unknown): the median of the walls,
+    else the smallest. Other beads can be thicker than their layer: slicers lay bridges over sparse infill and walls
+    over air about one nozzle diameter high."""
+    known = h > 0
+    walls = known & np.isin(feature, _WALL_IDS)
+    if walls.any():
+        return float(np.median(h[walls]))
+    return float(h[known].min()) if known.any() else 0.0
+
+
+def stands_at(tp: ToolpathModel, beads: Beads) -> float:
+    """The nozzle height (mm) at which the lowest point of the model lies: the bed, or the top of a raft. The bed is at
+    the printer's z_offset when the file names it, else at 0 or where the first layer starts, if that is less than half
+    a layer higher. beads: those of the object. An object that starts higher without a raft lacks its first layers: the
+    file lost them, or the part stands on a tip that is thinner than a line. One that starts lower lacks nothing."""
+    if len(beads) == 0:
+        return 0.0
+    first = beads.of_layer(int(beads.layer.min()))
+    h = layer_height(first.h, first.feature)
+    base = float(np.median(first.z)) - h
+    bed = setting(tp, "z_offset")
+    if base < (h / 2.0 if bed is None else bed + _BED_TOL_MM):
+        return base
+    raft = setting(tp, "raft_layers")
+    if raft is None:  # not a file that says so: whatever is printed under the object, but for a skirt, is one
+        c = tp.cols
+        x, y = ((np.asarray(c[f"{a}0_mm"]) + np.asarray(c[f"{a}1_mm"])) / 2.0 for a in "xy")
+        ends = np.vstack([first.p0, first.p1])
+        (x0, y0), (x1, y1) = ends.min(axis=0), ends.max(axis=0)
+        under = (np.asarray(c["kind"]) == 1) & (np.asarray(c["z1_mm"]) <= base + 1e-3)
+        under &= np.asarray(c["feature"]) != FEATURES.index("skirt")
+        raft = float((under & (x0 <= x) & (x <= x1) & (y0 <= y) & (y <= y1)).any())
+    return base if raft > 0 else (bed or 0.0)
+
+
+def setting(tp: ToolpathModel, *keys: str, percent_of: float = 1.0) -> float | None:
+    """The first of these settings that the file gives as a number; of a list, the first entry. A percentage counts as a
+    share (15% is 0.15) or, for a length, of percent_of (mm)."""
+    settings = tp.header.get("settings") or {}
+    for key in keys:
+        text = str(settings.get(key, "")).split(",")[0].strip()
+        try:
+            return float(text.rstrip("%")) * (percent_of / 100.0 if text.endswith("%") else 1.0)
+        except ValueError:
+            continue
+    return None
+
+
+def shell_layers(tp: ToolpathModel, side: str, h_mm: float, first_mm: float = 0.0) -> int | None:
+    """How many solid layers the file's settings ask for at a surface of the part (side: top or bottom), at least as many
+    as its shell thickness takes; None when it does not name them. first_mm: the height of the first one, when it is
+    thicker than the others."""
+    count = setting(tp, f"{side}_shell_layers", f"{side}_solid_layers")
+    if count is None or count <= 0:
+        return None if count is None else 0
+    thick = (setting(tp, f"{side}_shell_thickness", f"{side}_solid_min_thickness") or 0.0) - max(first_mm - h_mm, 0.0)
+    # files round the layer height: 0.08 mm can read 0.0799999
+    return max(int(count), math.ceil(thick / h_mm - 1e-3) if h_mm > 0 else 0)
 
 
 def half_width_at(w: np.ndarray, h: np.ndarray, u: float | np.ndarray) -> np.ndarray:
@@ -403,6 +473,27 @@ def segment_distance(a0: np.ndarray, a1: np.ndarray, b0: np.ndarray, b1: np.ndar
         ]
     )
     return np.where(crossing, 0.0, dist)
+
+
+def closest_point(a0: np.ndarray, a1: np.ndarray, b0: np.ndarray, b1: np.ndarray) -> tuple[float, float]:
+    """The middle between two 2D segments where they come closest (parallel ones: the middle of that stretch; crossing
+    ones: where they cross)."""
+    a0, a1, b0, b1 = (np.asarray(p, dtype=np.float64) for p in (a0, a1, b0, b1))
+    da, db = a1 - a0, b1 - b0
+    cross = float(da[0] * db[1] - da[1] * db[0])
+    if abs(cross) > 1e-12:
+        s = float((b0 - a0)[0] * db[1] - (b0 - a0)[1] * db[0]) / cross
+        r = float((b0 - a0)[0] * da[1] - (b0 - a0)[1] * da[0]) / cross
+        if 0.0 <= s <= 1.0 and 0.0 <= r <= 1.0:
+            return float(a0[0] + s * da[0]), float(a0[1] + s * da[1])
+    feet = []
+    for p, q0, dq in ((a0, b0, db), (a1, b0, db), (b0, a0, da), (b1, a0, da)):
+        len2 = float(dq @ dq)
+        q = q0 + min(max(float((p - q0) @ dq) / len2, 0.0), 1.0) * dq if len2 > 1e-24 else q0
+        feet.append((float(np.hypot(*(p - q))), (p + q) / 2.0))
+    least = min(d for d, _ in feet)
+    x, y = np.mean([m for d, m in feet if d <= least + 1e-6], axis=0)
+    return float(x), float(y)
 
 
 def section_at(mesh: MeshModel, z_mm: float) -> m3d.CrossSection:

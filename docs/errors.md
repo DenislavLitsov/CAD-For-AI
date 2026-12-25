@@ -45,7 +45,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_SCRIPTS_DISABLED` | 4 | design scripts disabled | set allow_scripts or start with --allow-scripts |
 | `E_SKETCH_CONFLICT` | 3 | the sketch's constraints contradict each other (residual above 1e-6 mm after solving) | remove or change one of the constraints the message names |
 | `E_SKETCH_UNDER` | 3 | the sketch is under-constrained and require=well was asked | add dimensions or fixes on the entities listed in free, or pass require=any |
-| `E_SLICE_FILL_GUARD` | 5 | a layer extruded more than 2 % less than the model predicts (section minus bead-edge loss), with no geometry reason | slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill |
+| `E_SLICE_FILL_GUARD` | 5 | the G-code lacks a layer, a part or a piece of the model that is wide enough to print, or a layer holds less than nine tenths of the least plastic that its walls, solid places and infill need | slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill |
 | `E_SLICE_NONDETERMINISTIC` | 5 | repeated slices of identical inputs gave different G-code (slice.run reports deterministic=false with a failing check slice.deterministic; callers that need a stable slice raise this code) | slice again later and compare the runs (gcode.compare); a slicer in this state drops infill |
 | `E_TIMEOUT` | 6 | the call timed out | raise timeout_s or run it as a job (--job) |
 | `E_TOOL_FAILED` | 5 | external program failed | read the tool log named in log |
@@ -178,16 +178,18 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `FDM_Z_GAP` | count | fewer empty layers than z_gap_layers between two bodies |
 | `FE_HOTSPOT` | ratio | a local maximum of the utilisation (size); value and limit: its stress in MPa |
 | `GCODE_BARE_SPOT` | mm | a spot of a zone wider than a line width with no bead |
-| `GCODE_FUSED` | mm | beads of two parts touch or overlap: the parts print fused |
-| `GCODE_GAP_NARROW` | mm | beads of two parts closer than min_gap_mm |
-| `GCODE_HIGH_FILL` | ratio | a judged layer extrudes over 1.15 x its model section (over-extrusion, or another object on the layer) |
-| `GCODE_LOW_FILL` | ratio | a layer extrudes less than min_ratio of its model section with no geometry reason (dropped lines?) |
+| `GCODE_BODIES_TOUCH` | mm | two bodies touch or overlap in the model itself, so they print as one part: right for a part drawn as several shells, wrong for parts that should move |
+| `GCODE_FUSED` | mm | beads of two parts touch or overlap: the parts print fused (size: the shortfall to min_gap_mm) |
+| `GCODE_GAP_NARROW` | mm | beads of two parts closer than min_gap_mm (size: the shortfall) |
+| `GCODE_HIGH_FILL` | ratio | a judged layer extrudes over 1.15 x its model section: over-extrusion, or another object on the layer (size: the excess) |
+| `GCODE_LAYER_MISSING` | count | layers of the last slice that the new one does not print, or prints without an outer wall (size: layers) |
+| `GCODE_LOW_FILL` | ratio | a layer extrudes less than min_ratio of its model section with no geometry reason: dropped lines? (size: the shortfall). In slice.run: lines may be missing at a place (size: the least volume in mm3) |
 | `GCODE_SEAM_MOVED` | count | seams that moved more than 1 mm from the last slice |
 | `GCODE_SEAM_ON_FACE` | count | layer seams on a face of a no_seam intent |
-| `GCODE_SOLID_FILL_SHORT` | mm3 | an unchanged layer lays less solid fill than the last slice (mm3) |
+| `GCODE_SOLID_FILL_SHORT` | mm3 | an unchanged layer holds less plastic than in the last slice (size: the shortfall) |
 | `GCODE_UNSUPPORTED` | mm | a stretch of bead laid over nothing (bridge or cantilever) |
-| `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load |
-| `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio |
+| `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load (size: the shortfall) |
+| `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio (size: the shortfall) |
 | `LASER_BED_FIT` | mm | cut path extents exceed the selected cutting bed |
 | `LASER_CROSSING` | count | Separate touching or crossing contours. |
 | `LASER_DUPLICATE` | count | Remove repeated segments, including reversed copies. |
@@ -233,6 +235,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SLA_PEEL_AREA` | mm2 | largest sampled layer area exceeds the supplied process limit |
 | `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
+| `SLICE_NOT_PRINTED` | mm3 | a piece of the model that the slicer left out, where the model is under two lines thick (size: its volume) |
 | `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
 | `SLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
