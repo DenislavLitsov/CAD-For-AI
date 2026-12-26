@@ -357,7 +357,7 @@ def _inner_call(ctx: Ctx, name: str, params: Mapping[str, Any]) -> Iterator[None
         return
     names, folder = workspace.apart(ctx.private, alone, ctx.copies), alone._folder_key
     if ctx.op in JUDGES:
-        names[folder][check_files.BEGAN] = str(time.time_ns())
+        names[folder][check_files.BEGAN] = check_files.begins(alone)
     before = dict(names[folder])
     own = reads.Deps(ctx.deps.root)
     try:

@@ -371,7 +371,8 @@ def _surroundings(job: Mapping[str, Any], reads: ScriptReads) -> Iterator[None]:
         if not judged() or ws.private is None:
             yield
             return
-        reads.check, ws.private[check_files.OWN] = ws, "1"
+        reads.check = ws
+        check_files.own_begins(ws)
         try:
             yield
             with record_into(reads.deps):

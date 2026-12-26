@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A file that you have exported just before a check stays yours. When the check began within 0.02 s after the export, as
+  the next call of a recipe or a script does, a design script or an operation of a plugin could delete the file or move
+  it away. It is stopped with `E_FILE_APART` now, as for every other export of yours.
+
 - `slice.run` results changed. Every slice is compared with the whole model, layer by
   layer. Fins, letters and pins thinner than a line, which slicers leave out, give the
   verdict `fail` with their place, thickness and volume (`unprinted_mm3`). Before, the

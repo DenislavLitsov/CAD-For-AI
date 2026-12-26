@@ -15,12 +15,15 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 import cad_for_ai as cad
-from cad_for_ai.core.workspace import Workspace
+from cad_for_ai.core import check_files
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.workspace import Workspace, with_names
 from cad_for_ai.plugins.loader import forget_file, load_file
 
 HEIGHT = '''
@@ -821,6 +824,115 @@ def test_an_op_that_deletes_the_old_export(plugin: None, ws: Workspace, how: str
     env = cad.call("report.regress", from_result=env.id, asserts=["height_mm >= 4"], title="high enough")
     assert not env.ok and env.error.code == "E_FILE_APART", env
     assert env.error.fix == "leave the deletion out: an export replaces the file by itself"
+
+
+@pytest.mark.parametrize("who", ["op", "script"])
+def test_an_export_of_the_moment_in_which_a_check_begins(
+    plugin: None, ws: Workspace, monkeypatch: pytest.MonkeyPatch, who: str
+) -> None:
+    """A recipe exports a part, and the check is the next call. The clock of the drive goes in steps, so the file has the
+    very time at which the case begins. It is the user's all the same. A file of the next step is one of the check."""
+    _box(5)
+    _export("out/shop.stl")
+    made = (ws.root / "out" / "shop.stl").stat().st_mtime_ns
+    real, asked = check_files._file_time, []
+
+    def clock(ws: Workspace) -> int:
+        asked.append(ws)
+        return made if len(asked) < 4 else real(ws)
+
+    monkeypatch.setattr(check_files, "_file_time", clock)
+    before = _tree(ws)
+    if who == "op":
+        _case(ws, "x.fakeshop.tidy", {"model": "lid", "how": "delete"}, "height_mm >= 4")
+    else:
+        source = """
+import os
+import cad_for_ai as cad
+
+def build():
+    os.remove("out/shop.stl")
+    return cad.load("lid")
+"""
+        _case(ws, "model.script", {"source": source}, "ok")
+    row = _row(cad.call("check.regress"))
+    assert _tree(ws) == before
+    assert row[1] == "error" and row[4].startswith("E_FILE_APART: out/shop.stl: "), row
+    assert not [*ws.state.glob(".clock-*")]
+    if who == "op":
+        assert len(asked) == 4  # own code has waited for the next step
+        asked.clear()
+        _case(ws, "x.fakeshop.tidy", {"model": "lid", "how": "own files"}, "height_mm == 5")
+        assert _row(cad.call("check.regress"))[1] == "pass"
+
+
+@pytest.mark.parametrize("moves", [True, False])
+def test_own_code_waits_for_the_next_step_of_the_clock(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch, moves: bool
+) -> None:
+    """Windows gives new files the time of its last tick, and some drives keep even seconds only. A drive that gives every
+    file the same time is not waited for longer than that."""
+    waits: list[float] = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+    monkeypatch.setattr(check_files, "_file_time", lambda _: 7 if moves and len(waits) == 2 else 5)
+    with with_names({ws._folder_key: {}}):
+        assert ws.private is not None
+        ws.private[check_files.BEGAN] = check_files.begins(ws)
+        check_files.own_begins(ws)
+        assert ws.private[check_files.OWN]
+    assert waits == [0.001, 0.002] if moves else 3 <= sum(waits) < 3.1
+
+
+def test_a_design_script_waits_as_well(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It runs in a process of its own (pipeline.script_worker)."""
+    from cad_for_ai.pipeline import script_worker
+    from cad_for_ai.pipeline.script_reads import ScriptReads
+
+    waits: list[float] = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+    monkeypatch.setattr(check_files, "_file_time", lambda _: 5 + len(waits) // 2)
+    job = {"names": {ws._folder_key: {check_files.BEGAN: "5"}}, "around": ["check.regress 0", "model.script 0"]}
+    with script_worker._surroundings(job, ScriptReads(ws.root, ws.root, ws.root)):
+        assert waits == [0.001, 0.002]
+
+
+def test_a_file_with_the_exact_time(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Touch and some other programs give a file the exact time, up to one step of the clock later than a new file has. An
+    export of the user with such a time stays, and own code may delete what it has made with one."""
+    step = 10_000_000
+    now = [time.time_ns() // step * step + 7_000_000]
+    file = ws.root / "lid.stl"
+    file.write_bytes(b"1")
+    os.utime(file, ns=(now[0], now[0]))
+    monkeypatch.setattr(time, "time_ns", lambda: now[0])
+    monkeypatch.setattr(time, "sleep", lambda s: now.append(now.pop() + round(s * 1e9)))
+    monkeypatch.setattr(check_files, "_file_time", lambda _: now[0] // step * step)
+    with with_names({ws._folder_key: {}}):
+        assert ws.private is not None
+        ws.private[check_files.BEGAN] = check_files.begins(ws)
+        check_files.own_begins(ws)
+        assert check_files._file_time(ws) > int(ws.private[check_files.BEGAN])  # of what the code makes from now on
+        with pytest.raises(CadError, match="no file of the project"):
+            check_files.keep(ws, file, who="the op")
+        time.sleep(0.004)
+        os.utime(file, ns=(now[0], now[0]))
+        check_files.keep(ws, file, who="the op")
+
+
+def test_which_clock_counts(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A network drive can be behind or ahead: its clock counts. Where it takes no file, that of the computer does. A file
+    that could not be deleted at once, because another program had it open, goes with the next cleaning."""
+    now = time.time_ns()
+    monkeypatch.setattr(time, "time_ns", lambda: now)
+    assert check_files._file_time(SimpleNamespace(state=ws.root / "missing")) == now  # type: ignore[arg-type]
+    for behind_ms, counts in ((-60_000, False), (-1, False), (0, True), (19, True), (21, False), (60_000, False)):
+        made = now - behind_ms * 1_000_000
+        monkeypatch.setattr(check_files, "_file_time", lambda _, made=made: made)
+        assert int(check_files.begins(ws)) == (now if counts else made), behind_ms
+    (ws.ensure() / ".clock-1").touch()
+    os.utime(ws.state / ".clock-1", (1e9, 1e9))
+    check_files.clear(ws, 3600)
+    assert not [*ws.state.glob(".clock-*")]
 
 
 def test_a_script_that_deletes_the_old_export(ws: Workspace) -> None:

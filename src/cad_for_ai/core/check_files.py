@@ -21,6 +21,7 @@ import functools
 import hashlib
 import os
 import re
+import secrets
 import sys
 import threading
 import time
@@ -41,6 +42,7 @@ __all__ = [
     "as_in_project",
     "as_judged",
     "as_named",
+    "begins",
     "bring",
     "clear",
     "folders",
@@ -54,6 +56,7 @@ __all__ = [
     "name_of",
     "names_in",
     "note",
+    "own_begins",
     "own_code",
     "place",
     "refuse",
@@ -67,7 +70,7 @@ __all__ = [
 APART = "E_FILE_APART"  # the code of `refuse`
 _NOTE = f"once:{APART} "  # and the text and the advice: a refusal among the dependencies of a run
 # Among the names that only one case, requirement or rule sees:
-BEGAN = "began:"  # when it began (time.time_ns)
+BEGAN = "began:"  # when it began (`begins`)
 OWN = "own:"  # somebody's own code runs in it, which can make files without a word
 KEPT_S = 24 * 3600.0  # the files in .cadforai/out stay so long after their last use
 # What the toolkit exports without a writer of its own (@writer): records and materials beside a model, drawings, CNC.
@@ -224,30 +227,52 @@ def _made_now(ws: Workspace, file: Path) -> bool:
     from cad_for_ai.pipeline.script_reads import _state
 
     state = _state(str(file))
-    return isinstance(state, list) and state[1] >= _times(ws)[0] and state != _state(str(in_project(ws, file)))
+    return isinstance(state, list) and state[1] > _began(ws) and state != _state(str(in_project(ws, file)))
 
 
-def _times(ws: Workspace) -> tuple[int, int]:
-    """Between which times (ns) a file lies that has been made since the running case began."""
-    ahead, early = _file_clock(str(ws.state))
-    began = int((ws.private or {}).get(BEGAN, 0))
-    return began + ahead - early, time.time_ns() + ahead + early
+def begins(ws: Workspace) -> str:
+    """When a case begins (BEGAN), by the clock of the drive. No file that is there by then has a later time, except one
+    that comes from somewhere else."""
+    return str(_latest(ws))
 
 
-@functools.cache
-def _file_clock(folder: str) -> tuple[int, int]:
-    """(How far the clock that gives a new file in `folder` its time is ahead of the one of this computer, how much too
-    early that time can be), in ns. A network drive has a clock of its own. Windows takes the time of its last tick, up to
-    16 ms ago, and some drives keep even seconds only."""
+def own_begins(ws: Workspace) -> None:
+    """Somebody's own code is about to run in the case. A file that the user has exported just before the case can have the
+    same time as one that is made now, because the clock of the drive goes in steps. So wait for its next step: what the
+    code makes from now on is later than BEGAN, also what nobody is told about. On a drive without a clock nothing is:
+    the code may not delete what it has made there by a program then."""
+    names, wait, waited = ws.private, 0.001, 0.0
+    if names is None:
+        return
+    names[OWN] = "1"
+    while waited < 3 and _file_time(ws) <= _began(ws):
+        time.sleep(wait)
+        waited, wait = waited + wait, min(2 * wait, 0.05)
+
+
+def _began(ws: Workspace) -> int:
+    return int((ws.private or {}).get(BEGAN, 0))
+
+
+def _latest(ws: Workspace) -> int:
+    """The latest time that a file can have by now. Some programs, such as touch, give it the exact time of this computer,
+    which is up to one step later than that of a new file. A drive that differs by more has a clock of its own."""
+    made, now = _file_time(ws), time.time_ns()
+    return now if made <= now < made + 20_000_000 else made
+
+
+def _file_time(ws: Workspace) -> int:
+    """The time (ns) that a new file gets now. Windows takes that of its last tick, up to 16 ms ago, and some drives keep
+    even seconds only. A network drive has a clock of its own."""
     from cad_for_ai.pipeline.script_reads import _state
 
-    path = os.path.join(folder, f"clock-{os.getpid()}-{threading.get_ident()}")
-    with own_code(None):
-        now = time.time_ns()
-        with open(path, "wb"):
-            made = _state(path)[1]
+    path = ws.state / f".clock-{secrets.token_hex(8)}"
+    made = None
+    with own_code(None), contextlib.suppress(OSError):
+        with open(path, "xb"):
+            made = _state(str(path))
         os.unlink(path)
-    return made - now, 20_000_000 if made % 1_000_000_000 else 2_000_000_000
+    return made[1] if made else time.time_ns()
 
 
 def name_of(ws: Workspace, path: str | os.PathLike[str]) -> str:
@@ -356,7 +381,8 @@ def renew(ws: Workspace, left: str) -> bool:
 
 
 def clear(ws: Workspace, unused_s: float) -> int:
-    """Delete the folders of `place` that no check has used for so long; the bytes that were in them."""
+    """Delete the folders of `place` that no check has used for so long; the bytes that were in them. A file of `_file_time`
+    goes too, when another program has had it open and it is still there."""
     import shutil
 
     def old(folder: Any) -> bool:
@@ -365,6 +391,10 @@ def clear(ws: Workspace, unused_s: float) -> int:
     folders: list[Path] = []
     with contextlib.suppress(OSError), os.scandir(ws.state / "out") as entries:  # there can be many
         folders = [Path(entry.path) for entry in entries if entry.name.startswith("check-") and old(entry)]
+    for file in ws.state.glob(".clock-*"):
+        with contextlib.suppress(OSError):
+            if old(file):
+                file.unlink()
     freed = 0
     for folder in folders:
         with contextlib.suppress(OSError):
@@ -384,9 +414,9 @@ def own_code(ws: Workspace | None) -> Iterator[None]:
     """Around the run of an op inside a check: somebody's own code in the workspace `ws` is watched, and the toolkit (None)
     that it calls is not. Threads and programs that the code starts by itself are not noticed. When the code has caught
     a refusal, it is raised at its end."""
+    if ws is not None:
+        own_begins(ws)
     token = _OWN_CODE.set(ws)
-    if ws is not None and ws.private is not None:
-        ws.private[OWN] = "1"
     try:
         with contextlib.nullcontext() if ws is None else _WATCHED:
             yield
@@ -662,7 +692,6 @@ def keep(ws: Workspace, path: Any, who: str | None = None) -> None:
 
     made = getattr(reads.recorder(), "made", ())
     with own_code(None):
-        first, last = _times(ws)
         endings = (*_EXPORTS, *(key for key in active().extension_keys("writer") if key[0] == "."))
         root, state = (os.path.normcase(_real(folder)) + os.sep for folder in (ws.root, ws.state))
         full = Path(os.path.abspath(os.fsdecode(path)))
@@ -672,7 +701,7 @@ def keep(ws: Workspace, path: Any, who: str | None = None) -> None:
             here, found = _in_its_folder(file), _state(str(file))
             if not here.startswith(root) or here.startswith(state) or here in made:
                 continue
-            if isinstance(found, list) and not first <= found[1] <= last:
+            if isinstance(found, list) and not _began(ws) < found[1] <= _latest(ws):
                 _stop(
                     f"{ws.rel(file)}: {_who(who)} would delete or move it, and a check changes no file of the project",
                     "leave the deletion out: an export replaces the file by itself",
