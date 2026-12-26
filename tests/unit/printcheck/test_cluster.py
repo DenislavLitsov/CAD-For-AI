@@ -64,3 +64,17 @@ def test_surface_samples_cover_triangles() -> None:
     assert len(pts) == 15 * 16 // 2 and (owner == 0).all()
     pts, _ = cluster.surface_samples(verts, np.array([[0, 1, 2]]), 100.0)
     assert len(pts) == 1 and pts[0].tolist() == pytest.approx([10 / 3, 10 / 3, 0.0])
+
+
+def test_face_names_are_looked_up_on_demand(monkeypatch) -> None:
+    """The surface is sampled once, when a first name is asked for: a check that finds nothing does not pay for it."""
+    from cad_for_ai.testing import fixture_model
+
+    sampled = []
+    real = cluster.surface_samples
+    monkeypatch.setattr(cluster, "surface_samples", lambda *args: sampled.append(1) or real(*args))
+    cube, _ = fixture_model("cube")
+    namer = cluster.LabelNamer(cube)
+    assert namer.names(np.zeros((0, 3))) == [] and not sampled
+    assert namer.names(np.array([[1.0, 2.0, 10.0], [5.0, 1.0, 4.0]])) == ["cube.top", "cube.side[+x]"]
+    assert namer.name((1.0, 2.0, 0.0)) == "cube.bottom" and len(sampled) == 1

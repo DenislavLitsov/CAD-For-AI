@@ -12,9 +12,10 @@
    "envelope": {
     "ok": true,
     "op": "mesh.boolean_exact@1.0.0",
-    "summary": "volume_mm3 500",
+    "summary": "volume_mm3 500, bodies 1",
     "data": {
-     "volume_mm3": 500
+     "volume_mm3": 500,
+     "bodies": 1
     },
     "models": {
      "out": "cube@v1"

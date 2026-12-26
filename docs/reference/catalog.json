@@ -4479,7 +4479,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md",
       "requires": [],
-      "signature": "mesh.boolean_exact(a, b, op) -> volume_mm3 [stable]",
+      "signature": "mesh.boolean_exact(a, b, op) -> volume_mm3 bodies [stable]",
       "stability": "stable",
       "summary": "Union, cut or intersect meshes in exact rational arithmetic.",
       "verification": {

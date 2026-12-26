@@ -12,6 +12,7 @@ the functions that use them.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import math
 from collections.abc import Callable, Mapping, Sequence
@@ -169,27 +170,32 @@ def surface_samples(
 
 class LabelNamer:
     """The face name nearest to a point: surface samples of the mesh in a cKDTree, each carrying its triangle's
-    label; `names(points)` gives the label's name (None for unnamed triangles)."""
+    label; `names(points)` gives the label's name (None for unnamed triangles). The samples are taken when a first
+    point is asked for: a check that finds nothing needs none."""
 
     def __init__(self, model: MeshModel, spacing_mm: float | None = None) -> None:
+        self._model = model
+        self._spacing = spacing_mm
+        self._names = model.names
+
+    @functools.cached_property
+    def _samples(self) -> tuple[Any, np.ndarray]:
         from scipy.spatial import cKDTree
 
-        verts, tris, labels = model.arrays()
-        lo, hi = model.bbox()
-        diag = math.dist(lo, hi)
-        spacing = spacing_mm if spacing_mm is not None else max(diag / 400.0, 0.05)
+        verts, tris, labels = self._model.arrays()
+        spacing = self._spacing if self._spacing is not None else max(math.dist(*self._model.bbox()) / 400.0, 0.05)
         pts, owner = surface_samples(verts, tris, spacing)
-        self._labels = np.asarray(labels)[owner] if len(owner) else np.zeros(0, dtype=np.uint32)
-        self._tree = cKDTree(pts) if len(pts) else None
-        self._names = model.names
+        return cKDTree(pts) if len(pts) else None, np.asarray(labels)[owner]
 
     def labels(self, points: np.ndarray) -> np.ndarray:
         """The label of the nearest surface sample per point (0 when the mesh is empty)."""
         p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-        if self._tree is None or len(p) == 0:
+        if len(p) == 0:
+            return np.zeros(0, dtype=np.uint32)
+        tree, labels = self._samples
+        if tree is None:
             return np.zeros(len(p), dtype=np.uint32)
-        _, idx = self._tree.query(p)
-        return self._labels[np.asarray(idx, dtype=np.int64)]
+        return labels[np.asarray(tree.query(p)[1], dtype=np.int64)]
 
     def names(self, points: np.ndarray) -> list[str | None]:
         """The face name (NameTable) nearest to each point."""

@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- `mesh.boolean_exact` is right for stepped and tilted parts. It refused clean unions and cuts, or said that two parts
+  have nothing in common although they overlap, when faces of one part lie in one plane and look in opposite
+  directions. For many tilted parts, and for a round hole in the middle of a square plate, it returned a mesh that
+  `check.solid` rejects. Now every result passes `check.solid`, except for slivers where the shape itself is that thin,
+  and has about as many triangles as that of `mesh.boolean`. When there is no valid result, the error states the place
+  and the exact volume, or names the operand that is broken itself.
+  - `mesh.boolean_exact` results changed: `bodies` is new, and the meshes have fewer triangles.
+
+- `mesh.boolean_exact` counts faces as flush that miss each other only by the rounding of their numbers. Blocks that
+  touch at x = 3.1 become one body, and so do a box and its lid that were turned, written to 3MF files and read again.
+  `accuracy` says how far the volume may be off for it. What the 7 digits of an STL file leave between such faces, films
+  of some millionths of a millimetre, is taken out of the result, and `W_SLIVERS_REMOVED` says so.
+
+- `mesh.boolean_exact` takes parts with several bodies that touch or overlap. It counted the volume that overlapping
+  bodies have in common twice, and refused bodies that touch, or said that nothing is left. A union joins them now,
+  and a cutting tool of several bodies cuts like one. An operand with a body that is inside out is refused by name.
+
+- `mesh.boolean_exact` is right for parts that touch themselves in a point or along a line, such as a block with a
+  round void that just reaches a wall. Once such a part was turned, whole regions beside it could count as inside: a
+  cube 10 mm away was cut out of the part or vanished in a union, and an intersection reported an overlap. A part
+  that crosses itself is named as broken now, also when an intersection finds nothing. Every volume is checked with
+  the kernel of `mesh.boolean` before it is returned.
+
+- `mesh.boolean_exact` keeps the materials of both parts. A coloured part lost its colours without a word. A warning
+  names what is dropped: texture coordinates, vertex colours, and a material that a union covers completely.
+
+- `check.solid` and `check.fdm` take about 0.15 s less on a part without findings. They look up the names of faces only
+  when there is something to name.
+
 - Files with several bodies get the right volume and weight. `io.read`, `io.usd`, `io.ifc`,
   `mesh.repair`, scripts and `cad.save` look at every body of a mesh, by the rule of the 3MF
   specification and of slicers. One that is inside out is turned round, bodies that overlap are

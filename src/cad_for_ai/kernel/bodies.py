@@ -54,6 +54,7 @@ __all__ = [
     "say",
     "shells",
     "warn_faults",
+    "without_crumbs",
 ]
 
 CONTACT_MM = 0.01  # a thinner overlap is a contact (the default chord tolerance of tessellated faces)
@@ -935,19 +936,9 @@ class _Rule:
             return None
 
     def _things(self, solid: manifold3d.Manifold) -> tuple[manifold3d.Manifold, np.ndarray]:
-        """(the solid that a boolean made without the crumbs that it leaves where faces lie on each other, closed shells
-        that enclose nothing; how many shells of it face outwards and inwards)."""
-        if solid.is_empty():
-            return solid, np.zeros(2, dtype=np.int64)
-        mesh = solid.to_mesh64()
-        found = _measured(mesh)
-        thing = (np.abs(found.volume) > 2.0 * found.seen @ self.sh.off.max(axis=0)) & (found.thick > _NOTHING_MM)
-        if not thing.all():
-            verts, tris, labels, *merge = _arrays(mesh)
-            rows = thing[found.of]
-            some = _join([(verts, tris[rows], labels[rows], *merge)]) if rows.any() else manifold3d.Manifold()  # type: ignore[arg-type]
-            solid = some.with_precision(solid.get_precision())
-        return solid, np.array([(found.volume[thing] > 0).sum(), (found.volume[thing] < 0).sum()])
+        """(the solid that a boolean made without its crumbs; how many shells of it face outwards and inwards)."""
+        solid, volumes, _ = without_crumbs(solid, self.sh.off.max(axis=0))
+        return solid, np.array([(volumes > 0).sum(), (volumes < 0).sum()])
 
     def _levels(self, which: Sequence[int]) -> list[manifold3d.Manifold]:
         """What lies in at least one of these shells, in at least two, ..."""
@@ -983,6 +974,23 @@ class _Rule:
                 parts.append((verts, tris if material else tris[:, ::-1], *rest))  # type: ignore[arg-type]
                 count += ways if material else ways[::-1]
         return _join(parts), int(count[0]), int(count[1])
+
+
+def without_crumbs(solid: manifold3d.Manifold, off: np.ndarray) -> tuple[manifold3d.Manifold, np.ndarray, np.ndarray]:
+    """(the solid that a boolean made without the crumbs that it leaves where faces lie on each other, closed shells that
+    enclose nothing; the volumes of the shells that stay, below zero for a cavity; those of the crumbs). off: what the
+    corners of the operands may be off along x, y and z (weld.rounding)."""
+    if solid.is_empty():
+        return solid, np.zeros(0), np.zeros(0)
+    mesh = solid.to_mesh64()
+    found = _measured(mesh)
+    thing = (np.abs(found.volume) > 2.0 * found.seen @ off) & (found.thick > _NOTHING_MM)
+    if not thing.all():
+        verts, tris, labels, *merge = _arrays(mesh)
+        rows = thing[found.of]
+        some = _join([(verts, tris[rows], labels[rows], *merge)]) if rows.any() else manifold3d.Manifold()  # type: ignore[arg-type]
+        solid = some.with_precision(solid.get_precision())
+    return solid, found.volume[thing], found.volume[~thing]
 
 
 def _union(solids: Sequence[manifold3d.Manifold]) -> manifold3d.Manifold:

@@ -82,7 +82,10 @@ def retopology(ctx: Ctx, model: MeshIn, edge_mm: PosLength, quads: bool = True) 
 @op(
     "mesh.boolean_exact",
     version="1.0.0",
-    returns={"volume_mm3": Metric("mm3", "volume of the result (exact rational arithmetic)", priority=0)},
+    returns={
+        "volume_mm3": Metric("mm3", "volume of the result (exact rational arithmetic)", priority=0),
+        "bodies": Metric("count", "separate pieces of material, 0 when only a film is left", priority=0),
+    },
     produces="mesh",
     edits="a",
     derives_when=("op", "intersect"),
@@ -95,12 +98,24 @@ def retopology(ctx: Ctx, model: MeshIn, edge_mm: PosLength, quads: bool = True) 
     ],
     stability="stable",
     cost="slow",
-    errors=["E_TOO_LARGE", "E_GEOM_EMPTY", "E_MODEL_INVALID", "E_GEOM_OP_FAILED", "W_ATTRIBUTES_LOST"],
+    errors=[
+        "E_TOO_LARGE",
+        "E_GEOM_EMPTY",
+        "E_MODEL_INVALID",
+        "E_GEOM_OP_FAILED",
+        "W_SLIVERS_REMOVED",
+        "W_BODIES_FAULTY",
+        "W_ATTRIBUTES_LOST",
+    ],
     keywords=["exact CSG", "rational", "subtract", "difference", "intersection", "coplanar", "thin overlap"],
     validated_by=[
         "tests/ops/mesh/test_exact.py::test_box_clipping",
         "tests/ops/mesh/test_exact.py::test_bore_and_rotation",
         "tests/ops/mesh/test_exact.py::test_overlap_and_thin_sliver",
+        "tests/ops/mesh/test_exact.py::test_every_pair_of_small_stepped_parts",
+        "tests/ops/mesh/test_exact.py::test_parts_that_were_turned_together",
+        "tests/ops/mesh/test_exact.py::test_round_and_tilted_cuts_are_valid_solids",
+        "tests/ops/mesh/test_exact.py::test_a_part_that_touches_itself",
     ],
     accepts=("mesh", "brep"),
 )
@@ -113,16 +128,32 @@ def boolean_exact(ctx: Ctx, a: MeshIn, b: MeshIn, op: Literal["union", "cut", "i
         op: union, cut (a minus b) or intersect.
 
     Notes:
-        Plane cuts and volume use exact input coordinates. The output mesh uses float64.
-        Supports 8192 input triangles total and bounded partition work. Rejects zero-volume results.
-        Faces keep their names, numbered and tagged as by mesh.boolean. Vertex attributes are dropped. Use
-        mesh.boolean for larger inputs.
+        Cuts and volume are exact. Faces that miss each other only by the rounding of their numbers (1e-11 of the
+        largest coordinate) count as flush; accuracy says what that may change. Films that the 7 digits of an STL file
+        leave beside a body are taken out (W_SLIVERS_REMOVED), though volume_mm3 counts them. A union joins all that
+        touches, also bodies of one part. The mesh (float64) has to pass check.solid, but for slivers where the shape
+        itself is that thin. What it rejects, like a solid that touches itself along an edge only, is an error that
+        states the place and the volume.
+        Up to 8192 input triangles in total, fewer on finely curved parts (work limit). Faces keep names, tags and
+        materials. Vertex data (uv, colours) is dropped. On ordinary parts mesh.boolean gives the same result faster.
+        Use this op for overlaps below 0.001 mm3, which mesh.boolean drops, and to confirm a volume: both kernels have
+        to agree on it.
     """
+    from cad_for_ai.kernel.mesh import _group_props
     from cad_for_ai.lib.meshops.rational import boolean
+    from cad_for_ai.lib.pip.zones import round_up
 
     first = ctx.load(a, "mesh")
     second = ctx.load(b, "mesh")
-    out, volume = boolean(ctx, first, second, op)
-    if first.props or second.props:
-        ctx.warn("W_ATTRIBUTES_LOST", "the rational clipping discarded vertex attributes")
-    return Result(data={"volume_mm3": volume}, models={"out": out}, method="rational_csg", accuracy={"rel": 1e-12})
+    out, volume, off, bodies = boolean(ctx, first, second, op)
+    lost = sorted({key for m in (first, second) for key, _ in _group_props(m.props)})
+    if lost:
+        same = not (first.props and second.props) or first.props == second.props  # else mesh.boolean refuses them
+        kept = " (mesh.boolean keeps it)" if same else ""
+        ctx.warn("W_ATTRIBUTES_LOST", f"vertex data dropped: {', '.join(lost)}{kept}", lost=lost)
+    return Result(
+        data={"volume_mm3": volume, "bodies": bodies},
+        models={"out": out},
+        method="rational_csg",
+        accuracy={"rel": max(1e-12, round_up(off / volume))},
+    )

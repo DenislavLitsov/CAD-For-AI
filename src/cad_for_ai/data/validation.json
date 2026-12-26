@@ -8753,6 +8753,7 @@
         "rel": 1e-12
       },
       "data": {
+        "bodies": 1,
         "volume_mm3": 500
       },
       "method": "rational_csg",
@@ -8761,7 +8762,7 @@
       },
       "ok": true,
       "op": "mesh.boolean_exact@1.0.0",
-      "summary": "volume_mm3 500"
+      "summary": "volume_mm3 500, bodies 1"
     },
     "example_key": "adec8f9325bdb62e664e412f0bbd4467c29834cb75f01d71244c9c7f09da0566"
   },

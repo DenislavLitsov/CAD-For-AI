@@ -15,7 +15,7 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
-mesh.boolean_exact(a, b, op=union|cut|intersect) -> volume_mm3
+mesh.boolean_exact(a, b, op=union|cut|intersect) -> volume_mm3 bodies
 mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
@@ -36,12 +36,41 @@ model.align(model, face, to=bed|xy|yz|xz, center=true) -> rotation_deg translati
 
 ## Cut a small mesh with coincident faces
 
-[mesh.boolean_exact](../ops/mesh.boolean_exact.md) evaluates plane tests, intersections and volume
-using rational arithmetic on the supplied binary coordinates. A B-rep is tessellated first.
-The output uses float64 coordinates. The operation checks its closed edges and volume before returning.
-An empty intersection gives `E_GEOM_EMPTY`. A contact that leaves a non-manifold edge can fail.
-Both inputs together may contain up to 8,192 triangles. Complex partitions can hit a second work
-limit. Use `mesh.boolean` for larger models. Face labels survive clipping. Vertex channels do not.
+[mesh.boolean_exact](../ops/mesh.boolean_exact.md) cuts in rational arithmetic: every plane test, every
+new corner and the volume are exact. A B-rep is tessellated first. The result is stored in float64
+numbers and has to pass `check.solid`.
+
+- Faces may lie flush in any way, also on stepped parts and after both parts were turned. Faces that miss
+  each other only by the rounding of their numbers (1e-11 of the largest coordinate) are flush. Blocks that
+  touch at x = 3.1 become one body in a union, and their intersection is empty. That covers parts from the 3MF
+  files that `io.write` makes (12 digits), also where they meet in a narrow rim, as a box and its lid do.
+- An STL file holds 7 digits. Parts that fit each other come out of it with gaps and overlaps of some millionths
+  of a millimetre. Films of that kind are taken out when a body is left, and `W_SLIVERS_REMOVED` says how much they
+  hold. `volume_mm3` still counts them. Thin skins that hang on a body stay. When only films are left, they are the
+  result, with `bodies` 0 and `W_BODIES_FAULTY`: that is what the intersection of two such parts says when they touch
+  and do not collide.
+- `accuracy.rel` says how far the volume may be off because corners were moved into a common plane. It is 1e-12 for
+  plain numbers, and more for thin parts out of files, for tiny overlaps of turned parts and far from the origin.
+- A union joins all that touches or overlaps, also bodies of one part. A cutting tool may consist of such bodies.
+- A part may touch itself in a point or along a line, such as a block with a round void that just reaches a wall.
+- An empty result gives `E_GEOM_EMPTY`. The message states the volume when a film is left that is too thin for a mesh.
+- `E_GEOM_OP_FAILED` states the exact volume, and the place where the result would be no valid solid. The usual
+  reason is a solid that would touch itself along an edge only.
+- `E_MODEL_INVALID` names an operand that is broken itself. `mesh.repair` puts it right when bodies overlap or are
+  inside out. It does not help a surface that crosses itself: `mesh.boolean` takes such a part, but counts twice
+  what overlaps in it.
+- Every volume is checked with the floating-point kernel of `mesh.boolean`, set to its finest precision. When the
+  two differ by more than rounding, the answer is an error that says by how much.
+- Places that are thin by shape stay, such as the rim between two balls. `check.solid` lists them as slivers.
+- Names, tags and materials stay on their faces. `W_ATTRIBUTES_LOST` names what is dropped: texture coordinates,
+  vertex colours, and a material that no face has any more after a union.
+- Both inputs together may have up to 8,192 triangles. Complex partitions can hit a second work limit.
+
+Start with `mesh.boolean`. On ten ordinary parts (plates with holes, brackets, an open box, a gear, a ring,
+two balls) both gave the same volume, the same number of triangles and the same verdict of `check.solid`.
+`mesh.boolean` took 0.03 s each. The exact one took 0.05 to 0.13 s, and 1 s for the ring and the balls. It is
+worth its time for overlaps and leftovers below 0.001 mm³ and for parts that small, which `mesh.boolean`
+drops, and as a second opinion on a volume.
 
 ```sh
 cadforai mesh.boolean_exact a=fixture:cube b=fixture:mesh_cube_shifted:dx_mm=5 op=cut save_as=half
