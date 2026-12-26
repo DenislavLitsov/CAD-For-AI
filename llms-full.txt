@@ -43751,11 +43751,10 @@ Output model kind is `toolpath`.
 
 ## Interpretation
 
-Compares every layer of the model with the G-code. A lost layer or part, or less than nine tenths of the least
-plastic of a right layer, stops the call. A smaller loss warns (GCODE_LOW_FILL): compare two runs. Some lost
-infill shows only against a good slice (compare_to). Places too thin for the slicer fail; tips, dots, strips of
-one layer warn. Missing evidence for a requested check gives incomplete. files.per_layer: fill ratios. Never
-contacts a printer.
+Compares every layer with the model. A lost layer or part, or under nine tenths of the plastic that a layer
+needs, stops the call. A smaller loss warns: compare two runs. Some lost infill shows only against a good
+slice (compare_to). Places too thin to print fail; tips and dots warn. Missing evidence gives incomplete.
+Never contacts a printer.
 
 [Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`, `SLICE_NOT_PRINTED`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 

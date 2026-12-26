@@ -222,11 +222,10 @@ def run(
         support_blockers: print.support_blocker zone references for one source model.
 
     Notes:
-        Compares every layer of the model with the G-code. A lost layer or part, or less than nine tenths of the least
-        plastic of a right layer, stops the call. A smaller loss warns (GCODE_LOW_FILL): compare two runs. Some lost
-        infill shows only against a good slice (compare_to). Places too thin for the slicer fail; tips, dots, strips of
-        one layer warn. Missing evidence for a requested check gives incomplete. files.per_layer: fill ratios. Never
-        contacts a printer.
+        Compares every layer with the model. A lost layer or part, or under nine tenths of the plastic that a layer
+        needs, stops the call. A smaller loss warns: compare two runs. Some lost infill shows only against a good
+        slice (compare_to). Places too thin to print fail; tips and dots warn. Missing evidence gives incomplete.
+        Never contacts a printer.
     """
     printer_p, material_p = ctx.profile(printer), ctx.profile(material)
     require_fdm(printer, printer_p, material, material_p)
