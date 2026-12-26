@@ -37,7 +37,7 @@ A child process, killed at the timeout; allow_scripts=false refuses it. Several 
 A repeated call runs again when a file, module, package or model the script used has changed, or a file it
 wrote; always when it starts a program or calls an op that is never stored (io.write).
 
-[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`, `W_BODIES_FAULTY`.
 
 ## Example 1
 

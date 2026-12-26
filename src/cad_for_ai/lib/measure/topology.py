@@ -6,7 +6,8 @@ surfaces, open and non-manifold edges, shells and voids, face-type counts, bound
 Formulas: a triangle surface has chi = V - E + F; a B-rep has chi = V - E + 2F - L (Euler-Poincare with L wires,
 seams counted once, degenerate edges left out); for orientable surfaces with S connected shells and B boundary loops
 the total genus is g = (2 S - chi - B) / 2 (a torus 1, a plate with two through holes 2, a hollow sphere 0 with one
-void). Voids are the closed shells beyond one per body.
+void). Voids are the closed shells beyond one per body. Which shells of a closed surface are bodies and which are voids is
+up to kernel.bodies: one that is inside out or lies in the material of another one is counted as the solid would be.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+
+from cad_for_ai.core.errors import CadError
 
 __all__ = [
     "boundary_loops",
@@ -150,28 +153,23 @@ def mesh_topology(model: Any) -> dict[str, int]:
 
 
 def surface_topology(model: Any) -> dict[str, int]:
-    """Topology of a SurfaceModel (any triangles): the triangle-surface counts; bodies = shells; voids = closed
-    shells whose signed volume is negative when the whole surface is watertight and oriented, else 0."""
+    """Topology of a SurfaceModel (any triangles): the triangle-surface counts; bodies = shells, voids = 0; those of the
+    solid (kernel.bodies) when the triangles are closed."""
     out = tri_surface_topology(model.verts, model.tris)
-    out["bodies"] = out["shells"]
-    out["voids"] = 0
-    stats = model.stats()
-    if stats.get("watertight") and stats.get("oriented") and out["shells"] > 1:
-        v, t = _weld(model.verts, model.tris)
-        m = len(t)
-        _edges, _counts, inv = edge_table(t, len(v))
-        owner = np.tile(np.arange(m), 3)
-        order = np.argsort(inv, kind="stable")
-        e_sorted, o_sorted = inv[order], owner[order]
-        link = np.flatnonzero(e_sorted[1:] == e_sorted[:-1])
-        labels = components(m, np.column_stack([o_sorted[link], o_sorted[link + 1]]))
-        a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
-        vol = np.einsum("ij,ij->i", a, np.cross(b, c)) / 6.0
-        shell_vol = np.bincount(labels, weights=vol)
-        voids = int((shell_vol < 0).sum())
-        out["voids"] = voids
-        out["bodies"] = out["shells"] - voids
+    out["bodies"], out["voids"] = out["shells"], 0
+    found = _judged(model)
+    if found is not None:
+        out["bodies"], out["voids"] = found.pieces, found.cavities
     return out
+
+
+def _judged(surface: Any) -> Any:
+    """What kernel.bodies says about a surface, None when its triangles are not closed."""
+    try:
+        found = surface.judged()
+    except CadError:
+        return None
+    return None if found.empty else found
 
 
 def _imap(shape: Any, kind: Any) -> list[Any]:
@@ -466,16 +464,16 @@ def summary_of(model: Any) -> tuple[dict[str, Any], str, dict[str, float]]:
     elif kind == "surface":
         topo = surface_topology(model)
         stats = model.stats()
-        watertight = bool(stats.get("watertight")) and bool(stats.get("oriented"))
+        found = _judged(model)
         data["bodies"] = topo["bodies"]
-        if watertight:
-            data["volume_mm3"] = massprops.polyhedron_props(model.verts, model.tris).volume_mm3
+        if found is not None:
+            data["volume_mm3"] = found.volume_mm3
         data.update(
             area_mm2=model.area_mm2(),
             **_box(*model.bbox()),
             genus=topo["genus"],
-            watertight=bool(stats.get("watertight")),
-            valid=watertight and int(stats.get("degenerate_tris", 0)) == 0,
+            watertight=found is not None or bool(stats.get("watertight")),
+            valid=found is not None and not found.faults and int(stats.get("degenerate_tris", 0)) == 0,
             faces=len({int(x) for x in np.asarray(model.labels).tolist()}),
             tris=len(model.tris),
             points=len(model.verts),

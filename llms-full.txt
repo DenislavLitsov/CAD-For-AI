@@ -4445,9 +4445,13 @@ element. The `parts` table retains part keys, original global identifiers,
 types, element names, storey names, triangle counts and enclosed volumes.
 
 Inspect the `skipped` table and the verdict. Missing bodies and unsupported
-geometry can produce an incomplete assembly. The summed volumes count
-overlapping elements individually. Verify the unit scale and storey placement
-against a known dimension. Use `asm.bom` with an explicit material only
+geometry can produce an incomplete assembly. Each element is a valid solid:
+a mirrored copy counts like any other, bodies of one element that overlap are
+united, and one that is written inside out is turned round.
+`W_BODIES_FAULTY` names such elements
+([the rule for bodies](io.md#files-with-several-bodies)). The summed volumes
+still count elements that overlap each other individually. Verify the unit
+scale and storey placement against a known dimension. Use `asm.bom` with an explicit material only
 when it is appropriate for the elements. Material assignments, spaces,
 semantic relationships and drawing annotations are outside this geometry
 import. For scale printing, work in subsets of up to 256 components.
@@ -5106,7 +5110,11 @@ Conventions both kernels share:
 - `kernel.sketch.moved_entity` moves, turns, mirrors and scales the entities of sketches and drawings. `ENTITY_FIELDS`
   says for each field whether it is a place, a length or an angle. A field that is not listed there stays as it is.
 - A B-rep solid whose faces point inwards is not a valid solid: `BrepModel.check()` reports it and
-  `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`); inside-out meshes are rejected when built.
+  `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`).
+- Triangles from outside become a mesh through `SurfaceModel.to_mesh()`. Their corners are joined by position, and bodies
+  that share some stay bodies of their own (`kernel.weld`). It puts bodies right that are inside out, there twice or
+  overlap (`kernel.bodies`, `W_BODIES_FAULTY`). `MeshModel.from_arrays()` is for triangles that an op made: it
+  refuses a mesh whose total volume is negative and looks at nothing else.
 
 ## Runner
 
@@ -6403,12 +6411,12 @@ are converted at the edge (everything inside is mm); names, tags and intents sur
 io.read(path | content, format=None, encoding=text|base64, units=mm|cm|m|in|ft|None, as_kind=auto|mesh|surface|
         pointcloud|brep|sketch|flat|asm, heal=false, params={})
     -> kind format units_source scale_applied bodies faces tris points volume_mm3 area_mm2 bbox_min_mm bbox_max_mm
-       watertight names restored healed; models.out
+       watertight names restored healed helpers; models.out
 io.write(model, path, format=None, units=mm|cm|m|in, tol_mm=0.01, angle_deg=2, binary=true, layers=None,
          sidecar=true, sheet=solid|shell)
     -> path format bytes tris faces entities units sidecar; files.out (+ files.sidecar)
 io.info(path | content, format=None, encoding=text|base64)
-    -> format bytes units_declared objects tris faces entities points version
+    -> format bytes units_declared objects tris faces entities points version helpers
 ```
 
 - `content` is the file inline (text, or base64 with `encoding=base64`) for clients without file access; base64
@@ -6459,8 +6467,10 @@ each side with a volume of 1,000 mm³.
 
 Visible polygon meshes, cubes, spheres, cones, cylinders, capsules and
 planes are combined into one labelled surface. The node table identifies
-the source paths. Closed primitive volumes are summed individually, so
-overlapping solids contribute more than once. Open prims have null volume.
+the source paths. `volume_mm3` is the volume of the material in all closed
+prims: what overlaps or is there twice counts once, and the node table gives
+each prim by itself. A body whose faces point inwards is turned round
+([the rule for bodies](#files-with-several-bodies)). Open prims have null volume.
 Subdivision meshes use their polygon cages. Display colors, opacity and
 UV coordinates are supported. Shading networks, image assets, clips and
 point instancing are outside this geometry importer.
@@ -6482,11 +6492,74 @@ factor to mm.
 ## Kinds
 
 - Triangle formats give `mesh` for a closed manifold, else `surface` with `W_NOT_SOLID`; `watertight` means a valid
-  closed solid. B-rep files without a closed solid warn `W_NOT_SOLID`.
+  closed solid (next section). B-rep files without a closed solid warn `W_NOT_SOLID`.
 - `as_kind` converts: mesh <-> surface, triangles -> pointcloud, brep or asm -> mesh (tessellated: `method` tess;
   asm faces renamed `<part>_<feature>.<role>`), asm -> brep, sketch <-> flat. A mesh never becomes a brep here.
 - `io.write` tessellates a brep at `tol_mm`/`angle_deg`, merges an asm for single-mesh formats, and writes a sheet
   part's thickened solid unless `sheet="shell"`.
+
+## Files with several bodies
+
+A mesh file can hold several bodies: closed surfaces, each complete without the others. Every reader of triangles,
+`mesh.repair`, scripts and `cad.save` apply one rule, that of the 3MF specification and of slicers:
+
+- A body that lies in no other one is material. If its faces point inwards, it is turned round.
+- A body inside another one is a cavity when its faces point inwards. When they point outwards, it lies in material
+  that is there already and adds nothing.
+- Bodies that overlap are united, and a body that is there twice counts once. Where a cavity of one body lies in the
+  material of another one, it is filled.
+- A cavity that breaks through the surface of its body by less than 0.01 mm is cut open.
+- A body with a material or colour of its own in the material of another one stays, such as the red letters in a white
+  plate. Its place is cut out of the body around it, so each volume counts once.
+
+`W_BODIES_FAULTY` names these bodies with volume and place, and says how much the volume differs from the plain sum.
+Read it before you trust the part. A cavity that was written with the wrong side out is read as material. So is a hole
+that is only drawn as a body with its faces inwards and sticks out of the part: it is no cavity but a body that is
+inside out. Cut it out with `mesh.boolean`, or make it a negative part in the slicer.
+
+Separate bodies, real cavities and bodies that only touch stay as they are, without a warning. Bodies touch when they
+share corners, edges or faces, when one or several fill a hole or a cavity of another one, and when they overlap by at
+most 0.01 mm (0.3 % of its size for a small body), as a press fit does. Where a curved face has coarser facets than that
+(a tolerance of 0.05 mm, say), the bodies on both sides may reach deeper into each other. They are united then, and named
+like others that overlap (`as_kind=surface` keeps them as they are).
+
+An STL file does not say which triangles belong together. Each of the touching bodies still comes out as a body of its
+own, also when they meet in a curved face with other facets on either side (a screw in its nut, two halves that meet in a
+relief), and when triangles without area lie on their common edges. Two cases are not certain. When some of the bodies are
+inside out, their common faces look the same way, and in rare files two of them are taken for one. And when a body touches
+itself in a curved face, as a flat spring does whose coils lie on each other, the warning can name small pieces that nobody
+has drawn. Compare `bodies` with what the file should hold, or use a format that keeps the bodies apart, such as 3MF.
+
+What the words mean:
+
+- `watertight` in `io.read`: a valid closed solid. The surface has no gaps, every body faces outwards, and no two
+  bodies share material. A model that was read as a solid is one, so `volume_mm3`, `measure.mass` and `check.solid`
+  of it agree. The exception is a body that encloses nothing, or one that "could not be judged": it stays as it is, the
+  warning names it, and `check.solid` objects to it.
+- With `as_kind=surface` the triangles stay as they are in the file, with the same warning. `watertight` is then false
+  until the bodies are right.
+- `valid` in `check.solid` asks for the same, and for no crossing faces and no slivers. `watertight` there says only
+  that the surface is closed. `check.solid` changes nothing; `mesh.repair` puts the bodies of a model right.
+- `check.solid model=part.stl` judges the file as it is written, which is what you pass on. The model that `io.read`
+  makes of it can be valid while the file is not. `measure.summary` of such a file gives the volume of the material
+  and `valid` false.
+
+## Scaled and mirrored copies
+
+A part of an assembly is only turned and moved. A copy that a 3MF plate or a STEP assembly scales, stretches or
+mirrors is therefore read as a part of its own. Its name tells the shape: `clip_150pct`, `clip_100x100x300pct`,
+`clip_mirrored`, `clip_mirrored_50pct`. The original keeps its name, and equal copies share one mesh.
+
+Parts of an assembly may overlap, as a screw and its thread do. They stay parts, and `io.write` puts a body for each
+into the file. Read with `as_kind=mesh` they become one solid by the rule above.
+
+## Helper bodies of a slicer project
+
+A 3MF project of OrcaSlicer, Bambu Studio or PrusaSlicer also holds bodies that are not printed. Modifiers, support
+blockers and support enforcers are left out, and so are objects of the 3MF types `other`, `support` and
+`solidsupport`. A negative part is cut out of the bodies of its object, as the slicer does. `helpers` lists each one
+with its role, its object and what was done; `io.info` shows the same without importing the file. The roles stand in
+the slicer's own settings inside the file. When these are missing or do not fit, every body counts as material.
 
 ## Names, tags and intents
 
@@ -6545,6 +6618,11 @@ check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding
     -> area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_max_mm wall_ratio sharp_internal_corners
        thick_zones cavity_size_mm finished_min_mm finished_max_mm max_size_error_mm
 ```
+
+`check.solid` judges every body by itself and against the others. One that is inside out, there twice, overlaps another or
+lies in its material makes the model invalid, with a finding at its place. Bodies that touch, real cavities and loose
+bodies in them are fine ([the rule for bodies](io.md#files-with-several-bodies)). A file is judged as it is written, and
+not as the solid that `io.read` makes of it.
 
 | Process | Operation | Evidence |
 |---|---|---|
@@ -7442,6 +7520,9 @@ entry by zero-based index. Its `blend_mm` controls the join with the preceding p
 cadforai mesh.repair model=scan.stl --save scan
 -> "holes_filled 1, duplicates_removed 0, watertight True; the input (not a closed solid) is closed now (units assumed)"
 ```
+
+A closed mesh keeps its triangles. Only bodies that are inside out, there twice or overlap are put right, with
+`W_BODIES_FAULTY` ([the rule for bodies](io.md#files-with-several-bodies)).
 
 PowerShell (dict and list values need `--json -`; bash: `cadforai sdf.sculpt --json - < sculpt.json`):
 
@@ -10299,6 +10380,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
 | `W_BODIES_CHANGED` | 0 | body count changed | check that the result has the intended bodies |
+| `W_BODIES_FAULTY` | 0 | bodies are inside out, there twice, overlap or lie in each other | compare the bodies named in msg with the source of the file, or export it again |
 | `W_BREP_REORIENTED` | 0 | an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward) | check the source of the shape; the geometry is unchanged |
 | `W_CACHED_NONDETERMINISTIC` | 0 | cached result of a nondeterministic op | pass cache=false for a fresh run |
 | `W_CASE_FILES` | 0 | a project keeps regression cases in a JSON and in a YAML file | move all cases into one file and delete the other |
@@ -10472,9 +10554,10 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SOLID_DEGENERATE` | count | zero-area triangles (a repeated or collinear vertex) |
 | `SOLID_DUPLICATE` | count | triangles repeating the vertices of an earlier triangle |
 | `SOLID_FLIPPED` | count | edges whose two triangles disagree on orientation |
-| `SOLID_INSIDE_OUT` | count | a closed surface whose normals point inward (size: triangles) |
+| `SOLID_INSIDE_OUT` | count | a closed body whose normals point inward (size: triangles) |
 | `SOLID_NONMANIFOLD` | count | edges shared by more than two triangles |
 | `SOLID_OPEN_EDGES` | count | edges used by one triangle only: the surface has holes |
+| `SOLID_OVERLAP` | mm3 | bodies that overlap, are there twice or lie in one another, cavities through the surface (size: what is shared) |
 | `SOLID_SELF_INTERSECTION` | count | pairs of triangles that cross each other |
 | `SOLID_SLIVER` | mm2 | a region thinner than 0.01 mm, e.g. the skin of a coplanar cut |
 | `THERMOFORM_UNDERCUT` | mm2 | negative draw faces |
@@ -21124,7 +21207,7 @@ Read the measurements and findings in the result.
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `model` | `SurfaceIn` | required | the triangles to check (surface, mesh) or a B-rep (BRepCheck and BOPAlgo, plus its tessellation for slivers). |
+| `model` | `SurfaceIn` | required | the triangles to check (surface, mesh, file) or a B-rep (BRepCheck and BOPAlgo, plus its tessellation for slivers). |
 
 ## Results
 
@@ -21133,7 +21216,7 @@ Read the measurements and findings in the result.
 | `valid` | bool | scalar | closed, manifold, oriented outward, a body, no duplicates, crossings or slivers |
 | `watertight` | bool | scalar | no open or non-manifold edges and no duplicate triangles |
 | `manifold` | bool | scalar | every edge has at most two consistently oriented triangles |
-| `bodies` | count | scalar | connected bodies (B-rep: solids) |
+| `bodies` | count | scalar | separate pieces of material (B-rep: solids) |
 | `open_edges` | count | scalar | edges used by one triangle (B-rep: free edges) |
 | `nonmanifold_edges` | count | scalar | edges used by more than two triangles or faces |
 | `duplicate_tris` | count | scalar | triangles repeating an earlier triangle's vertices |
@@ -21143,11 +21226,15 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
+Every body has to face outwards and to keep clear of the others: one that is inside out, there twice, overlaps
+another or lies in its material is invalid (SOLID_INSIDE_OUT, SOLID_OVERLAP). Bodies that only touch, real
+cavities and loose bodies in them are fine. Nothing is repaired, and a file is judged as it is written:
+mesh.repair and io.read put the bodies right.
 Vertices are welded by exact position. Duplicate triangles stay in the edge counts, so a duplicated face
 also makes its edges non-manifold. Slivers are regions thinner than 0.01 mm (inward rays from every
 triangle), for closed meshes only. Degenerate triangles warn; they do not make it invalid.
 
-[Diagnostics](../errors.md) include `SOLID_OPEN_EDGES`, `SOLID_NONMANIFOLD`, `SOLID_DUPLICATE`, `SOLID_DEGENERATE`, `SOLID_FLIPPED`, `SOLID_SELF_INTERSECTION`, `SOLID_SLIVER`, `SOLID_INSIDE_OUT`, `SOLID_BREP_INVALID`, `SOLID_BREP_SELF_INTERSECTION`, `SOLID_BREP_SMALL_EDGE`.
+[Diagnostics](../errors.md) include `SOLID_OPEN_EDGES`, `SOLID_NONMANIFOLD`, `SOLID_DUPLICATE`, `SOLID_DEGENERATE`, `SOLID_FLIPPED`, `SOLID_SELF_INTERSECTION`, `SOLID_SLIVER`, `SOLID_INSIDE_OUT`, `SOLID_OVERLAP`, `SOLID_BREP_INVALID`, `SOLID_BREP_INSIDE_OUT`, `SOLID_BREP_SELF_INTERSECTION`, `SOLID_BREP_SMALL_EDGE`.
 
 ## Example 1
 
@@ -21287,6 +21374,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.solid --json -`
 - [`tests/ops/check/test_solid.py::test_coplanar_cut_sliver_is_found`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 - [`tests/ops/check/test_solid.py::test_open_surface_counts_its_hole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 - [`tests/ops/check/test_solid.py::test_crossing_bodies_self_intersect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
+- [`tests/ops/check/test_solid.py::test_every_body_is_judged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 - [`tests/ops/check/test_solid.py::test_invalid_input_never_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.solid --format json`
@@ -28446,14 +28534,16 @@ Output model kind is `asm`.
 | `skipped` | table | table | element keys and reasons for omitting geometry |
 | `elements` | count | scalar | building elements read (walls, slabs, columns, ...) |
 | `storeys` | count | scalar | building storeys |
-| `volume_mm3` | mm3 | scalar | summed volume of the element bodies |
+| `volume_mm3` | mm3 | scalar | summed volume of the elements |
 
 ## Interpretation
 
 IFC2X3 and IFC4 STEP files. Units default to IfcUnitAssignment. Review skipped elements before use.
-Part volumes are summed individually. The assembly preserves world placement and element identifiers.
+Each element is a valid solid: mirrored copies count like any other, bodies of an element that overlap are united
+and those written inside out are turned round, with a warning. The volumes of the elements are added up. The
+assembly preserves world placement and element identifiers.
 
-[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -28533,6 +28623,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/io/test_ifc.py::test_import`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
 - [`tests/ops/io/test_ifc.py::test_placement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_a_mirrored_leaf_of_a_double_door_counts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_overlapping_bodies_of_an_element_count_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`
 
@@ -28570,6 +28662,7 @@ Choose at most one of `path`, `content`.
 | `entities` | count | scalar | entities (STEP records, DXF and SVG shapes, IGES directory entries) |
 | `points` | count | scalar | points (point clouds, PLY without faces) |
 | `version` | str | scalar | format version or variant (binary/ascii, schema, $ACADVER, application) |
+| `helpers` | table | table | 3MF: bodies of a slicer project that io.read leaves out or cuts out: name, role, object |
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_PARAM_RANGE`, `E_PARAM_MISSING`, `E_TOO_LARGE`, `E_MODEL_LOAD`.
 
@@ -28727,16 +28820,21 @@ Choose at most one of `path`, `content`.
 | `faces` | count | scalar | faces, or closed 2D profiles |
 | `tris` | count | scalar | triangles |
 | `points` | count | scalar | points of a cloud |
-| `volume_mm3` | mm3 | scalar | enclosed volume |
+| `volume_mm3` | mm3 | scalar | enclosed volume, overlapping bodies once |
 | `area_mm2` | mm2 | scalar | 2D profile area, exact for arcs |
 | `bbox_min_mm` | mm | vec3 | bounding box min |
 | `bbox_max_mm` | mm | vec3 | bounding box max |
-| `watertight` | bool | scalar | a valid closed solid |
+| `watertight` | bool | scalar | a valid closed solid: no gaps, bodies face outwards and do not overlap |
 | `names` | count | scalar | distinct entity names |
 | `restored` | enum | scalar | names/tags/intents from: embedded, sidecar, none |
 | `healed` | bool | scalar | heal=true: mesh.repair closed the model (see method and accuracy) |
+| `helpers` | table | table | bodies of a slicer project that are no material: name, role, object, left or cut out |
 
-[Diagnostics](../errors.md) include `E_TOO_LARGE`, `W_UNITS_ASSUMED`, `W_NOT_SOLID`.
+## Interpretation
+
+Bodies that are inside out are turned round and overlapping ones united (W_BODIES_FAULTY names them).
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `W_UNITS_ASSUMED`, `W_NOT_SOLID`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -28876,6 +28974,9 @@ Pass this object to the MCP tool `cad_call`. For `cadforai io.read --json -` sen
 - [`tests/ops/io/test_read.py::test_names_tags_intents_round_trip`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
 - [`tests/ops/io/test_read.py::test_textured_glb_keeps_uvs_and_materials`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
 - [`tests/ops/io/test_read.py::test_dxf_reads_as_sketch_with_exact_area`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
+- [`tests/ops/io/test_bodies.py::test_faulty_bodies_are_put_right_in_every_format`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
+- [`tests/ops/io/test_bodies.py::test_scaled_and_mirrored_copies_on_a_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
+- [`tests/ops/io/test_bodies.py::test_helper_bodies_of_a_project_are_no_material`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.read --format json`
 
@@ -28915,15 +29016,16 @@ Output model kind is `surface`.
 | `nodes` | table | table | prim paths and triangle counts, closed status and volume |
 | `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
 | `tris` | count | scalar | triangles after tessellating primitive shapes |
-| `volume_mm3` | mm3 | scalar | enclosed volume of the closed prims |
+| `volume_mm3` | mm3 | scalar | volume of the material in the closed prims, overlaps once |
 
 ## Interpretation
 
 Applies world transforms and converts Y-up stages to Z-up. Select a time code for animated scenes.
-Volume is summed over closed prims, including overlaps. Open surfaces have no enclosed volume.
+The volume is that of the material in all closed prims: what overlaps or is there twice counts once, and a body
+that is inside out is turned round, with a warning. The table gives each prim by itself. Open surfaces have none.
 Use local layers in the input folder or a self-contained package. Polygon cages are used for subdivision meshes.
 
-[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -28995,6 +29097,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/io/test_usd.py::test_formats`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 - [`tests/ops/io/test_usd.py::test_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 - [`tests/ops/io/test_usd.py::test_local_layers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_a_body_that_is_inside_out_is_turned_round`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
 
@@ -31581,7 +31684,8 @@ Read the measurements and findings in the result.
 
 Keys that do not apply to a kind are left out (a point cloud has no volume). B-reps are exact (BRepGProp),
 meshes polygon-exact; open surfaces report watertight false and no volume, inside-out B-rep solids valid
-false and no volume. Models whose units were assumed on import warn W_UNITS_ASSUMED.
+false and no volume. A file whose bodies are inside out or overlap has the volume of its material and is not
+valid (W_BODIES_FAULTY). Models whose units were assumed on import warn W_UNITS_ASSUMED.
 
 ## Example 1
 
@@ -33458,9 +33562,11 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Fills are named <feature>.fill and take their neighbours' material and UVs; other names are kept.
+A closed mesh keeps its triangles. Bodies that are inside out are turned round, those that overlap are united, and
+copies are dropped, with W_BODIES_FAULTY; cavities and bodies that only touch stay. Fills are named
+<feature>.fill and take their neighbours' material and UVs; other names are kept.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -33529,6 +33635,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.repair --json -`
 - [`tests/ops/mesh/test_repair.py::test_duplicates_and_flips`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_stl_cube_with_a_duplicated_face`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_nested_shell_stays_a_cavity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
+- [`tests/ops/mesh/test_repair.py::test_a_body_that_sticks_in_another_one_is_no_cavity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
+- [`tests/ops/mesh/test_repair.py::test_a_good_closed_mesh_keeps_its_triangles`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_textured_hole_keeps_uv_and_materials`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_voxel_fallback_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_max_hole_negative_control`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
@@ -35393,7 +35501,7 @@ A child process, killed at the timeout; allow_scripts=false refuses it. Several 
 A repeated call runs again when a file, module, package or model the script used has changed, or a file it
 wrote; always when it starts a program or calls an op that is never stored (io.write).
 
-[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`, `W_BODIES_FAULTY`.
 
 ## Example 1
 

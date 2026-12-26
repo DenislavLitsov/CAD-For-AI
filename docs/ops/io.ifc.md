@@ -28,14 +28,16 @@ Output model kind is `asm`.
 | `skipped` | table | table | element keys and reasons for omitting geometry |
 | `elements` | count | scalar | building elements read (walls, slabs, columns, ...) |
 | `storeys` | count | scalar | building storeys |
-| `volume_mm3` | mm3 | scalar | summed volume of the element bodies |
+| `volume_mm3` | mm3 | scalar | summed volume of the elements |
 
 ## Interpretation
 
 IFC2X3 and IFC4 STEP files. Units default to IfcUnitAssignment. Review skipped elements before use.
-Part volumes are summed individually. The assembly preserves world placement and element identifiers.
+Each element is a valid solid: mirrored copies count like any other, bodies of an element that overlap are united
+and those written inside out are turned round, with a warning. The volumes of the elements are added up. The
+assembly preserves world placement and element identifiers.
 
-[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -115,5 +117,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/io/test_ifc.py::test_import`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
 - [`tests/ops/io/test_ifc.py::test_placement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_a_mirrored_leaf_of_a_double_door_counts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_overlapping_bodies_of_an_element_count_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`

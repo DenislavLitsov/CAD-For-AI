@@ -86,13 +86,15 @@ def _mesh_open_cube(
     },
     cost="slow",
     stability="stable",
-    errors=("E_GEOM_OP_FAILED", "W_ATTRIBUTES_LOST"),
+    errors=("E_GEOM_OP_FAILED", "E_GEOM_EMPTY", "W_ATTRIBUTES_LOST", "W_BODIES_FAULTY"),
     keywords=("fix mesh", "heal", "watertight", "close holes", "manifold", "stl repair", "make solid"),
     validated_by=(
         "tests/ops/mesh/test_repair.py::test_cube_missing_a_face_closes",
         "tests/ops/mesh/test_repair.py::test_duplicates_and_flips",
         "tests/ops/mesh/test_repair.py::test_stl_cube_with_a_duplicated_face",
         "tests/ops/mesh/test_repair.py::test_nested_shell_stays_a_cavity",
+        "tests/ops/mesh/test_repair.py::test_a_body_that_sticks_in_another_one_is_no_cavity",
+        "tests/ops/mesh/test_repair.py::test_a_good_closed_mesh_keeps_its_triangles",
         "tests/ops/mesh/test_repair.py::test_textured_hole_keeps_uv_and_materials",
         "tests/ops/mesh/test_repair.py::test_voxel_fallback_warns",
         "tests/ops/mesh/test_repair.py::test_max_hole_negative_control",
@@ -111,7 +113,9 @@ def repair(ctx: Ctx, model: SurfaceIn, max_hole_mm: PosLength | None = None, vox
         voxel_fallback: rebuild by voxels when the triangles stay non-manifold (UVs lost: W_ATTRIBUTES_LOST).
 
     Notes:
-        Fills are named <feature>.fill and take their neighbours' material and UVs; other names are kept.
+        A closed mesh keeps its triangles. Bodies that are inside out are turned round, those that overlap are united, and
+        copies are dropped, with W_BODIES_FAULTY; cavities and bodies that only touch stay. Fills are named
+        <feature>.fill and take their neighbours' material and UVs; other names are kept.
     """
     from cad_for_ai.lib.meshops import repair as rp
 

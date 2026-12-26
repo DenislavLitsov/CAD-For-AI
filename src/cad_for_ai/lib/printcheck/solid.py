@@ -3,13 +3,16 @@ orientation, bodies, self-intersections and slivers; B-rep topology through OCP.
 
 - Statistics weld vertices by exact position. Degenerate triangles (a repeated vertex or zero area) are left out of
   the edge counts; duplicates (the vertex set of an earlier triangle) are counted and kept in the edge counts, so a
-  duplicated face makes its edges non-manifold (used by more than two triangles).
+  duplicated face makes its edges non-manifold (used by more than two triangles). The bodies of a closed mesh are
+  counted each on its own: two that share a face or an edge have nothing wrong with them.
+- Bodies: kernel.bodies says which of them are inside out, there twice, overlap or lie in one another.
 - Self-intersections: on closed meshes, the edges that pass through another triangle (each edge ray cast against the
   mesh's BVH); on other triangles, pairs that share no vertex and cross, found by sweep and prune on the triangles'
   boxes and an exact segment-triangle test. Coplanar contacts are not counted (duplicates are, separately).
 - Slivers: regions thinner than sliver_mm (0.01 mm), e.g. the skin a nearly coplanar cut leaves: a ray from each
   triangle's centroid into the solid meets the opposite surface closer than sliver_mm; sliver triangles connected
-  through edges are one sliver. Closed meshes only (an open surface has no thickness: slivers is null).
+  through edges are one sliver. Needles have no normal to follow and send no ray. Closed meshes only (an open surface
+  has no thickness: slivers is null).
 """
 
 from __future__ import annotations
@@ -28,16 +31,23 @@ __all__ = ["SLIVER_MM", "brep_topology", "edge_crossings", "self_intersections",
 
 SLIVER_MM = 0.01  # regions thinner than this are slivers
 MAX_RAYS = 200_000  # thickness rays per model (larger meshes are sampled by triangle area)
+_NEEDLE = 1e-3  # a triangle lower than this, in mm and x its longest side: rounding decides where it faces
 _EPS = 1e-9
 
 
-def _weld(verts: np.ndarray, tris: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _weld(verts: np.ndarray, tris: np.ndarray, shells: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """(vertices, triangles over them) with one vertex per position, per position and shell when these are given."""
     v = np.asarray(verts, dtype=np.float64).reshape(-1, 3)
     t = np.asarray(tris, dtype=np.int64).reshape(-1, 3)
     if len(v) == 0:
         return v, t
-    uniq, inv = np.unique(v, axis=0, return_inverse=True)
-    return uniq, inv.reshape(-1)[t]
+    rows = v
+    if shells is not None:
+        of = np.zeros(len(v))
+        of[t] = np.asarray(shells)[:, None]
+        rows = np.column_stack([v, of])
+    uniq, inv = np.unique(rows, axis=0, return_inverse=True)
+    return uniq[:, :3], inv.reshape(-1)[t]
 
 
 def _components(n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -50,13 +60,12 @@ def _components(n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.asarray(connected_components(graph, directed=False)[1], dtype=np.int64)
 
 
-def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
+def triangle_stats(verts: np.ndarray, tris: np.ndarray, shells: np.ndarray | None = None) -> dict[str, Any]:
     """Counts of a triangle set and the spots of its problems (edge midpoints, triangle centroids). Bodies are the
-    triangle components connected through shared edges; on a closed, oriented mesh only shells of positive signed
-    volume count (an inner shell is a void of its body: a hollow sphere is one body, as for the kernel), and a
-    negative total volume means the normals point inward (inside_out). Watertight needs at least one triangle that
-    is not degenerate."""
-    v, t = _weld(verts, tris)
+    groups of triangles connected through shared edges (which of them are cavities or face the wrong way is up to
+    kernel.bodies). Watertight needs at least one triangle that is not degenerate. shells: the shell of each triangle of
+    a mesh that the kernel took as closed: each is then looked at by itself, and has no open or flipped edges."""
+    v, t = _weld(verts, tris, shells)
     m = len(t)
     out: dict[str, Any] = {
         "tris": m,
@@ -68,8 +77,7 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
         "bodies": 0,
         "watertight": False,
         "oriented": True,
-        "inside_out": False,
-        "spots": {"open": [], "nonmanifold": [], "duplicate": [], "degenerate": [], "flipped": [], "inside_out": []},
+        "spots": {"open": [], "nonmanifold": [], "duplicate": [], "degenerate": [], "flipped": []},
         "good": np.zeros(0, dtype=np.int64),
     }
     if m == 0:
@@ -98,8 +106,8 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
     e_inv = e_inv.reshape(-1)
     forward = (directed[:, 0] < directed[:, 1]).astype(np.int64)
     fwd = np.bincount(e_inv, weights=forward, minlength=len(uniq))
-    two = counts == 2
-    flipped = two & (fwd != 1)
+    single = (counts == 1) & (shells is None)
+    flipped = (counts == 2) & (fwd != 1) & (shells is None)
     mids = (v[uniq[:, 0]] + v[uniq[:, 1]]) / 2.0
     # bodies: unique non-degenerate triangles connected through shared edges
     order = np.argsort(e_inv, kind="stable")
@@ -108,7 +116,7 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
     comp = _components(len(tg), os_[link], os_[link + 1]) if len(tg) else np.zeros(0, dtype=np.int64)
     bodies = len(np.unique(comp[first])) if len(first) else 0
     out.update(
-        open_edges=int((counts == 1).sum()),
+        open_edges=int(single.sum()),
         nonmanifold_edges=int((counts > 2).sum()),
         duplicate_tris=len(dup_idx),
         degenerate_tris=int(degenerate.sum()),
@@ -120,19 +128,8 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
     out["watertight"] = bool(
         len(first) > 0 and out["open_edges"] == 0 and out["nonmanifold_edges"] == 0 and out["duplicate_tris"] == 0
     )
-    if out["watertight"] and out["oriented"]:
-        # a closed, oriented shell of negative signed volume is a void of the body around it, not a body; when the
-        # whole surface encloses a negative volume its normals point inward (inside out)
-        keep = good[first]
-        vol = np.einsum("ij,ij->i", p0[keep], np.cross(p1[keep], p2[keep])) / 6.0
-        shell_vol = np.bincount(comp[first], weights=vol)
-        out["bodies"] = max(1, int((shell_vol > 0).sum()))
-        if float(vol.sum()) < 0:
-            out["inside_out"] = True
-            c = centroids[keep].mean(axis=0)
-            out["spots"]["inside_out"] = [Spot(float(c[0]), float(c[1]), float(c[2]), float(len(keep)))]
     spots = out["spots"]
-    spots["open"] = [Spot(*mids[i], 1.0) for i in np.flatnonzero(counts == 1)[:5000]]
+    spots["open"] = [Spot(*mids[i], 1.0) for i in np.flatnonzero(single)[:5000]]
     spots["nonmanifold"] = [Spot(*mids[i], 1.0, value=float(counts[i])) for i in np.flatnonzero(counts > 2)[:5000]]
     spots["flipped"] = [Spot(*mids[i], 1.0) for i in np.flatnonzero(flipped)[:5000]]
     spots["duplicate"] = [Spot(*centroids[i], 1.0) for i in dup_idx[:5000]]
@@ -266,9 +263,9 @@ def edge_crossings(model: MeshModel) -> tuple[int, list[Spot]]:
     return len(out), out
 
 
-def slivers(model: MeshModel, sliver_mm: float = SLIVER_MM) -> tuple[int, list[Spot], bool]:
+def slivers(model: MeshModel, sliver_mm: float = SLIVER_MM, max_rays: int = MAX_RAYS) -> tuple[int, list[Spot], bool]:
     """(sliver regions, a spot per region (size = area in mm2, value = thinnest), complete): rays from triangle
-    centroids into the solid; complete is False when the mesh was sampled (more than MAX_RAYS triangles)."""
+    centroids into the solid; complete is False when the mesh was sampled (more than max_rays triangles)."""
     verts, tris, _ = model.arrays()
     t = tris.astype(np.int64)
     if len(t) == 0:
@@ -276,16 +273,17 @@ def slivers(model: MeshModel, sliver_mm: float = SLIVER_MM) -> tuple[int, list[S
     p0, p1, p2 = verts[t[:, 0]], verts[t[:, 1]], verts[t[:, 2]]
     cr = np.cross(p1 - p0, p2 - p0)
     area2 = np.linalg.norm(cr, axis=1)
-    valid = area2 > 1e-14
+    longest = np.sqrt(np.max([np.einsum("ij,ij->i", e, e) for e in (p1 - p0, p2 - p1, p0 - p2)], axis=0))
+    valid = (area2 > 1e-14) & (area2 > _NEEDLE * longest * np.minimum(longest, 1.0))
     normal = np.zeros_like(cr)
     normal[valid] = cr[valid] / area2[valid, None]
     cent = (p0 + p1 + p2) / 3.0
     idx = np.flatnonzero(valid)
     complete = True
-    if len(idx) > MAX_RAYS:
+    if len(idx) > max_rays:
         complete = False
         order = np.argsort(-area2[idx], kind="stable")
-        idx = np.sort(idx[order[:MAX_RAYS]])
+        idx = np.sort(idx[order[:max_rays]])
     lo, hi = model.bbox()
     reach = max(10.0 * sliver_mm, 1e-3 * math.dist(lo, hi))
     start = cent[idx] - normal[idx] * 1e-7

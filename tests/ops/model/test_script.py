@@ -12,7 +12,7 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.execute import CallOptions, execute
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, envelope
 
 _CUBE = """
 import manifold3d as m3d
@@ -664,3 +664,18 @@ def test_dashed_save_as(ws: Any) -> None:
     assert first.data["rebound"] == 0 and second.data["rebound"] == 7
     m1, m2 = _model(ws, first.models["out"]), _model(ws, second.models["out"])
     assert _hole_name(m1) == _hole_name(m2) and ws.resolve("my-plate").version == 2
+
+
+def test_faulty_bodies_of_a_trimesh_part_are_named(ws: Any) -> None:
+    """A script hands over a trimesh box of 6000 mm3 with one of 1000 beside it that is inside out: the part has 7000 mm3 (the
+    plain sum is 5000), and the reply passes on what happened to it."""
+    source = (
+        "import trimesh\n\ndef build():\n    a = trimesh.creation.box(extents=(10, 20, 30))\n"
+        "    b = trimesh.creation.box(extents=(10, 10, 10)).apply_translation((50, 0, 0))\n    b.invert()\n"
+        "    return trimesh.util.concatenate([a, b])\n"
+    )
+    env = envelope("model.script", source=source, save_as="pair")
+    assert env["ok"], env.get("error")
+    (msg,) = [w["msg"] for w in env["warn"] if w["code"] == "W_BODIES_FAULTY"]
+    assert "1 body is inside out, turned round: 1000 mm3 at (50, 0, 0); volume 7000 mm3" in msg
+    assert ws.load("pair").volume_mm3() == pytest.approx(7000)

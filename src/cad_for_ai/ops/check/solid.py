@@ -3,13 +3,16 @@ orientation, bodies, self-intersections and slivers of any triangles; B-rep vali
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import SurfaceIn
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.bodies import Bodies
 
 register_finding("SOLID_OPEN_EDGES", unit="count", doc="edges used by one triangle only: the surface has holes")
 register_finding("SOLID_NONMANIFOLD", unit="count", doc="edges shared by more than two triangles")
@@ -18,8 +21,13 @@ register_finding("SOLID_DEGENERATE", unit="count", doc="zero-area triangles (a r
 register_finding("SOLID_FLIPPED", unit="count", doc="edges whose two triangles disagree on orientation")
 register_finding("SOLID_SELF_INTERSECTION", unit="count", doc="pairs of triangles that cross each other")
 register_finding("SOLID_SLIVER", unit="mm2", doc="a region thinner than 0.01 mm, e.g. the skin of a coplanar cut")
-register_finding("SOLID_INSIDE_OUT", unit="count", doc="a closed surface whose normals point inward (size: triangles)")
-# SOLID_BREP_INVALID, SOLID_BREP_SELF_INTERSECTION and SOLID_BREP_SMALL_EDGE are registered by kernel.brep (check()).
+register_finding("SOLID_INSIDE_OUT", unit="count", doc="a closed body whose normals point inward (size: triangles)")
+register_finding(
+    "SOLID_OVERLAP",
+    unit="mm3",
+    doc="bodies that overlap, are there twice or lie in one another, cavities through the surface (size: what is shared)",
+)
+# The codes SOLID_BREP_* are registered by kernel.brep (check()).
 
 _HINTS = {
     "SOLID_OPEN_EDGES": ("open", "fail", "close the holes: mesh.repair"),
@@ -27,7 +35,49 @@ _HINTS = {
     "SOLID_DUPLICATE": ("duplicate", "fail", "duplicate triangles: mesh.repair removes them"),
     "SOLID_DEGENERATE": ("degenerate", "warn", "zero-area triangles: mesh.repair removes them"),
     "SOLID_FLIPPED": ("flipped", "fail", "inconsistent normals: mesh.repair orients them"),
-    "SOLID_INSIDE_OUT": ("inside_out", "fail", "normals point inward (negative volume): mesh.repair flips them"),
+}
+# what kernel.bodies finds -> (code, the reason in the summary: one body, several, hint)
+_BODIES = {
+    "inside_out": ("SOLID_INSIDE_OUT", "a body inside out", "{} bodies inside out", "mesh.repair turns it round"),
+    "copy": ("SOLID_OVERLAP", "a body twice", "{} copies of bodies", "the same body again: mesh.repair keeps one"),
+    "overlap": ("SOLID_OVERLAP", "", "{} bodies overlap", "bodies overlap here: mesh.repair unites them"),
+    "buried": (
+        "SOLID_OVERLAP",
+        "a body in the material of another",
+        "{} bodies in the material of others",
+        "adds nothing: mesh.repair removes it (a cavity would have to face inwards)",
+    ),
+    "inlay": (
+        "SOLID_OVERLAP",
+        "a body of another colour in the material of another",
+        "{} bodies of another colour in the material of others",
+        "it lies in the body around it: mesh.repair cuts its place out there",
+    ),
+    "cavities": ("SOLID_OVERLAP", "", "{} cavities overlap", "cavities overlap here: mesh.repair unites them"),
+    "open": (
+        "SOLID_OVERLAP",
+        "a cavity through the surface",
+        "{} cavities through the surface",
+        "a cavity breaks through the surface of its body: mesh.repair cuts it open",
+    ),
+    "void": (
+        "SOLID_OVERLAP",
+        "a cavity in a cavity",
+        "{} cavities in cavities",
+        "adds nothing: mesh.repair removes it",
+    ),
+    "flat": (
+        "SOLID_SLIVER",
+        "a body without thickness",
+        "{} bodies without thickness",
+        "encloses nothing: remove it",
+    ),
+    "unsure": (
+        "SOLID_OVERLAP",
+        "a body that could not be judged",
+        "{} bodies that could not be judged",
+        "how it lies to the bodies beside it could not be calculated: check it alone, or try mesh.repair",
+    ),
 }
 
 
@@ -40,7 +90,7 @@ _HINTS = {
         ),
         "watertight": Metric("bool", "no open or non-manifold edges and no duplicate triangles", priority=0),
         "manifold": Metric("bool", "every edge has at most two consistently oriented triangles"),
-        "bodies": Metric("count", "connected bodies (B-rep: solids)", priority=0),
+        "bodies": Metric("count", "separate pieces of material (B-rep: solids)", priority=0),
         "open_edges": Metric("count", "edges used by one triangle (B-rep: free edges)"),
         "nonmanifold_edges": Metric("count", "edges used by more than two triangles or faces"),
         "duplicate_tris": Metric("count", "triangles repeating an earlier triangle's vertices"),
@@ -60,7 +110,9 @@ _HINTS = {
         "SOLID_SELF_INTERSECTION",
         "SOLID_SLIVER",
         "SOLID_INSIDE_OUT",
+        "SOLID_OVERLAP",
         "SOLID_BREP_INVALID",
+        "SOLID_BREP_INSIDE_OUT",
         "SOLID_BREP_SELF_INTERSECTION",
         "SOLID_BREP_SMALL_EDGE",
     ),
@@ -71,6 +123,7 @@ _HINTS = {
         "tests/ops/check/test_solid.py::test_coplanar_cut_sliver_is_found",
         "tests/ops/check/test_solid.py::test_open_surface_counts_its_hole",
         "tests/ops/check/test_solid.py::test_crossing_bodies_self_intersect",
+        "tests/ops/check/test_solid.py::test_every_body_is_judged",
         "tests/ops/check/test_solid.py::test_invalid_input_never_passes",
     ),
     examples=[
@@ -82,31 +135,35 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     """Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
 
     Args:
-        model: the triangles to check (surface, mesh) or a B-rep (BRepCheck and BOPAlgo, plus its tessellation for
-            slivers).
+        model: the triangles to check (surface, mesh, file) or a B-rep (BRepCheck and BOPAlgo, plus its tessellation
+            for slivers).
 
     Notes:
+        Every body has to face outwards and to keep clear of the others: one that is inside out, there twice, overlaps
+        another or lies in its material is invalid (SOLID_INSIDE_OUT, SOLID_OVERLAP). Bodies that only touch, real
+        cavities and loose bodies in them are fine. Nothing is repaired, and a file is judged as it is written:
+        mesh.repair and io.read put the bodies right.
         Vertices are welded by exact position. Duplicate triangles stay in the edge counts, so a duplicated face
         also makes its edges non-manifold. Slivers are regions thinner than 0.01 mm (inward rays from every
         triangle), for closed meshes only. Degenerate triangles warn; they do not make it invalid.
     """
+    from cad_for_ai.kernel import bodies
+    from cad_for_ai.lib.formats.meshfmt import as_written
     from cad_for_ai.lib.printcheck import solid as lib
     from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from, summary_line
 
-    m = ctx.load(model)
+    m = as_written(ctx, model)
+    told = any(w["code"] == "W_BODIES_FAULTY" for w in ctx.warnings)  # about the bodies of a file
     kind = getattr(m, "kind", None)
     if kind == "brep":
         return _brep(ctx, m)
-    if kind == "mesh":
-        verts, tris, _ = m.arrays()
-        mesh = m
-    elif kind == "surface":
-        verts, tris = m.verts, m.tris
+    mesh = m
+    if kind == "surface":
         try:
-            mesh = m.to_mesh()
+            mesh = m.to_mesh(as_stored=True)
         except CadError:
             mesh = None
-    else:
+    elif kind != "mesh":
         raise CadError(
             "E_KERNEL_MISMATCH",
             f"check.solid needs triangles or a B-rep, not a {kind} model",
@@ -114,19 +171,37 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
             param="model",
         )
     ctx.progress(0.1, "edges")
-    stats = lib.triangle_stats(verts, tris)
-    ctx.progress(0.3, "self-intersections")
-    if mesh is not None:
-        crossings, cross_spots = lib.edge_crossings(mesh)
-        complete = True
-    else:
-        crossings, cross_spots, complete = lib.self_intersections(verts, tris, keep=stats["good"])
-    ctx.progress(0.7, "slivers")
+    found: Bodies | None = None
     sliver_count: int | None = None
     sliver_spots: list[Any] = []
-    if mesh is not None:
-        sliver_count, sliver_spots, sampled_all = lib.slivers(mesh)
-        complete = complete and sampled_all
+    if mesh is None:
+        stats = lib.triangle_stats(m.verts, m.tris)
+        ctx.progress(0.3, "self-intersections")
+        crossings, cross_spots, complete = lib.self_intersections(m.verts, m.tris, keep=stats["good"])
+    else:
+        verts, tris, _ = mesh.arrays()
+        stats = lib.triangle_stats(verts, tris, bodies.shells(tris, len(verts)))
+        found = bodies.judge_model(mesh, ctx=ctx)
+        stats["bodies"] = found.pieces
+        ctx.progress(0.3, "self-intersections")
+        crossings, cross_spots = lib.edge_crossings(mesh)
+        ctx.progress(0.7, "slivers")
+        sliver_count, sliver_spots, complete = lib.slivers(mesh)
+        overlap = any(f.kind not in ("inside_out", "flat") for f in found.faults)
+        pieces = bodies.each(mesh.manifold, found) if crossings or sliver_count else []
+        if len(pieces) > 1:  # bodies that touch neither cross nor leave a thin wall: what is left when each is alone?
+            if not overlap:
+                crossings, cross_spots = 0, []
+            sliver_count, sliver_spots = 0, []
+            for piece in map(mesh._derived, pieces):
+                ctx.check_cancel()
+                if not overlap:
+                    count, spots = lib.edge_crossings(piece)
+                    crossings, cross_spots = crossings + count, cross_spots + spots
+                share = max(1000, lib.MAX_RAYS * piece.tris() // mesh.tris())
+                count, spots, sampled_all = lib.slivers(piece, max_rays=share)
+                sliver_count, sliver_spots = sliver_count + count, sliver_spots + spots
+                complete = complete and sampled_all
     if not complete:
         ctx.warn("W_ESTIMATE", "check.solid sampled a very large mesh: counts of crossings or slivers are lower bounds")
     namer = None
@@ -137,6 +212,7 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     findings: list[Finding] = []
     for code, (key, sev, hint) in _HINTS.items():
         findings += findings_from(cluster_spots(stats["spots"][key]), code, sev, namer=namer, hint=hint, z_mm=False)
+    findings += _body_findings(found, namer)
     findings += findings_from(
         cluster_spots(cross_spots),
         "SOLID_SELF_INTERSECTION",
@@ -157,13 +233,11 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     )
     watertight = bool(stats["watertight"])
     manifold = bool(stats["nonmanifold_edges"] == 0 and stats["oriented"])
+    faults = _body_faults(found)
+    if told and not faults:  # a negative part that was cut out has united them already
+        faults = ["faulty bodies in the file"]
     valid = bool(
-        watertight
-        and manifold
-        and not stats["inside_out"]
-        and crossings == 0
-        and (sliver_count == 0)
-        and stats["bodies"] >= 1
+        watertight and manifold and not faults and crossings == 0 and (sliver_count == 0) and stats["bodies"] >= 1
     )
     data = {
         "valid": valid,
@@ -177,7 +251,7 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
         "slivers": sliver_count,
         "self_intersections": int(crossings),
     }
-    why = _why_invalid(data, stats["inside_out"], sliver_count is None and watertight)
+    why = _why_invalid(data, faults, sliver_count is None and watertight)
     checks = _checks(data, stats["flipped_edges"], why)
     accuracy = {"rel": 1e-9, "abs_mm": lib.SLIVER_MM}
     return Result(
@@ -190,17 +264,50 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     )
 
 
-def _why_invalid(data: dict[str, Any], inside_out: bool, unchecked: bool) -> str | None:
+def _body_faults(found: Bodies | None) -> list[str]:
+    """What is wrong with the bodies, for the summary."""
+    out = []
+    for kind, (_, one, many, _) in _BODIES.items():
+        n = sum(len(f.volumes_mm3) for f in (found.faults if found is not None else ()) if f.kind == kind)
+        if n:
+            out.append(one if n == 1 and one else many.format(n))
+    return out
+
+
+def _body_findings(found: Bodies | None, namer: Any) -> list[Finding]:
+    """One finding per body that is wrong, or per group that overlaps, at its place."""
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
+    out: list[Finding] = []
+    for fault in found.faults if found is not None else ():
+        code, _, _, hint = _BODIES[fault.kind]
+        volume = sum(fault.volumes_mm3) if fault.common_mm3 is None else fault.common_mm3
+        size, unit = (float(fault.tris), None) if code == "SOLID_INSIDE_OUT" else (volume, "mm3")
+        places = cluster_spots([Spot(*fault.at_mm, size, value=volume)])
+        out += findings_from(
+            places,
+            code,
+            "fail",
+            namer=namer,
+            unit=unit,
+            value=(lambda p: p.worst.value) if unit is None else None,
+            hint=hint,
+            z_mm=False,
+        )
+    return out[:40]
+
+
+def _why_invalid(data: dict[str, Any], faults: list[str], unchecked: bool) -> str | None:
     reasons = [
-        "no body" if data["bodies"] < 1 else None,
+        *faults,
+        "no body" if data["bodies"] < 1 and not faults else None,
         "open" if data["open_edges"] else None,
         "non-manifold" if data["nonmanifold_edges"] else None,
         "duplicates" if data["duplicate_tris"] else None,
         "not oriented" if not data["manifold"] and not data["nonmanifold_edges"] else None,
-        "inside out" if inside_out else None,
         "self-intersecting" if data["self_intersections"] else None,
         "slivers" if data["slivers"] else None,
-        "not a closed mesh (slivers unchecked)" if unchecked and not inside_out else None,
+        "not a closed mesh (slivers unchecked)" if unchecked and not faults else None,
     ]
     found = [r for r in reasons if r]
     return ", ".join(found) if found else None
@@ -262,11 +369,13 @@ def _brep(ctx: Ctx, m: Any) -> Result:
         )
     crossings = sum(1 for f in findings if f.code == "SOLID_BREP_SELF_INTERSECTION")
     invalid = sum(1 for f in findings if f.code in ("SOLID_BREP_INVALID", "SOLID_BREP_SMALL_EDGE"))
+    inward = sum(1 for f in findings if f.code == "SOLID_BREP_INSIDE_OUT")
     watertight = topo["open_edges"] == 0 and topo["nonmanifold_edges"] == 0 and topo["faces"] > 0
     manifold = topo["nonmanifold_edges"] == 0
-    bodies = topo["solids"] if topo["solids"] else topo["shells"]
+    bodies = topo["solids"]
+    faulty = invalid or inward or crossings or sliver_count
     data = {
-        "valid": bool(watertight and manifold and invalid == 0 and crossings == 0 and not sliver_count and bodies >= 1),
+        "valid": bool(watertight and manifold and not faulty and bodies >= 1),
         "watertight": bool(watertight),
         "manifold": bool(manifold),
         "bodies": int(bodies),
@@ -277,7 +386,11 @@ def _brep(ctx: Ctx, m: Any) -> Result:
         "slivers": sliver_count,
         "self_intersections": int(crossings),
     }
-    why = f"{invalid} invalid B-rep sub-shapes" if invalid else _why_invalid(data, False, False)
+    faults = [f"{invalid} invalid B-rep sub-shapes"] if invalid else []
+    faults += [] if not inward else ["a body inside out" if inward == 1 else f"{inward} bodies inside out"]
+    if watertight and bodies < 1:
+        faults.append("a closed skin, not a solid: part.heal makes one")
+    why = faults[0] if invalid else _why_invalid(data, faults, False)
     checks = _checks(data, 0, why)
     accuracy = {"rel": 1e-9}
     return Result(

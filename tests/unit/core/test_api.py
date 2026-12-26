@@ -198,8 +198,18 @@ def test_save_load_and_show_models(reg: Registry) -> None:
     assert cad.save(open_tri, "tri") == "tri@v1"
     assert cad.load("tri").kind == "surface"  # an open triangle set is not a solid
 
+    # the box, the same a second time over half of it, and one of 1 mm3 beside them that is inside out: 9 + 1 mm3
+    small = trimesh.creation.box(extents=(1, 1, 1)).apply_translation((9, 0, 0))
+    small.invert()
+    heap = trimesh.util.concatenate([closed, closed.copy().apply_translation((0.5, 0, 0)), small])
+    with pytest.warns(
+        match="heap: 1 body is inside out, turned round: 1 mm3 at .* 2 bodies overlap, united: 6 .* 6 mm3"
+    ):
+        cad.save(heap, "heap")
+    assert cad.load("heap").kind == "mesh" and cad.load("heap").volume_mm3() == pytest.approx(10.0, rel=1e-9)
+
     info = json.loads(cad.show("ws")["text"])
-    assert (info["models"], info["versions"]) == (4, 4)
+    assert (info["models"], info["versions"]) == (5, 5)
 
 
 def test_show_of_a_recorded_job(reg: Registry) -> None:

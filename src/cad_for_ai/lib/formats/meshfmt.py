@@ -10,10 +10,12 @@ Pipeline of every triangle reader (`build_triangles`):
 3. names: from the file's record (Metadata/cadforai.json, extras.cadforai or a sidecar) when its digest matches the
    triangles; else segmentation (split by material, region growing at 15 deg) into <feature>.f<k>, then, when a record
    exists, re-matching of its names by fingerprint with W_REF_UNSTABLE;
-4. kind: a mesh when the welded triangles form a valid closed manifold, else a surface with W_NOT_SOLID (heal=true:
+4. kind: a mesh when the welded triangles form a closed manifold, else a surface with W_NOT_SOLID (heal=true:
    io.read repairs it through mesh.repair instead);
 5. tags and intents of the record, validated (W_TAG_LOST / W_INTENT_LOST); meta format, source, units_source,
-   scale_applied, restored.
+   scale_applied, restored;
+6. bodies: those of a mesh that are inside out, there twice or overlap are put right (kernel.bodies) and
+   W_BODIES_FAULTY says so; a surface stays as it is, with the same warning.
 
 glTF is in metres: x1000 on read; written as mm positions under a root-node scale of 0.001 (trimesh alone would write a
 10 mm part as 10 m). Texture images are kept content-addressed in the workspace (Material.texture is the sha256 of
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "TriSet",
+    "as_written",
     "asm_has_brep",
     "base64_error",
     "base64_hint",
@@ -63,6 +66,7 @@ __all__ = [
     "format_names",
     "info_mesh",
     "inline_file",
+    "judged",
     "load_texture",
     "model_stats",
     "provenance",
@@ -128,10 +132,12 @@ def build_triangles(
     to_mm: float | None = None,
     canonical: tuple[np.ndarray, str] | None = None,
 ) -> Model:
-    """Steps 3-5 of the module docstring: a MeshModel or SurfaceModel in mm from a TriSet in file units. to_mm: the
+    """Steps 3-6 of the module docstring: a MeshModel or SurfaceModel in mm from a TriSet in file units. to_mm: the
     factor from the TriSet's coordinates to mm (default units.scale; glTF passes its sets in mm already); the record
     digest is taken on the TriSet's coordinates either way (canonical: their canonical_triangles, when known)."""
-    from cad_for_ai.kernel.segment import segment_labels
+    from cad_for_ai.kernel.bodies import put_right, warn_faults
+    from cad_for_ai.kernel.carry import carry
+    from cad_for_ai.kernel.segment import segment, segment_labels
     from cad_for_ai.kernel.surface import SurfaceModel
 
     tris = np.asarray(ts.tris, dtype=np.int64).reshape(-1, 3)
@@ -152,10 +158,9 @@ def build_triangles(
         mat = None if ts.mat is None else np.asarray(ts.mat, dtype=np.int64).reshape(-1)
         labels = segment_labels(verts, tris, mat, angle_deg=SEGMENT_DEG)
         names = NameTable()
-        for k in np.unique(labels):
-            first = int(np.flatnonzero(labels == k)[0])
+        for k, first in zip(*(x.tolist() for x in np.unique(labels, return_index=True))):
             m = -1 if mat is None else int(mat[first])
-            names.add(f"{feature}.f{int(k)}", [int(k)], material=None if m < 0 else m)
+            names.add(f"{feature}.f{k}", [k], material=None if m < 0 else m)
         how = "none"
     meta: dict[str, Any] = {
         "format": fmt,
@@ -177,13 +182,18 @@ def build_triangles(
         provenance=provenance(fmt, units),
     )
     model: Model = surface
-    if as_kind != "surface":
+    found = None
+    if as_kind != "pointcloud":
         try:
-            mesh = surface.to_mesh()
+            mesh = surface.to_mesh(as_stored=True)
+            found = surface.judged(mesh, ctx=ctx)
+            if found.empty:
+                raise CadError("E_MODEL_INVALID", "it encloses no volume", _LOAD_FIX)
         except CadError as exc:
+            found = None
             if exc.code not in ("E_MODEL_INVALID", "E_GEOM_EMPTY"):
                 raise
-            why = _not_solid_reason(surface, exc)
+            why = _not_solid_reason(surface, exc) if as_kind != "surface" else ""
             if as_kind == "mesh" and not heal:
                 raise CadError(
                     "E_MODEL_INVALID",
@@ -192,12 +202,14 @@ def build_triangles(
                     param="as_kind",
                     retry={"heal": True},
                 ) from exc
-            if ctx is not None and not heal:
+            if ctx is not None and not heal and as_kind != "surface":
                 ctx.warn("W_NOT_SOLID", f"{name}: not a closed solid ({why}); read as a surface", reason=why)
         else:
-            if ts.nodes:
-                mesh = mesh.evolve(meta={**meta, "nodes": [dict(n) for n in ts.nodes]})
-            model = mesh
+            if as_kind != "surface":
+                if ts.nodes:  # when bodies had to be put right, the ranges of triangles in the file mean nothing
+                    nodes = [{k: v for k, v in n.items() if k != "tris" or not found.changed} for n in ts.nodes]
+                    mesh = mesh.evolve(meta={**meta, "nodes": nodes})
+                model = mesh
     if record is not None and restored is None:
         model, _, _ = sidecar.rematch_names(
             model, record, feature=feature, ctx=ctx, name=name, why="the file changed after it was written"
@@ -206,6 +218,15 @@ def build_triangles(
         tags, intents = sidecar.record_tags_intents(record)
         if tags or intents:
             model = sidecar.check_tags_intents(model.evolve(tags=tags, intents=intents), ctx)
+    if found is not None:
+        warn_faults(found, name, ctx=ctx, solid=model.kind == "mesh")
+        if model.kind == "mesh" and found.changed:
+            right: Model = put_right(model, found, name=name, ctx=ctx)  # type: ignore[arg-type]
+            if record is None:  # number the faces of the solid, not those that the bodies had apart from each other
+                right = segment(right, angle_deg=SEGMENT_DEG, feature=feature)  # type: ignore[arg-type]
+            elif model.tags or model.intents:  # they are about the faces in the file, and go with these
+                right = carry([model], right, op="io.read", ctx=ctx)
+            model = right.evolve(provenance=surface.provenance)
     return model
 
 
@@ -226,7 +247,7 @@ def _not_solid_reason(surface: SurfaceModel, exc: CadError) -> str:
     if not parts and not st.get("oriented", True):
         parts.append("inconsistent orientation")
     if not parts:
-        parts.append("inside out" if "inside out" in exc.msg else exc.msg)
+        parts.append(exc.msg)
     return ", ".join(parts)
 
 
@@ -1069,14 +1090,15 @@ def sniff(data: bytes, name: str | None = None) -> str | None:
 def convert_kind(model: Model, as_kind: str, *, ctx: Ctx | None, tol_mm: float, angle_deg: float) -> Model:
     """The model as `as_kind` (io.read as_kind=): mesh <-> surface, triangles -> pointcloud (their vertices),
     brep -> mesh/surface (tessellated at tol_mm/angle_deg), asm -> mesh (parts placed) or brep (compound), sketch <->
-    flat; anything else E_KERNEL_MISMATCH. mesh -> brep is never implicit (model.convert to=brep)."""
+    flat; anything else E_KERNEL_MISMATCH. mesh -> brep is never implicit (model.convert to=brep). Solids and parts that
+    overlap stay bodies of their own in the mesh (`judged` unites them)."""
     kind = model.kind
     if as_kind in ("auto", kind):
         return model
     if as_kind == "surface" and kind == "mesh":
         return model.to_surface()  # type: ignore[attr-defined]
     if as_kind == "mesh" and kind == "surface":
-        return model.to_mesh()  # type: ignore[attr-defined]
+        return model.to_mesh(ctx=ctx)  # type: ignore[attr-defined]
     if as_kind == "pointcloud" and kind in ("mesh", "surface"):
         from cad_for_ai.kernel.pointcloud import PointCloudModel
 
@@ -1114,6 +1136,38 @@ def convert_kind(model: Model, as_kind: str, *, ctx: Ctx | None, tol_mm: float, 
         param="as_kind",
         retry={"as_kind": "auto"},
     )
+
+
+def judged(model: Model, *, ctx: Ctx | None) -> Model:
+    """The mesh of several solids or parts as one valid solid (kernel.bodies): those that overlap are united, with
+    W_BODIES_FAULTY. A surface stays as it is, with the same warning."""
+    from cad_for_ai.kernel.bodies import judge_model, put_right, warn_faults
+
+    name = str(model.meta.get("source") or "the model")
+    if model.kind == "mesh":
+        found = judge_model(model, ctx=ctx)  # type: ignore[arg-type]
+        warn_faults(found, name, ctx=ctx)
+        return put_right(model, found, name=name, ctx=ctx)  # type: ignore[arg-type]
+    if model.kind == "surface":
+        with contextlib.suppress(CadError):  # not closed: the reader said so
+            warn_faults(model.judged(ctx=ctx), name, ctx=ctx, solid=False)  # type: ignore[attr-defined]
+    return model
+
+
+def as_written(ctx: Ctx, ref: str | Model) -> Model:
+    """The model behind a ref, to be judged and not to be used: of a file whose bodies had to be put right on reading, the
+    surface that it holds."""
+    from cad_for_ai.core.refs import parse_model_ref
+
+    before = len(ctx.warnings)
+    model = ctx.load(ref)
+    if model.kind != "asm" and any(w["code"] == "W_BODIES_FAULTY" for w in ctx.warnings[before:]):
+        parsed = parse_model_ref(str(ref))
+        if parsed.kind == "file":
+            file = Path(ctx.workspace.file_path(parsed.value))
+            del ctx.warnings[before:]  # they say what was done to the solid
+            return find_extension("reader", None, file).func(file, units=None, ctx=ctx, as_kind="surface")
+    return model
 
 
 def asm_has_brep(model: Model) -> bool:
@@ -1168,6 +1222,8 @@ def _asm_mesh(model: Model, *, ctx: Ctx | None, tol_mm: float, angle_deg: float)
         v, t, lab = triangles_of(sub)
         m4 = np.asarray(placed[part], dtype=np.float64)
         v = v @ m4[:3, :3].T + m4[:3, 3]
+        if np.linalg.det(m4[:3, :3]) < 0:  # assemblies read before mirrors went into the mesh of a part
+            t = t[:, ::-1]
         remap: dict[int, int] = {}
         for label, nm in sub.names.items():
             if len(parts) > 1:
@@ -1512,13 +1568,13 @@ def model_stats(model: Model) -> dict[str, Any]:
 
 
 def _closed_solid(model: Model) -> bool:
-    """True when a surface's triangles form a valid closed manifold (SurfaceModel.to_mesh succeeds): closed edges
-    alone are not enough (an inside-out box or a flipped triangle is not a solid)."""
+    """True when a surface's triangles are a valid closed solid as they stand: closed edges alone are not enough (an
+    inside-out box, two bodies that overlap or a flipped triangle are none)."""
     try:
-        model.to_mesh()  # type: ignore[attr-defined]
+        found = model.judged()  # type: ignore[attr-defined]
     except CadError:
         return False
-    return True
+    return not found.faults and not found.empty
 
 
 def _bbox_2d(model: Model) -> tuple[tuple[float, float, float], tuple[float, float, float]]:

@@ -288,7 +288,9 @@ def _as_model(obj: Any, feature: str) -> Model:
 
         return MeshModel.from_manifold(obj, feature=feature, roles_by_normal=True)
     if module.split(".")[0] == "trimesh" and hasattr(obj, "vertices") and hasattr(obj, "faces"):
-        return _from_triangles(obj.vertices, obj.faces, feature)
+        from cad_for_ai.kernel.surface import from_triangles
+
+        return from_triangles(obj.vertices, obj.faces, feature=feature)
     if module.split(".")[0] == "OCP" or hasattr(obj, "wrapped") or callable(getattr(obj, "val", None)):
         from cad_for_ai.kernel.brep import BrepModel
 
@@ -299,26 +301,6 @@ def _as_model(obj: Any, feature: str) -> Model:
         "pass a Model, manifold3d.Manifold, trimesh.Trimesh, build123d Shape or an object with .wrapped",
         param="obj",
     )
-
-
-def _from_triangles(vertices: Any, faces: Any, feature: str) -> Model:
-    import numpy as np
-
-    from cad_for_ai.core.errors import CadError
-    from cad_for_ai.kernel.mesh import MeshModel
-    from cad_for_ai.kernel.names import NameTable
-    from cad_for_ai.kernel.surface import SurfaceModel
-
-    verts = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
-    tris = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
-    try:
-        mesh = MeshModel.from_arrays(verts, tris, feature=feature)
-    except CadError as err:
-        if err.code != "E_MODEL_INVALID":
-            raise
-        labels = np.ones(len(tris), dtype=np.uint32)
-        return SurfaceModel(verts=verts, tris=tris, labels=labels, names=NameTable({1: f"{feature}.surface"}))
-    return MeshModel.from_manifold(mesh.manifold, feature=feature, names=mesh.names, roles_by_normal=True)
 
 
 def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:

@@ -20,7 +20,7 @@ from cad_for_ai.core.types import FileIn
         "nodes": Metric("table", "prim paths and triangle counts, closed status and volume", shape="table"),
         "prims": Metric("count", "geometry prims read (meshes and primitive shapes)", priority=0),
         "tris": Metric("count", "triangles after tessellating primitive shapes"),
-        "volume_mm3": Metric("mm3", "enclosed volume of the closed prims", priority=0),
+        "volume_mm3": Metric("mm3", "volume of the material in the closed prims, overlaps once", priority=0),
     },
     acceptance=[
         Case(
@@ -42,12 +42,14 @@ from cad_for_ai.core.types import FileIn
         "W_UNITS_ASSUMED",
         "W_ESTIMATE",
         "W_ATTRIBUTES_LOST",
+        "W_BODIES_FAULTY",
     ],
     keywords=["USD stage", "OpenUSD", "USDA", "USDC", "USDZ", "import 3D scene", "Pixar USD"],
     validated_by=[
         "tests/ops/io/test_usd.py::test_formats",
         "tests/ops/io/test_usd.py::test_mesh",
         "tests/ops/io/test_usd.py::test_local_layers",
+        "tests/ops/io/test_usd.py::test_a_body_that_is_inside_out_is_turned_round",
     ],
     requires=("usd",),
     cacheable=False,
@@ -75,18 +77,19 @@ def usd(
 
     Notes:
         Applies world transforms and converts Y-up stages to Z-up. Select a time code for animated scenes.
-        Volume is summed over closed prims, including overlaps. Open surfaces have no enclosed volume.
+        The volume is that of the material in all closed prims: what overlaps or is there twice counts once, and a body
+        that is inside out is turned round, with a warning. The table gives each prim by itself. Open surfaces have none.
         Use local layers in the input folder or a self-contained package. Polygon cages are used for subdivision meshes.
     """
     from cad_for_ai.lib.formats.usd import read_usd
 
     out = read_usd(ctx.workspace.file_path(path), units=units, ctx=ctx, feature=ctx.feature, time_code=frame)
     rows = out.meta["prims"]
-    closed = [row[-1] for row in rows if row[-1] is not None]
+    closed = [row for row in rows if row[4]]
     data = {
         "prims": len(rows),
         "tris": len(out.tris),
-        "volume_mm3": sum(closed) if closed else None,
+        "volume_mm3": out.meta["volume_mm3"],
         "closed": len(closed),
         "scale_applied": out.meta["scale_applied"],
         "up_axis": out.meta["up_axis"],

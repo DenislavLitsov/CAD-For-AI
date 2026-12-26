@@ -114,7 +114,9 @@ def _build(
     weld: float | None = None,
     what: str = "mesh",
 ) -> manifold3d.Manifold:
-    """A Manifold from property vertices, triangles and labels; not an oriented closed 2-manifold -> E_MODEL_INVALID."""
+    """A Manifold from property vertices, triangles and labels; not an oriented closed 2-manifold -> E_MODEL_INVALID.
+    weld: joins the corners along open edges that are this close (0: at the same place). Bodies that share corners then stay
+    bodies of their own (kernel.weld)."""
     vp = np.ascontiguousarray(np.asarray(vert_properties, dtype=np.float64))
     tv = np.ascontiguousarray(np.asarray(tri_verts, dtype=np.uint64).reshape(-1, 3))
     kw: dict[str, Any] = {"vert_properties": vp, "tri_verts": tv}
@@ -127,6 +129,10 @@ def _build(
         mesh = manifold3d.Mesh64(**kw)
         if weld is not None:
             mesh = mesh.merge(float(weld))
+            if _shares_edges(mesh):
+                from cad_for_ai.kernel.weld import apart
+
+                mesh = apart(mesh) or mesh
         m = manifold3d.Manifold(mesh)
     except manifold3d.ManifoldError as exc:
         raise CadError("E_MODEL_INVALID", f"the {what} is not a valid closed manifold ({exc})", INVALID_FIX) from exc
@@ -134,6 +140,13 @@ def _build(
     if st != manifold3d.Error.NoError:
         raise CadError("E_MODEL_INVALID", f"the {what} is not valid ({getattr(st, 'name', st)})", INVALID_FIX)
     return m
+
+
+def _shares_edges(mesh: Any) -> bool:
+    """Whether more than two triangles of a Mesh64 use an edge: one of its directions is there twice then."""
+    corners = _canonical_merge(mesh)[np.asarray(mesh.tri_verts, dtype=np.int64)]
+    sides = np.sort(corners.reshape(-1) * len(mesh.vert_properties) + np.roll(corners, -1, axis=1).reshape(-1))
+    return bool((sides[1:] == sides[:-1]).any())
 
 
 def _rebuild(m: manifold3d.Manifold, face_id: np.ndarray) -> manifold3d.Manifold:

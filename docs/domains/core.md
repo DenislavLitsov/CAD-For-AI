@@ -78,7 +78,11 @@ Conventions both kernels share:
 - `kernel.sketch.moved_entity` moves, turns, mirrors and scales the entities of sketches and drawings. `ENTITY_FIELDS`
   says for each field whether it is a place, a length or an angle. A field that is not listed there stays as it is.
 - A B-rep solid whose faces point inwards is not a valid solid: `BrepModel.check()` reports it and
-  `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`); inside-out meshes are rejected when built.
+  `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`).
+- Triangles from outside become a mesh through `SurfaceModel.to_mesh()`. Their corners are joined by position, and bodies
+  that share some stay bodies of their own (`kernel.weld`). It puts bodies right that are inside out, there twice or
+  overlap (`kernel.bodies`, `W_BODIES_FAULTY`). `MeshModel.from_arrays()` is for triangles that an op made: it
+  refuses a mesh whose total volume is negative and looks at nothing else.
 
 ## Runner
 

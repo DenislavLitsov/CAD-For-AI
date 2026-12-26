@@ -77,6 +77,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
 | `W_BODIES_CHANGED` | 0 | body count changed | check that the result has the intended bodies |
+| `W_BODIES_FAULTY` | 0 | bodies are inside out, there twice, overlap or lie in each other | compare the bodies named in msg with the source of the file, or export it again |
 | `W_BREP_REORIENTED` | 0 | an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward) | check the source of the shape; the geometry is unchanged |
 | `W_CACHED_NONDETERMINISTIC` | 0 | cached result of a nondeterministic op | pass cache=false for a fresh run |
 | `W_CASE_FILES` | 0 | a project keeps regression cases in a JSON and in a YAML file | move all cases into one file and delete the other |
@@ -250,9 +251,10 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SOLID_DEGENERATE` | count | zero-area triangles (a repeated or collinear vertex) |
 | `SOLID_DUPLICATE` | count | triangles repeating the vertices of an earlier triangle |
 | `SOLID_FLIPPED` | count | edges whose two triangles disagree on orientation |
-| `SOLID_INSIDE_OUT` | count | a closed surface whose normals point inward (size: triangles) |
+| `SOLID_INSIDE_OUT` | count | a closed body whose normals point inward (size: triangles) |
 | `SOLID_NONMANIFOLD` | count | edges shared by more than two triangles |
 | `SOLID_OPEN_EDGES` | count | edges used by one triangle only: the surface has holes |
+| `SOLID_OVERLAP` | mm3 | bodies that overlap, are there twice or lie in one another, cavities through the surface (size: what is shared) |
 | `SOLID_SELF_INTERSECTION` | count | pairs of triangles that cross each other |
 | `SOLID_SLIVER` | mm2 | a region thinner than 0.01 mm, e.g. the skin of a coplanar cut |
 | `THERMOFORM_UNDERCUT` | mm2 | negative draw faces |

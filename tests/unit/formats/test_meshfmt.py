@@ -83,9 +83,10 @@ def test_ascii_stl_parity(tmp_path: Path) -> None:
     assert meshfmt.read_stl(b, ctx=Ctx(op="io.read")).meta["restored"] == "sidecar"
 
 
-def test_open_and_inside_out_meshes_read_as_surfaces(tmp_path: Path) -> None:
-    """A box without its top (open) and a box with every triangle flipped (inside out) read as surfaces with
-    W_NOT_SOLID naming the reason; as_kind=mesh raises E_MODEL_INVALID with retry heal=true."""
+def test_an_open_mesh_reads_as_a_surface_and_an_inside_out_one_is_turned_round(tmp_path: Path) -> None:
+    """A box without its top (open) reads as a surface with W_NOT_SOLID naming the reason; as_kind=mesh raises
+    E_MODEL_INVALID with retry heal=true. A box with every triangle flipped (inside out) is closed: it reads as the solid of
+    6000 mm3 with W_BODIES_FAULTY, or as the surface it is with the same warning."""
     from cad_for_ai.kernel.stl import write_stl
 
     verts, tris, _labels = _box().arrays()
@@ -98,8 +99,15 @@ def test_open_and_inside_out_meshes_read_as_surfaces(tmp_path: Path) -> None:
     assert [w["code"] for w in ctx.warnings] == ["W_NOT_SOLID"] and "open edges" in ctx.warnings[0]["msg"]
     write_stl(SurfaceModel(verts=verts, tris=tris[:, [0, 2, 1]]), tmp_path / "flip.stl")
     ctx = Ctx(op="io.read")
-    flipped = meshfmt.read_stl(tmp_path / "flip.stl", units="mm", ctx=ctx)
-    assert flipped.kind == "surface" and "inside out" in ctx.warnings[0]["msg"]
+    turned = meshfmt.read_stl(tmp_path / "flip.stl", units="mm", ctx=ctx)
+    assert turned.kind == "mesh" and turned.volume_mm3() == pytest.approx(6000.0)
+    assert [w["code"] for w in ctx.warnings] == ["W_BODIES_FAULTY"]
+    assert "1 body is inside out, turned round: 6000 mm3" in ctx.warnings[0]["msg"]
+    ctx = Ctx(op="io.read")
+    kept = meshfmt.read_stl(tmp_path / "flip.stl", units="mm", ctx=ctx, as_kind="surface")
+    assert kept.kind == "surface" and "1 body is inside out: 6000 mm3" in ctx.warnings[0]["msg"]
+    a, b, c = (np.asarray(kept.verts)[np.asarray(kept.tris)[:, k]] for k in range(3))
+    assert np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6 == pytest.approx(-6000.0)
     with pytest.raises(CadError) as info:
         meshfmt.read_stl(tmp_path / "open.stl", units="mm", ctx=Ctx(op="io.read"), as_kind="mesh")
     assert info.value.code == "E_MODEL_INVALID" and info.value.retry == {"heal": True}

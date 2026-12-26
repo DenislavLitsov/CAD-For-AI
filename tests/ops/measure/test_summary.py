@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from cad_for_ai.ops.measure import summary as _summary  # noqa: F401 - registers measure.summary
-from cad_for_ai.testing import approx, call, envelope
+from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
 def test_cube_mesh_summary() -> None:
@@ -86,3 +86,29 @@ def test_inside_out_brep_is_invalid() -> None:
     assert res.data["valid"] is False and "volume_mm3" not in res.data and res.data["watertight"] is True
     good = call("measure.summary", model=BrepModel.from_shape(Box(10, 10, 10), feature="box"))
     assert good.data["valid"] is True and good.data["volume_mm3"] == approx(1000.0)
+
+
+def test_surfaces_of_several_bodies() -> None:
+    """The first look at triangles that are no valid solid. Two 10 mm cubes that overlap by half: 1500 mm3 of material in one
+    body, not valid. With a common face: 2000, two bodies, valid. One cube beside a second that is inside out: 2000, two
+    bodies, not valid. One triangle turned: closed still, but without a volume."""
+    from cad_for_ai.kernel.surface import SurfaceModel
+
+    cube = fixture_model("cube", size_mm=10)[0].to_surface()
+    v, t = np.asarray(cube.verts), np.asarray(cube.tris).astype(int)
+
+    def look(shift: float, second: np.ndarray, first: np.ndarray = t) -> dict:
+        verts, tris = np.vstack([v, v + [shift, 0, 0]]), np.vstack([first, second + len(v)])
+        return call("measure.summary", model=SurfaceModel(verts=verts, tris=tris)).data
+
+    cases = {
+        "overlap": (look(5, t), 1500, 1, False),
+        "touch": (look(10, t), 2000, 2, True),
+        "inside out": (look(20, t[:, ::-1]), 2000, 2, False),
+    }
+    for name, (data, volume, bodies, valid) in cases.items():
+        assert (data["volume_mm3"], data["bodies"], data["valid"]) == (pytest.approx(volume), bodies, valid), name
+        assert data["watertight"] is True, name
+    one = np.vstack([t[:1, ::-1], t[1:]])
+    data = look(20, t, one)
+    assert data["watertight"] is True and data["valid"] is False and data.get("volume_mm3") is None

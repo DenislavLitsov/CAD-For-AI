@@ -55,12 +55,15 @@ def summary(ctx: Ctx, model: ModelRef) -> Result:
     Notes:
         Keys that do not apply to a kind are left out (a point cloud has no volume). B-reps are exact (BRepGProp),
         meshes polygon-exact; open surfaces report watertight false and no volume, inside-out B-rep solids valid
-        false and no volume. Models whose units were assumed on import warn W_UNITS_ASSUMED.
+        false and no volume. A file whose bodies are inside out or overlap has the volume of its material and is not
+        valid (W_BODIES_FAULTY). Models whose units were assumed on import warn W_UNITS_ASSUMED.
     """
     from cad_for_ai.lib.measure import topology
 
     m = ctx.load(model)
     data, method, accuracy = topology.summary_of(m)
+    if any(w["code"] == "W_BODIES_FAULTY" for w in ctx.warnings):  # a file that is no valid solid until it is read
+        data["valid"] = False
     topology.warn_units(ctx, m)
     parts = [data["kind"]]
     if "size_mm" in data:

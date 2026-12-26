@@ -281,26 +281,6 @@ def _mesh(obj: Any, part: str, labels: Mapping[int, str], tags: list[tuple[str, 
     return model, out
 
 
-def _trimesh(obj: Any, part: str) -> Any:
-    import numpy as np
-
-    from cad_for_ai.core.errors import CadError
-    from cad_for_ai.kernel.mesh import MeshModel
-    from cad_for_ai.kernel.names import NameTable
-    from cad_for_ai.kernel.surface import SurfaceModel
-
-    verts = np.asarray(obj.vertices, dtype=np.float64).reshape(-1, 3)
-    tris = np.asarray(obj.faces, dtype=np.int64).reshape(-1, 3)
-    try:
-        mesh = MeshModel.from_arrays(verts, tris, feature=part)
-    except CadError as err:
-        if err.code != "E_MODEL_INVALID":
-            raise
-        labels = np.ones(len(tris), dtype=np.uint32)
-        return SurfaceModel(verts=verts, tris=tris, labels=labels, names=NameTable({1: f"{part}.surface"}))
-    return MeshModel.from_manifold(mesh.manifold, feature=part, names=mesh.names, roles_by_normal=True)
-
-
 def _convert(obj: Any, part: str, rec: Any) -> tuple[Any, dict[str, str]]:
     from cad_for_ai.kernel.model import Model
 
@@ -310,7 +290,9 @@ def _convert(obj: Any, part: str, rec: Any) -> tuple[Any, dict[str, str]]:
     if module == "manifold3d":
         return _mesh(obj, part, rec.labels, rec.tags)
     if module == "trimesh" and hasattr(obj, "vertices") and hasattr(obj, "faces"):
-        return _trimesh(obj, part), {}
+        from cad_for_ai.kernel.surface import from_triangles
+
+        return from_triangles(obj.vertices, obj.faces, feature=part), {}
     if _is_shape(obj):
         return _brep(obj, part, rec.tags)
     raise _ScriptError(
@@ -383,6 +365,7 @@ def _surroundings(job: Mapping[str, Any], reads: ScriptReads) -> Iterator[None]:
 
 def _build(job: Mapping[str, Any], script: Path, out_dir: Path) -> dict[str, Any]:
     """Load the script, call its entry function and save the parts it returns."""
+    from cad_for_ai.kernel.guards import collect_warnings
     from cad_for_ai.script import recording
 
     module = _load_module(script, job["source"])
@@ -408,12 +391,13 @@ def _build(job: Mapping[str, Any], script: Path, out_dir: Path) -> dict[str, Any
         parts = _parts(result, str(job.get("single") or "main"))
         records = []
         tags: dict[str, dict[str, str]] = {}
-        for name, obj in parts.items():
-            model, part_tags = _convert(obj, name, rec)
-            stem = out_dir / name
-            model.save(stem)
-            records.append({"name": name, "kind": model.kind, "stem": name})
-            tags[name] = part_tags
+        with collect_warnings() as warned:  # about the parts as they are handed over
+            for name, obj in parts.items():
+                model, part_tags = _convert(obj, name, rec)
+                stem = out_dir / name
+                model.save(stem)
+                records.append({"name": name, "kind": model.kind, "stem": name})
+                tags[name] = part_tags
         selector_tags = {n: t for n, t in rec.tags if isinstance(t, str)}
     return {
         "parts": records,
@@ -422,6 +406,7 @@ def _build(job: Mapping[str, Any], script: Path, out_dir: Path) -> dict[str, Any
         "intents": rec.intents,
         "params": {k: v for k, v in params.items() if isinstance(v, (int, float, str, bool))},
         "converted": notes,
+        "warned": [[w["code"], w["msg"]] for w in warned],
     }
 
 

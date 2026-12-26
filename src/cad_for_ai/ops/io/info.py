@@ -87,6 +87,11 @@ def _by_reading(ctx: Ctx, spec: Any, path: Path) -> dict[str, Any]:
         "entities": Metric("count", "entities (STEP records, DXF and SVG shapes, IGES directory entries)"),
         "points": Metric("count", "points (point clouds, PLY without faces)"),
         "version": Metric("str", "format version or variant (binary/ascii, schema, $ACADVER, application)"),
+        "helpers": Metric(
+            "table",
+            "3MF: bodies of a slicer project that io.read leaves out or cuts out: name, role, object",
+            shape="table",
+        ),
     },
     cost="fast",
     stability="stable",
@@ -190,5 +195,9 @@ def info(
         if data.get(key):
             word = key if data[key] != 1 else {"entities": "entity"}.get(key, key[:-1])
             parts.append(f"{data[key]} {word}")
+    if data.get("helpers"):
+        from cad_for_ai.lib.formats import threemf
+
+        parts.append(threemf.helper_words(data["helpers"]["rows"]))
     # counts read from the header or the text: exact, but no geometry was built (analytic, not exact_mesh)
     return Result(data=data, method="analytic", accuracy={"rel": 0.0}, summary=", ".join(parts))

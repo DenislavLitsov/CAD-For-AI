@@ -33,7 +33,15 @@ _EXAMPLE_SOURCE = (
     cost="slow",
     stability="stable",
     exclusive=[("script", "source")],
-    errors=("E_SCRIPTS_DISABLED", "E_TIMEOUT", "E_TOOL_FAILED", "E_PARAM_UNKNOWN", "E_DEP_MISSING", "E_REF_NOT_FOUND"),
+    errors=(
+        "E_SCRIPTS_DISABLED",
+        "E_TIMEOUT",
+        "E_TOOL_FAILED",
+        "E_PARAM_UNKNOWN",
+        "E_DEP_MISSING",
+        "E_REF_NOT_FOUND",
+        "W_BODIES_FAULTY",
+    ),
     keywords=("code-as-cad", "build123d", "cadquery", "manifold3d", "trimesh", "python", "parametric", "design script"),
     validated_by=(
         "tests/ops/model/test_script.py::test_default_names",

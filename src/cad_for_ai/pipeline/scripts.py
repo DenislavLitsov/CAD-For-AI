@@ -207,6 +207,8 @@ def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, si
         )
     record_reads(ctx, result["read"])
     execute.take_names(ctx.workspace, result["read"]["names"])
+    for code, msg in result.get("warned") or ():
+        ctx.warn(code, msg)
     return result
 
 

@@ -13,12 +13,12 @@ are converted at the edge (everything inside is mm); names, tags and intents sur
 io.read(path | content, format=None, encoding=text|base64, units=mm|cm|m|in|ft|None, as_kind=auto|mesh|surface|
         pointcloud|brep|sketch|flat|asm, heal=false, params={})
     -> kind format units_source scale_applied bodies faces tris points volume_mm3 area_mm2 bbox_min_mm bbox_max_mm
-       watertight names restored healed; models.out
+       watertight names restored healed helpers; models.out
 io.write(model, path, format=None, units=mm|cm|m|in, tol_mm=0.01, angle_deg=2, binary=true, layers=None,
          sidecar=true, sheet=solid|shell)
     -> path format bytes tris faces entities units sidecar; files.out (+ files.sidecar)
 io.info(path | content, format=None, encoding=text|base64)
-    -> format bytes units_declared objects tris faces entities points version
+    -> format bytes units_declared objects tris faces entities points version helpers
 ```
 
 - `content` is the file inline (text, or base64 with `encoding=base64`) for clients without file access; base64
@@ -69,8 +69,10 @@ each side with a volume of 1,000 mm³.
 
 Visible polygon meshes, cubes, spheres, cones, cylinders, capsules and
 planes are combined into one labelled surface. The node table identifies
-the source paths. Closed primitive volumes are summed individually, so
-overlapping solids contribute more than once. Open prims have null volume.
+the source paths. `volume_mm3` is the volume of the material in all closed
+prims: what overlaps or is there twice counts once, and the node table gives
+each prim by itself. A body whose faces point inwards is turned round
+([the rule for bodies](#files-with-several-bodies)). Open prims have null volume.
 Subdivision meshes use their polygon cages. Display colors, opacity and
 UV coordinates are supported. Shading networks, image assets, clips and
 point instancing are outside this geometry importer.
@@ -92,11 +94,74 @@ factor to mm.
 ## Kinds
 
 - Triangle formats give `mesh` for a closed manifold, else `surface` with `W_NOT_SOLID`; `watertight` means a valid
-  closed solid. B-rep files without a closed solid warn `W_NOT_SOLID`.
+  closed solid (next section). B-rep files without a closed solid warn `W_NOT_SOLID`.
 - `as_kind` converts: mesh <-> surface, triangles -> pointcloud, brep or asm -> mesh (tessellated: `method` tess;
   asm faces renamed `<part>_<feature>.<role>`), asm -> brep, sketch <-> flat. A mesh never becomes a brep here.
 - `io.write` tessellates a brep at `tol_mm`/`angle_deg`, merges an asm for single-mesh formats, and writes a sheet
   part's thickened solid unless `sheet="shell"`.
+
+## Files with several bodies
+
+A mesh file can hold several bodies: closed surfaces, each complete without the others. Every reader of triangles,
+`mesh.repair`, scripts and `cad.save` apply one rule, that of the 3MF specification and of slicers:
+
+- A body that lies in no other one is material. If its faces point inwards, it is turned round.
+- A body inside another one is a cavity when its faces point inwards. When they point outwards, it lies in material
+  that is there already and adds nothing.
+- Bodies that overlap are united, and a body that is there twice counts once. Where a cavity of one body lies in the
+  material of another one, it is filled.
+- A cavity that breaks through the surface of its body by less than 0.01 mm is cut open.
+- A body with a material or colour of its own in the material of another one stays, such as the red letters in a white
+  plate. Its place is cut out of the body around it, so each volume counts once.
+
+`W_BODIES_FAULTY` names these bodies with volume and place, and says how much the volume differs from the plain sum.
+Read it before you trust the part. A cavity that was written with the wrong side out is read as material. So is a hole
+that is only drawn as a body with its faces inwards and sticks out of the part: it is no cavity but a body that is
+inside out. Cut it out with `mesh.boolean`, or make it a negative part in the slicer.
+
+Separate bodies, real cavities and bodies that only touch stay as they are, without a warning. Bodies touch when they
+share corners, edges or faces, when one or several fill a hole or a cavity of another one, and when they overlap by at
+most 0.01 mm (0.3 % of its size for a small body), as a press fit does. Where a curved face has coarser facets than that
+(a tolerance of 0.05 mm, say), the bodies on both sides may reach deeper into each other. They are united then, and named
+like others that overlap (`as_kind=surface` keeps them as they are).
+
+An STL file does not say which triangles belong together. Each of the touching bodies still comes out as a body of its
+own, also when they meet in a curved face with other facets on either side (a screw in its nut, two halves that meet in a
+relief), and when triangles without area lie on their common edges. Two cases are not certain. When some of the bodies are
+inside out, their common faces look the same way, and in rare files two of them are taken for one. And when a body touches
+itself in a curved face, as a flat spring does whose coils lie on each other, the warning can name small pieces that nobody
+has drawn. Compare `bodies` with what the file should hold, or use a format that keeps the bodies apart, such as 3MF.
+
+What the words mean:
+
+- `watertight` in `io.read`: a valid closed solid. The surface has no gaps, every body faces outwards, and no two
+  bodies share material. A model that was read as a solid is one, so `volume_mm3`, `measure.mass` and `check.solid`
+  of it agree. The exception is a body that encloses nothing, or one that "could not be judged": it stays as it is, the
+  warning names it, and `check.solid` objects to it.
+- With `as_kind=surface` the triangles stay as they are in the file, with the same warning. `watertight` is then false
+  until the bodies are right.
+- `valid` in `check.solid` asks for the same, and for no crossing faces and no slivers. `watertight` there says only
+  that the surface is closed. `check.solid` changes nothing; `mesh.repair` puts the bodies of a model right.
+- `check.solid model=part.stl` judges the file as it is written, which is what you pass on. The model that `io.read`
+  makes of it can be valid while the file is not. `measure.summary` of such a file gives the volume of the material
+  and `valid` false.
+
+## Scaled and mirrored copies
+
+A part of an assembly is only turned and moved. A copy that a 3MF plate or a STEP assembly scales, stretches or
+mirrors is therefore read as a part of its own. Its name tells the shape: `clip_150pct`, `clip_100x100x300pct`,
+`clip_mirrored`, `clip_mirrored_50pct`. The original keeps its name, and equal copies share one mesh.
+
+Parts of an assembly may overlap, as a screw and its thread do. They stay parts, and `io.write` puts a body for each
+into the file. Read with `as_kind=mesh` they become one solid by the rule above.
+
+## Helper bodies of a slicer project
+
+A 3MF project of OrcaSlicer, Bambu Studio or PrusaSlicer also holds bodies that are not printed. Modifiers, support
+blockers and support enforcers are left out, and so are objects of the 3MF types `other`, `support` and
+`solidsupport`. A negative part is cut out of the bodies of its object, as the slicer does. `helpers` lists each one
+with its role, its object and what was done; `io.info` shows the same without importing the file. The roles stand in
+the slicer's own settings inside the file. When these are missing or do not fit, every body counts as material.
 
 ## Names, tags and intents
 

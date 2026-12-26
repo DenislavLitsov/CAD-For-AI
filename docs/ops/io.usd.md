@@ -30,15 +30,16 @@ Output model kind is `surface`.
 | `nodes` | table | table | prim paths and triangle counts, closed status and volume |
 | `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
 | `tris` | count | scalar | triangles after tessellating primitive shapes |
-| `volume_mm3` | mm3 | scalar | enclosed volume of the closed prims |
+| `volume_mm3` | mm3 | scalar | volume of the material in the closed prims, overlaps once |
 
 ## Interpretation
 
 Applies world transforms and converts Y-up stages to Z-up. Select a time code for animated scenes.
-Volume is summed over closed prims, including overlaps. Open surfaces have no enclosed volume.
+The volume is that of the material in all closed prims: what overlaps or is there twice counts once, and a body
+that is inside out is turned round, with a warning. The table gives each prim by itself. Open surfaces have none.
 Use local layers in the input folder or a self-contained package. Polygon cages are used for subdivision meshes.
 
-[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -110,5 +111,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/io/test_usd.py::test_formats`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 - [`tests/ops/io/test_usd.py::test_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 - [`tests/ops/io/test_usd.py::test_local_layers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_a_body_that_is_inside_out_is_turned_round`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`

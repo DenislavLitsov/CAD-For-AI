@@ -33,6 +33,11 @@ check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding
        thick_zones cavity_size_mm finished_min_mm finished_max_mm max_size_error_mm
 ```
 
+`check.solid` judges every body by itself and against the others. One that is inside out, there twice, overlaps another or
+lies in its material makes the model invalid, with a finding at its place. Bodies that touch, real cavities and loose
+bodies in them are fine ([the rule for bodies](io.md#files-with-several-bodies)). A file is judged as it is written, and
+not as the solid that `io.read` makes of it.
+
 | Process | Operation | Evidence |
 |---|---|---|
 | Five-axis mill | [check.cnc5](../ops/check.cnc5.md) | inaccessible surface, angle samples and boundary uncertainty |

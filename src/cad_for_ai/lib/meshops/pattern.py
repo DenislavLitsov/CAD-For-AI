@@ -304,7 +304,7 @@ def apply(model: Any, m4: np.ndarray, *, feature: str, ctx: Any = None) -> Any:
         )
     m4 = np.asarray(m4, dtype=np.float64)
     out = fn(model, m4, feature, ctx)
-    if kind not in ("mesh", "brep"):  # these note it with their faces
+    if kind not in ("mesh", "surface", "brep"):  # these note it with their faces
         note_move(out, model, m4)
     return out
 
@@ -318,22 +318,7 @@ def _cloud(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
 
 
 def _surface(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
-    lin, t, _, mirrored = _parts(m4)
-    verts = np.asarray(model.verts) @ lin.T + t
-    tris = np.asarray(model.tris)
-    attrs = {k: np.asarray(v) for k, v in model.attrs.items()}
-    if "normal" in attrs:
-        inv_t = np.linalg.inv(lin).T
-        nrm = attrs["normal"] @ inv_t.T
-        length = np.linalg.norm(nrm, axis=1)
-        attrs["normal"] = nrm / np.where(length > 0, length, 1.0)[:, None]
-    if mirrored:
-        tris = tris[:, ::-1]
-        m = len(tris)
-        for key, value in attrs.items():
-            if len(value) == 3 * m and len(value) != len(model.verts):
-                attrs[key] = value.reshape(m, 3, -1)[:, ::-1, :].reshape(3 * m, -1)
-    return model.evolve(verts=verts, tris=tris, attrs=attrs, provenance=None)
+    return model.transform(m4)
 
 
 def _brep(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:

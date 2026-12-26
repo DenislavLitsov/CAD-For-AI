@@ -97,6 +97,9 @@ cadforai mesh.repair model=scan.stl --save scan
 -> "holes_filled 1, duplicates_removed 0, watertight True; the input (not a closed solid) is closed now (units assumed)"
 ```
 
+A closed mesh keeps its triangles. Only bodies that are inside out, there twice or overlap are put right, with
+`W_BODIES_FAULTY` ([the rule for bodies](io.md#files-with-several-bodies)).
+
 PowerShell (dict and list values need `--json -`; bash: `cadforai sdf.sculpt --json - < sculpt.json`):
 
 ```

@@ -5,8 +5,9 @@ ADVANCED_FACE entity names with write.stepcaf.subshapes.name; read back with rea
 an XCAF name that parses as an entity name restores that name; any other name becomes a tag step_<name> (lowercase,
 characters outside [a-z0-9_] replaced by "_") on the face's import name; faces without a name are <feature>.f<k>.
 Units come from the file header (OCCT converts to mm; FileUnits names the header unit). One free shape gives a
-brep, an assembly (or several free shapes) an asm whose parts are the referred shapes placed by their locations.
-Colours of shapes and faces go to meta.colors.
+brep, an assembly (or several free shapes) an asm whose parts are the referred shapes placed by their locations; one
+that its location scales or mirrors is a part of its own (lib.formats.copies). Colours of shapes and faces go to
+meta.colors.
 
 IGES: IGESControl_Reader (the unit from OCCT's global section; faces sewn into a solid when they close, at 1e-5 of the
 size) and IGESControl_Writer (BRep mode: solids stay solids; unit from units=). BREP: BRepTools.Read_s and the
@@ -34,11 +35,15 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.extensions import reader, writer
 from cad_for_ai.kernel.names import NameTable, is_name
 from cad_for_ai.lib.formats import sidecar
+from cad_for_ai.lib.formats.copies import part_name, shape_words, split
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.kernel.brep import BrepModel
     from cad_for_ai.kernel.model import Model
+
+    # a part of an assembly: its name, how the name tells its scale, the model in that scale, placement, label in the file
+    _Component = tuple[str, str, BrepModel, np.ndarray, Any]
 
 __all__ = [
     "STEP_UNITS",
@@ -556,14 +561,14 @@ def read_step(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
     flat = None
     if assembly and as_kind != "asm":
         flat = _flatten_labels(st, ct, labels, np.eye(4), feature)
-        if len(flat) == 1 and np.allclose(flat[0][2], np.eye(4), atol=1e-12):
-            labels = [flat[0][3]]  # a one-part assembly at the origin reads as that part (a brep)
+        if len(flat) == 1 and not flat[0][1] and np.allclose(flat[0][3], np.eye(4), atol=1e-12):
+            labels = [flat[0][4]]  # a one-part assembly at the origin reads as that part (a brep)
             assembly = False
     if assembly and as_kind != "brep":
         return _step_asm(st, ct, labels, path, u, factor, record, feature, ctx, flat=flat, unknown=unknown)
     if assembly:
         parts = flat if flat is not None else _flatten_labels(st, ct, labels, np.eye(4), feature)
-        shape = asm_compound_shapes([(m.shape, place) for _n, m, place, _lab in parts])
+        shape = asm_compound_shapes([(m.shape, place) for _n, _ending, m, place, _lab in parts])
         model = _model_from(_scaled(shape, factor), {}, feature)
         how = "none"
         tags: dict[str, str] = {}
@@ -611,15 +616,15 @@ def _record_dep(ctx: Ctx | None, path: Path) -> None:
 
 def _flatten_labels(
     st: Any, ct: Any, labels: list[Any], m4: np.ndarray, feature: str, depth: int = 0
-) -> list[tuple[str, BrepModel, np.ndarray, Any]]:
-    """(part name, model of the referred shape, placement, the referred label) of every simple shape under the
-    labels."""
+) -> list[_Component]:
+    """Every simple shape under the labels."""
     if depth > 32:
         raise CadError("E_MODEL_LOAD", "STEP assembly nests deeper than 32 levels", _LOAD_FIX)
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
     from OCP.collections import Sequence_TDF_Label
     from OCP.TDF import TDF_Label
 
-    out: list[tuple[str, BrepModel, np.ndarray, Any]] = []
+    out: list[_Component] = []
     for label in labels:
         place = m4
         target = label
@@ -640,7 +645,13 @@ def _flatten_labels(
         model, _n, _tags, _col = _named_shape(st, ct, target, feature)
         instance = _label_name(label) if target is not label else None
         pname = instance or _label_name(target) or "part"
-        out.append((pname, model, place, target))
+        place, scaled = split(place)
+        if scaled is not None:
+            m = np.eye(4)
+            m[:3, :3] = scaled
+            shape = BRepBuilderAPI_Transform(model.shape, _matrix_trsf(m), True).Shape()  # the faces in the same order
+            model = model.evolve(shape=shape)  # type: ignore[assignment]
+        out.append((pname, shape_words(scaled), model, place, target))
     return out
 
 
@@ -655,7 +666,7 @@ def _step_asm(
     feature: str,
     ctx: Ctx | None,
     *,
-    flat: list[tuple[str, BrepModel, np.ndarray, Any]] | None = None,
+    flat: list[_Component] | None = None,
     unknown: bool = False,
 ) -> Model:
     from cad_for_ai.kernel.asm import AsmModel, PartRef
@@ -668,8 +679,8 @@ def _step_asm(
     placements: dict[str, np.ndarray] = {}
     models: dict[str, Model] = {}
     named = 0
-    for pname, model, place, _label in flat:
-        part = _part_name(pname, taken)
+    for pname, ending, model, place, _label in flat:
+        part = part_name(pname, taken, ending)
         if factor != 1.0:
             model = model.evolve(shape=_scaled(model.shape, factor))  # type: ignore[assignment]
             place = np.array(place)
@@ -689,19 +700,6 @@ def _step_asm(
     asm.with_parts(models)
     out, how = _finish(asm, path, record, how_names=meta["restored"], feature=feature, ctx=ctx)
     return out.evolve(meta={**meta, "restored": how})
-
-
-def _part_name(text: str, taken: set[str]) -> str:
-    base = re.sub(r"[^a-z0-9_]", "_", str(text).lower()).strip("_") or "part"
-    if not base[0].isalpha():
-        base = "p" + base
-    base = base[:48]
-    name, k = base, 2
-    while name in taken:
-        name = f"{base}_{k}"
-        k += 1
-    taken.add(name)
-    return name
 
 
 def asm_compound_shapes(placed: list[tuple[Any, np.ndarray]]) -> Any:

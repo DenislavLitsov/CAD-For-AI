@@ -46,6 +46,7 @@ CRITICAL = {
     "W_CACHED_NONDETERMINISTIC": "cached, nondeterministic",
     "W_ESTIMATE": "estimate",
     "W_NOT_SOLID": "not a closed solid",
+    "W_BODIES_FAULTY": "faulty bodies",
     "W_LOW_RESOLUTION": "low resolution",
     "W_CROSSCHECK_MISMATCH": "kernels disagree",
     "W_ATTRIBUTES_LOST": "attributes lost",

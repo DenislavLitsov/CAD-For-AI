@@ -2,7 +2,8 @@
 with optional per-vertex or per-corner normals, UV and colour, a material table and scene nodes.
 
 A `mesh` is accepted wherever a `surface` is (lossless); a surface becomes a mesh through mesh.repair, or
-automatically when its triangles already form a valid closed manifold.
+automatically when its triangles already form a closed manifold. A mesh is a valid solid, so bodies that are inside out,
+there twice or overlap are put right on the way (kernel.bodies, W_BODIES_FAULTY).
 
 Attributes: attrs "normal" (3 columns), "uv" (2) and "color" (4; 3 columns get alpha 1) have n rows (per vertex)
 or 3m rows (per triangle corner, corner k of triangle i at row 3 i + k); other keys are kept as extra channels.
@@ -21,12 +22,14 @@ import numpy as np
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.model import Model, read_npz, register_model_kind, to_jsonable, write_npz
-from cad_for_ai.kernel.trace import note
+from cad_for_ai.kernel.trace import note, note_move
 
 if TYPE_CHECKING:
+    from cad_for_ai.core.ctx import Ctx
+    from cad_for_ai.kernel.bodies import Bodies
     from cad_for_ai.kernel.mesh import Material, MeshModel
 
-__all__ = ["ATTR_CHANNELS", "SurfaceModel"]
+__all__ = ["ATTR_CHANNELS", "SurfaceModel", "from_triangles"]
 
 # attrs key -> mesh property channel names (MeshModel.props)
 ATTR_CHANNELS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -206,10 +209,36 @@ class SurfaceModel(Model):
             cols.append(a)
         return tuple(names), np.hstack(cols), per_corner
 
-    def to_mesh(self) -> MeshModel:
-        """The MeshModel of these triangles; E_MODEL_INVALID unless they form a valid closed manifold (welded by
-        position, consistently oriented, outward). Names, labels, materials, attributes, tags, intents, provenance
-        and meta are kept."""
+    def to_mesh(self, *, as_stored: bool = False, name: str = "", ctx: Ctx | None = None) -> MeshModel:
+        """The MeshModel of these triangles; E_MODEL_INVALID unless they form a closed manifold (welded by position,
+        consistently oriented) that encloses something. Its bodies are put right (kernel.bodies): W_BODIES_FAULTY says
+        what was wrong with those of `name`. as_stored=True leaves them as they are. Names, labels, materials,
+        attributes, tags, intents, provenance and meta are kept."""
+        from cad_for_ai.kernel import bodies
+
+        raw = self._closed()
+        if as_stored:
+            return raw
+        found = self.judged(raw, ctx=ctx)
+        if found.empty:
+            raise CadError("E_MODEL_INVALID", "the surface encloses no volume", "close the surface first")
+        name = name or str(self.meta.get("source") or "the surface")
+        bodies.warn_faults(found, name, ctx=ctx)
+        return bodies.put_right(raw, found, name=name, ctx=ctx)
+
+    def judged(self, raw: MeshModel | None = None, *, ctx: Ctx | None = None) -> Bodies:
+        """What kernel.bodies says about the bodies of these triangles as they are; E_MODEL_INVALID unless they form a
+        closed manifold (raw: to_mesh(as_stored=True) when the caller has it)."""
+        from cad_for_ai.kernel import bodies
+
+        got = self.__dict__.get("_judged")
+        if got is None:
+            got = bodies.judge_model(raw or self._closed(), ctx=ctx)
+            object.__setattr__(self, "_judged", got)
+        return got  # type: ignore[no-any-return]
+
+    def _closed(self) -> MeshModel:
+        """The triangles as a closed manifold, with their bodies as they are."""
         from cad_for_ai.kernel import mesh as kmesh
 
         if len(self.tris) == 0:
@@ -224,8 +253,6 @@ class SurfaceModel(Model):
         m = kmesh._build(vp, tris, self.labels, weld=0.0, what="surface")
         if m.is_empty():
             raise CadError("E_MODEL_INVALID", "the surface encloses nothing", kmesh.INVALID_FIX)
-        if m.volume() < 0:
-            raise CadError("E_MODEL_INVALID", "the surface is inside out (negative volume)", kmesh.INVALID_FIX)
         present = {int(x) for x in np.unique(self.labels)} - {0}
         out = kmesh.MeshModel(
             manifold=m,
@@ -239,6 +266,27 @@ class SurfaceModel(Model):
         )
         note(out, (self, None))
         return out
+
+    def transform(self, m4: np.ndarray) -> SurfaceModel:
+        """Apply a 4x4 affine transform (a mirror turns the triangles round, so that a closed body still faces outwards);
+        labels, attributes, tags, intents and meta kept; no provenance (a new version)."""
+        m4 = np.asarray(m4, dtype=np.float64)
+        lin = m4[:3, :3]
+        tris = self.tris
+        attrs = {k: np.asarray(v) for k, v in self.attrs.items()}
+        if "normal" in attrs:
+            normal = attrs["normal"] @ np.linalg.inv(lin)
+            length = np.linalg.norm(normal, axis=1)
+            attrs["normal"] = normal / np.where(length > 0, length, 1.0)[:, None]
+        if np.linalg.det(lin) < 0:
+            tris = tris[:, ::-1]
+            m = len(tris)
+            for key, value in attrs.items():
+                if len(value) == 3 * m and len(value) != len(self.verts):
+                    attrs[key] = value.reshape(m, 3, -1)[:, ::-1, :].reshape(3 * m, -1)
+        out = self.evolve(verts=self.verts @ lin.T + m4[:3, 3], tris=tris, attrs=attrs, provenance=None)
+        note_move(out, self, m4)
+        return out  # type: ignore[return-value]
 
     # --- storage -------------------------------------------------------------------------------------------------
 
@@ -291,6 +339,26 @@ class SurfaceModel(Model):
             nodes=tuple(rec.get("nodes") or ()),
             **cls.base_fields(rec),
         )
+
+
+def from_triangles(verts: np.ndarray, tris: np.ndarray, *, feature: str) -> Model:
+    """The model of triangles that another library made: a mesh with faces named by their normals when they are closed, its
+    bodies put right (SurfaceModel.to_mesh), else a surface with the one face <feature>.surface."""
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
+
+    verts = np.asarray(verts, dtype=np.float64).reshape(-1, 3)
+    tris = np.asarray(tris, dtype=np.int64).reshape(-1, 3)
+    if not len(tris):
+        raise CadError("E_GEOM_EMPTY", "the mesh has no triangles", "pass at least four triangles")
+    try:
+        mesh = SurfaceModel(verts=verts, tris=tris).to_mesh(name=feature)
+    except CadError as err:
+        if err.code != "E_MODEL_INVALID":
+            raise
+        labels = np.ones(len(tris), dtype=np.uint32)
+        return SurfaceModel(verts=verts, tris=tris, labels=labels, names=NameTable({1: f"{feature}.surface"}))
+    return MeshModel.from_manifold(mesh.manifold, feature=feature, names=mesh.names, roles_by_normal=True)
 
 
 def _surface_to_mesh(model: Model) -> Model:

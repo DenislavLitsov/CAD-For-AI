@@ -36,16 +36,21 @@ Choose at most one of `path`, `content`.
 | `faces` | count | scalar | faces, or closed 2D profiles |
 | `tris` | count | scalar | triangles |
 | `points` | count | scalar | points of a cloud |
-| `volume_mm3` | mm3 | scalar | enclosed volume |
+| `volume_mm3` | mm3 | scalar | enclosed volume, overlapping bodies once |
 | `area_mm2` | mm2 | scalar | 2D profile area, exact for arcs |
 | `bbox_min_mm` | mm | vec3 | bounding box min |
 | `bbox_max_mm` | mm | vec3 | bounding box max |
-| `watertight` | bool | scalar | a valid closed solid |
+| `watertight` | bool | scalar | a valid closed solid: no gaps, bodies face outwards and do not overlap |
 | `names` | count | scalar | distinct entity names |
 | `restored` | enum | scalar | names/tags/intents from: embedded, sidecar, none |
 | `healed` | bool | scalar | heal=true: mesh.repair closed the model (see method and accuracy) |
+| `helpers` | table | table | bodies of a slicer project that are no material: name, role, object, left or cut out |
 
-[Diagnostics](../errors.md) include `E_TOO_LARGE`, `W_UNITS_ASSUMED`, `W_NOT_SOLID`.
+## Interpretation
+
+Bodies that are inside out are turned round and overlapping ones united (W_BODIES_FAULTY names them).
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `W_UNITS_ASSUMED`, `W_NOT_SOLID`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -185,5 +190,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai io.read --json -` sen
 - [`tests/ops/io/test_read.py::test_names_tags_intents_round_trip`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
 - [`tests/ops/io/test_read.py::test_textured_glb_keeps_uvs_and_materials`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
 - [`tests/ops/io/test_read.py::test_dxf_reads_as_sketch_with_exact_area`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_read.py)
+- [`tests/ops/io/test_bodies.py::test_faulty_bodies_are_put_right_in_every_format`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
+- [`tests/ops/io/test_bodies.py::test_scaled_and_mirrored_copies_on_a_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
+- [`tests/ops/io/test_bodies.py::test_helper_bodies_of_a_project_are_no_material`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_bodies.py)
 
 [Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.read --format json`

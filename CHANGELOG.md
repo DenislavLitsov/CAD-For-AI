@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- Files with several bodies get the right volume and weight. `io.read`, `io.usd`, `io.ifc`,
+  `mesh.repair`, scripts and `cad.save` look at every body of a mesh, by the rule of the 3MF
+  specification and of slicers. One that is inside out is turned round, bodies that overlap are
+  united, and one that is there twice counts once. The plain sum used to stand in the reply: two
+  boxes that overlap by half counted as two whole ones, and a box with its faces inwards was
+  subtracted. The new warning `W_BODIES_FAULTY` names these bodies with volume and place. Real
+  cavities, separate bodies and bodies that only touch stay as they are. A body with a colour of its
+  own in the material of another one, like the letters in a two-colour plate, stays too, and its
+  place is cut out of the other one. A file that is inside out as a whole is read now instead of
+  refused. With `as_kind=surface` the triangles stay as they are in the file, with the same warning.
+
+- Bodies that touch are read from an STL file as bodies of their own, also along curved faces, such
+  as a screw in its nut or two blocks that meet in a relief. Where they share corners, the triangles
+  of one could be joined to those of the other. A plate with the pin that fills its hole came back
+  as one body or as 13, a screw in its nut as hundreds, and `check.solid` failed them or ran out of
+  memory. The number of `bodies` of such files changes.
+
+- `check.solid` judges every body. One that is inside out, there twice, overlaps another or lies in
+  its material makes the model invalid, with a finding at its place (`SOLID_INSIDE_OUT`, or
+  `SOLID_OVERLAP` with the shared volume). Such models could pass as valid, because only the sum of
+  all volumes was looked at. A file given by its name is judged as it is written, not as the solid
+  that is read from it, and `measure.summary` calls it invalid, too. `bodies` is the number of
+  separate pieces of material. Bodies that only touch no longer fail, and neither does a closed mesh
+  with a triangle without area. An exact solid whose faces point inwards, and a closed skin that is
+  no solid, are not valid any more.
+
+- Copies that a 3MF plate or a STEP assembly scales, stretches or mirrors have the right volume and
+  weight. They counted with the size of the original. Each shape is a part of its own now, named
+  `clip_150pct` or `clip_mirrored`. A mirrored part of an assembly is the right way round in the
+  files written from it. It was a hole there, or the export was refused.
+
+- Helper bodies of an OrcaSlicer, Bambu Studio or PrusaSlicer project are not read as material any
+  more. Modifiers, support blockers and support enforcers are left out, and negative parts are cut
+  out of their object. The new `helpers` table of `io.read` and `io.info` names each one with its
+  role.
+
+- `io.ifc` reads mirrored copies, blocks, pyramids and bodies with faces turned the wrong way. They
+  were left out, or subtracted from the rest of their element: a double door with one mirrored leaf
+  had 22 % of its volume.
+
+- `mesh.repair` leaves a closed mesh as it is, but for its faulty bodies. A post that reaches into a
+  block was taken for a cavity when one of its corners lay inside. A flat sheet without volume is
+  an error now. It used to give a solid of 0 mm3.
+
 - A file that you have exported just before a check stays yours. When the check began within 0.02 s after the export, as
   the next call of a recipe or a script does, a design script or an operation of a plugin could delete the file or move
   it away. It is stopped with `E_FILE_APART` now, as for every other export of yours.

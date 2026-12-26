@@ -691,6 +691,14 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
     ("W_ESTIMATE", 0, "use a more exact method when one exists", "the value is an estimate", True, "estimate"),
     ("W_NOT_SOLID", 0, "repair it with mesh.repair", "not a closed manifold", True, "not a closed solid"),
     (
+        "W_BODIES_FAULTY",
+        0,
+        "compare the bodies named in msg with the source of the file, or export it again",
+        "bodies are inside out, there twice, overlap or lie in each other",
+        True,
+        "faulty bodies",
+    ),
+    (
         "W_ATTRIBUTES_LOST",
         0,
         "avoid the voxel repair fallback",

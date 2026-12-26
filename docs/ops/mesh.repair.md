@@ -31,9 +31,11 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Fills are named <feature>.fill and take their neighbours' material and UVs; other names are kept.
+A closed mesh keeps its triangles. Bodies that are inside out are turned round, those that overlap are united, and
+copies are dropped, with W_BODIES_FAULTY; cavities and bodies that only touch stay. Fills are named
+<feature>.fill and take their neighbours' material and UVs; other names are kept.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `W_ATTRIBUTES_LOST`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `W_ATTRIBUTES_LOST`, `W_BODIES_FAULTY`.
 
 ## Example 1
 
@@ -102,6 +104,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.repair --json -`
 - [`tests/ops/mesh/test_repair.py::test_duplicates_and_flips`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_stl_cube_with_a_duplicated_face`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_nested_shell_stays_a_cavity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
+- [`tests/ops/mesh/test_repair.py::test_a_body_that_sticks_in_another_one_is_no_cavity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
+- [`tests/ops/mesh/test_repair.py::test_a_good_closed_mesh_keeps_its_triangles`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_textured_hole_keeps_uv_and_materials`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_voxel_fallback_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 - [`tests/ops/mesh/test_repair.py::test_max_hole_negative_control`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)

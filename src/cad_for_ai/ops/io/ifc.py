@@ -19,7 +19,7 @@ from cad_for_ai.core.types import FileIn
         "skipped": Metric("table", "element keys and reasons for omitting geometry", shape="table"),
         "elements": Metric("count", "building elements read (walls, slabs, columns, ...)", priority=0),
         "storeys": Metric("count", "building storeys"),
-        "volume_mm3": Metric("mm3", "summed volume of the element bodies", priority=0),
+        "volume_mm3": Metric("mm3", "summed volume of the elements", priority=0),
     },
     acceptance=[
         Case(
@@ -40,9 +40,15 @@ from cad_for_ai.core.types import FileIn
         "E_PARAM_RANGE",
         "W_UNITS_ASSUMED",
         "W_ATTRIBUTES_LOST",
+        "W_BODIES_FAULTY",
     ],
     keywords=["IFC file", "building information model", "BIM", "IfcOpenShell", "import architecture", "storeys"],
-    validated_by=["tests/ops/io/test_ifc.py::test_import", "tests/ops/io/test_ifc.py::test_placement"],
+    validated_by=[
+        "tests/ops/io/test_ifc.py::test_import",
+        "tests/ops/io/test_ifc.py::test_placement",
+        "tests/ops/io/test_ifc.py::test_a_mirrored_leaf_of_a_double_door_counts",
+        "tests/ops/io/test_ifc.py::test_overlapping_bodies_of_an_element_count_once",
+    ],
     requires=("ifc",),
     cacheable=False,
     mem_mb=2000,
@@ -63,7 +69,9 @@ def ifc(ctx: Ctx, path: FileIn, units: str | None = None) -> Result:
 
     Notes:
         IFC2X3 and IFC4 STEP files. Units default to IfcUnitAssignment. Review skipped elements before use.
-        Part volumes are summed individually. The assembly preserves world placement and element identifiers.
+        Each element is a valid solid: mirrored copies count like any other, bodies of an element that overlap are united
+        and those written inside out are turned round, with a warning. The volumes of the elements are added up. The
+        assembly preserves world placement and element identifiers.
     """
     from cad_for_ai.lib.formats.ifc import read_ifc
 

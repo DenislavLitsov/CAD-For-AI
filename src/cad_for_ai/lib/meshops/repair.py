@@ -1,26 +1,28 @@
 """Repair of triangle surfaces into closed meshes (mesh.repair; section 8.5).
 
-Steps, on a SurfaceModel (a mesh is a surface without defects):
+A surface that is closed already keeps its triangles, only step 5 remains to be done. One without area goes: the triangle
+next to it takes over the corner between them. The steps on any other surface:
 1. weld: vertices within weld_mm (default 1e-9 x the bounding-box diagonal) become one, by position quantised to
    weld_mm (Mesh64.merge welds what is left along open edges when the mesh is built);
 2. drop degenerate triangles (a repeated vertex or zero area: faces_removed) and duplicates (the same three
    vertices in any order: duplicates_removed; the first one is kept);
 3. orient consistently: on every connected piece the triangles are flipped so that each shared edge is used once in
-   each direction (parities spread over the triangle graph by pointer jumping); `flipped` counts flipped triangles;
+   each direction (parities spread over the triangle graph by pointer jumping). The piece keeps the sense that most of
+   its area has, whichever triangle comes first; `flipped` counts flipped triangles;
 4. fill boundary loops: a loop's vertices are projected on their best-fit plane and ear-clipped
    (manifold3d.triangulate), or fanned from their centroid when the loop is far from planar (rms > 0.25 x its mean
    radius) or the projection folds; loops longer than max_hole_mm (bounding-box diagonal of the loop) stay open;
    filling triangles are named "<feature>.fill", carry the material of the loop's neighbours and take each corner's
    attributes (UV, colour) from an existing corner at the same vertex;
-5. orient outward: each piece whose signed volume is negative is flipped (cavities: positive). The volume is that of
-   the piece's closed core (triangles with an edge used once peeled off again and again, so fins and flaps do not
-   count), taken from the piece's own centre, so it does not change when the model moves;
-6. build the mesh (SurfaceModel.to_mesh); when that fails (non-manifold edges, a piece that cannot be oriented, open
-   loops) and voxel_fallback is on, remesh by voxels: inside = winding number > 0 along vertical rays (odd crossing
-   count for pieces that could not be oriented), exact distances near the surface, marching cubes
-   (lib.meshops.offset); triangles take the label of the nearest input triangle; UVs and colours are lost
-   (W_ATTRIBUTES_LOST when they existed) and volume_delta_pct compares with the volume of the oriented closed cores
-   (None when there is none).
+5. build the mesh and put its bodies right by the one rule of kernel.bodies, with W_BODIES_FAULTY: bodies that are
+   inside out are turned round, those that overlap are united, copies and bodies in the material of others are dropped
+   (one of another colour stays, and its place is cut out); cavities, bodies that touch and separate ones stay as they are;
+6. when that fails (non-manifold edges, a piece that cannot be oriented, open loops) and voxel_fallback is on, remesh by
+   voxels: inside = winding number > 0 along vertical rays (odd crossing count for pieces that could not be oriented),
+   exact distances near the surface, marching cubes (lib.meshops.offset). The bodies face as the same rule says, taken
+   from the closed core of the triangles (those with an edge used once peeled off again and again, so fins and flaps do
+   not count). Triangles take the label of the nearest input triangle; UVs and colours are lost (W_ATTRIBUTES_LOST when
+   they existed) and volume_delta_pct compares with the material in the closed core (None when there is none).
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ from typing import Any
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.bodies import Bodies, orient
+from cad_for_ai.kernel.bodies import edge_table as _edge_table
+from cad_for_ai.kernel.mesh import _build, _face_ids
 from cad_for_ai.kernel.names import Name, NameTable
 
 __all__ = ["RepairReport", "closed_core", "fill_loops", "orient", "repair", "weld_clean"]
@@ -77,67 +82,6 @@ def weld_clean(
     _, first = np.unique(np.sort(wt[good], axis=1), axis=0, return_index=True)
     keep = good[np.sort(first)]
     return wv, wt[keep], keep, int(bad.sum()), int(len(good) - len(keep))
-
-
-def _edge_table(t: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Per half-edge (3m): undirected edge id, forward flag (lower vertex first), owner triangle; and use counts."""
-    m = len(t)
-    he = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
-    owner = np.tile(np.arange(m), 3)
-    key = np.sort(he, axis=1)
-    _, inv, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-    return inv.reshape(-1), he[:, 0] < he[:, 1], owner, counts
-
-
-def orient(t: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool]:
-    """(consistently oriented triangles, mask of flipped triangles, every manifold piece orientable)."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import breadth_first_order, connected_components
-
-    t = np.asarray(t, dtype=np.int64).copy()
-    m = len(t)
-    if m == 0:
-        return t, np.zeros(0, dtype=bool), True
-    eid, fwd, owner, counts = _edge_table(t)
-    order = np.argsort(eid, kind="stable")
-    es, os_, fs = eid[order], owner[order], fwd[order]
-    pair = np.flatnonzero((es[1:] == es[:-1]) & (counts[es[:-1]] == 2))
-    a, b = os_[pair], os_[pair + 1]
-    rel = (fs[pair] == fs[pair + 1]).astype(np.int64)  # same direction on both sides: one of them must flip
-    graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(m, m)).tocsr()
-    graph = graph + graph.T
-    rel_m = coo_matrix((np.r_[rel, rel] + 1, (np.r_[a, b], np.r_[b, a])), shape=(m, m)).tocsr()
-    n_comp, comp = connected_components(graph, directed=False)
-    flip = np.zeros(m, dtype=np.int64)
-    pred = np.full(m, -1, dtype=np.int64)
-    for c in range(n_comp):
-        root = int(np.flatnonzero(comp == c)[0])
-        _, preds = breadth_first_order(graph, root, directed=False, return_predecessors=True)
-        members = np.flatnonzero(comp == c)
-        pred[members] = preds[members]
-    idx = np.flatnonzero(pred >= 0)
-    step = np.zeros(m, dtype=np.int64)
-    if len(idx):  # (no shared manifold edge at all: every triangle is its own piece)
-        vals = rel_m[pred[idx], idx]
-        vals = vals.toarray() if hasattr(vals, "toarray") else np.asarray(vals)
-        step[idx] = vals.reshape(-1).astype(np.int64) - 1
-    # parity to the root by pointer jumping: flip[i] = sum of rel along the tree path
-    acc = step.copy()
-    up = pred.copy()
-    while (up >= 0).any():
-        live = up >= 0
-        acc[live] += acc[up[live]]
-        nxt = np.full(m, -1, dtype=np.int64)
-        nxt[live] = up[up[live]]
-        up = nxt
-    flip = acc % 2
-    t[flip == 1] = t[flip == 1][:, ::-1]
-    # check: every shared edge used once in each direction
-    eid2, fwd2, _, counts2 = _edge_table(t)
-    shared = counts2[eid2] == 2
-    fwd_count = np.bincount(eid2[shared], weights=fwd2[shared].astype(float), minlength=len(counts2))
-    ok = bool(np.all(fwd_count[counts2 == 2] == 1))
-    return t, flip == 1, ok
 
 
 def _loops(t: np.ndarray) -> list[list[int]]:
@@ -272,30 +216,6 @@ def _piece_volumes(
     return vols, has_core
 
 
-def _nesting_depth(v: np.ndarray, t: np.ndarray, comp: np.ndarray, n: int) -> np.ndarray:
-    """How many other pieces contain each piece (a vertex of it, by the parity of +z ray crossings)."""
-    depth = np.zeros(n, dtype=np.int64)
-    if n < 2:
-        return depth
-    a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
-    span = float(np.linalg.norm(v.max(axis=0) - v.min(axis=0))) or 1.0
-    for i in range(n):
-        p = v[t[np.flatnonzero(comp == i)[0], 0]] + np.array([0.31, 0.17, 0.0]) * 1e-9 * span
-        for j in range(n):
-            if j == i:
-                continue
-            sel = comp == j
-            aa, bb, cc = a[sel], b[sel], c[sel]
-            w0 = (bb[:, 0] - p[0]) * (cc[:, 1] - p[1]) - (bb[:, 1] - p[1]) * (cc[:, 0] - p[0])
-            w1 = (cc[:, 0] - p[0]) * (aa[:, 1] - p[1]) - (cc[:, 1] - p[1]) * (aa[:, 0] - p[0])
-            w2 = (aa[:, 0] - p[0]) * (bb[:, 1] - p[1]) - (aa[:, 1] - p[1]) * (bb[:, 0] - p[0])
-            hit = ((w0 > 0) & (w1 > 0) & (w2 > 0)) | ((w0 < 0) & (w1 < 0) & (w2 < 0))
-            tot = np.where(hit, w0 + w1 + w2, 1.0)
-            z = (w0 * aa[:, 2] + w1 * bb[:, 2] + w2 * cc[:, 2]) / tot
-            depth[i] += int((hit & (z > p[2])).sum() % 2)
-    return depth
-
-
 def _components(t: np.ndarray) -> tuple[int, np.ndarray]:
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -309,6 +229,95 @@ def _components(t: np.ndarray) -> tuple[int, np.ndarray]:
     return connected_components(g, directed=False)
 
 
+def _put_right(mesh: Any, rep: RepairReport, *, feature: str, source: str, ctx: Any) -> tuple[Any, RepairReport]:
+    """A closed mesh with its bodies as kernel.bodies says (step 5)."""
+    from cad_for_ai.kernel.bodies import judge_model, put_right, warn_faults
+
+    found = judge_model(mesh, ctx=ctx)
+    if found.empty:
+        raise CadError(
+            "E_GEOM_EMPTY",
+            f"{feature}: the surface encloses nothing (open sheets, or faces that lie on each other)",
+            "give it a thickness first, or repair it where it was made",
+            param="model",
+        )
+    warn_faults(found, source, ctx=ctx)
+    rep.flipped += 0 if found.turned is None else int(found.turned.sum())
+    rep.duplicates_removed += sum(f.tris for f in found.faults if f.kind == "copy")
+    return put_right(mesh, found, name=source, ctx=ctx).evolve(provenance=None), rep
+
+
+def _facing(v: np.ndarray, t: np.ndarray, ctx: Any) -> tuple[np.ndarray, Bodies | None, float | None]:
+    """How the closed bodies among triangles that are no closed manifold lie: (mask of the triangles to turn round, what
+    kernel.bodies says about them, the volume of their material). A piece that the kernel does not take even without its
+    dangling triangles faces outwards."""
+    from cad_for_ai.kernel.bodies import judge_arrays
+
+    turn = np.zeros(len(t), dtype=bool)
+    n, comp = _components(t)
+    core = closed_core(t)
+    vols, has_core = _piece_volumes(v, t, comp, n, core)
+    if not has_core.any():
+        turn[(vols < 0)[comp]] = True
+        return turn, None, None
+
+    def judged(rows: np.ndarray) -> tuple[Bodies, np.ndarray] | None:
+        try:
+            return judge_arrays(v, t[rows], ctx=ctx)
+        except CadError:
+            return None
+
+    rows = np.flatnonzero(core)
+    got, odd = judged(rows), np.zeros(n, dtype=bool)
+    if got is None:
+        by_piece = rows[np.argsort(comp[rows], kind="stable")]
+        for piece in np.split(by_piece, np.flatnonzero(np.diff(comp[by_piece])) + 1):
+            odd[comp[piece[0]]] = judged(piece) is None
+        rows = rows[~odd[comp[rows]]]
+        got = judged(rows) if len(rows) else None
+    volume = float(np.abs(vols[odd]).sum())
+    if got is not None:
+        volume += got[0].volume_mm3
+        turn[rows[got[1]]] = True
+    turn |= ((vols < 0) & (odd | ~has_core))[comp]
+    return turn, None if got is None else got[0], volume
+
+
+def _closed(surface: Any) -> Any:
+    """The mesh of a surface whose triangles are closed as they stand, else None."""
+    try:
+        return surface.to_mesh(as_stored=True)
+    except CadError:
+        return None
+
+
+def _without_flat(mesh: Any) -> tuple[Any, int]:
+    """(a closed mesh without its triangles that have no area, how many went)."""
+
+    def flat(m: Any) -> int:
+        verts, tris, _ = m.arrays()
+        a, b, c = (verts[tris[:, k]] for k in range(3))
+        longest2 = np.max([np.einsum("ij,ij->i", e, e) for e in (b - a, c - b, a - c)], axis=0)
+        cr = np.cross(b - a, c - a)
+        return int((np.einsum("ij,ij->i", cr, cr) <= (1e-12 * longest2) ** 2).sum())
+
+    n = flat(mesh)
+    if not n:
+        return mesh, 0
+    old = mesh.manifold.to_mesh64()
+    # as a face of its own no triangle is merged with the ones beside it, which would lose the texture between corners
+    alone = _build(old.vert_properties, old.tri_verts, np.arange(1, len(old.tri_verts) + 1), *_merged(old))
+    new = alone.remove_degenerates().to_mesh64()
+    labels = _face_ids(old)[_face_ids(new).astype(np.int64) - 1]
+    out = mesh._derived(_build(new.vert_properties, new.tri_verts, labels, *_merged(new)))
+    return out, n - flat(out)
+
+
+def _merged(mesh: Any) -> tuple[np.ndarray, np.ndarray]:
+    start, end = (np.asarray(x, dtype=np.int64) for x in (mesh.merge_from_vert, mesh.merge_to_vert))
+    return start, end
+
+
 def repair(
     surface: Any,
     *,
@@ -320,14 +329,19 @@ def repair(
     ctx: Any = None,
 ) -> tuple[Any, RepairReport]:
     """(MeshModel, report) of a SurfaceModel (module docstring)."""
+    from cad_for_ai.kernel.bodies import warn_faults
     from cad_for_ai.kernel.surface import SurfaceModel
 
     rep = RepairReport()
+    source = str(surface.meta.get("source") or feature)
     verts = np.asarray(surface.verts, dtype=np.float64)
     tris = np.asarray(surface.tris, dtype=np.int64)
     labels = np.asarray(surface.labels, dtype=np.int64)
     if len(tris) == 0:
         raise CadError("E_GEOM_EMPTY", "the surface has no triangles", "load a non-empty file")
+    if closed := _closed(surface):
+        closed, rep.faces_removed = _without_flat(closed)
+        return _put_right(closed, rep, feature=feature, source=source, ctx=ctx)
     diag = float(np.linalg.norm(verts.max(axis=0) - verts.min(axis=0))) or 1.0
     weld = float(weld_mm) if weld_mm is not None else 1e-9 * diag
     m0 = len(tris)
@@ -338,7 +352,9 @@ def repair(
     wv, wt, keep, rep.faces_removed, rep.duplicates_removed = weld_clean(verts, tris, weld)
     labels = labels[keep]
     corner = {k: v.reshape(m0, 3, -1)[keep] for k, v in corner.items()}
-    wt, flipped_mask, orientable = orient(wt)
+    corners = wv[wt]
+    area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    wt, flipped_mask, orientable = orient(wt, area)
     for k in corner:
         corner[k][flipped_mask] = corner[k][flipped_mask][:, ::-1]
     rep.flipped = int(flipped_mask.sum())
@@ -378,21 +394,6 @@ def repair(
                     per_vertex[i] = per_vertex[others].mean(axis=0) if len(others) else 0.0
             new_corner = per_vertex[ft[len(wt) :]]
             corner[k] = np.concatenate([value, new_corner], axis=0)
-    # outward per piece, judged by its closed core (dangling triangles such as fins would make the signed volume
-    # depend on where the model sits); a piece nested inside an odd number of others bounds a cavity and faces inward
-    n_comp, comp = _components(ft)
-    vols, has_core = _piece_volumes(fv, ft, comp, n_comp, closed_core(ft))
-    want = np.where(_nesting_depth(fv, ft, comp, n_comp) % 2 == 0, 1.0, -1.0)
-    inward = np.flatnonzero(vols * want < 0)
-    if len(inward):
-        sel = np.isin(comp, inward)
-        ft[sel] = ft[sel][:, ::-1]
-        for k in corner:
-            corner[k][sel] = corner[k][sel][:, ::-1]
-        rep.flipped += int(sel.sum())
-        vols[inward] = -vols[inward]
-    # the volume the cleaned input encloses: its closed cores, oriented (the voxel fallback's reference)
-    rep.extra["input_volume_mm3"] = float(vols[has_core].sum()) if has_core.any() else None
     attrs = {k: v.reshape(-1, v.shape[2]) for k, v in corner.items()}
     cleaned = SurfaceModel(
         verts=fv,
@@ -410,8 +411,7 @@ def repair(
             raise CadError(
                 "E_MODEL_INVALID", f"{rep.holes_left} holes are larger than max_hole_mm", "raise max_hole_mm"
             )
-        mesh = cleaned.to_mesh()
-        return mesh.evolve(provenance=None), rep
+        mesh = cleaned.to_mesh(as_stored=True)
     except CadError as exc:
         rep.reason = str(getattr(exc, "msg", exc))
         if not voxel_fallback or rep.holes_left:
@@ -422,7 +422,13 @@ def repair(
                 param="max_hole_mm" if rep.holes_left else "voxel_fallback",
                 retry={"max_hole_mm": None} if rep.holes_left else {"voxel_fallback": True},
             ) from exc
-    return _voxel_remesh(cleaned, ft, fv, labels, orientable, rep, feature=feature, voxel_mm=voxel_mm, ctx=ctx)
+        turn, found, rep.extra["input_volume_mm3"] = _facing(fv, ft, ctx)
+        ft[turn] = ft[turn][:, ::-1]
+        rep.flipped += int(turn.sum())
+        if found is not None:
+            warn_faults(found, source, ctx=ctx)
+        return _voxel_remesh(cleaned, ft, fv, labels, orientable, rep, feature=feature, voxel_mm=voxel_mm, ctx=ctx)
+    return _put_right(mesh, rep, feature=feature, source=source, ctx=ctx)
 
 
 def _voxel_remesh(

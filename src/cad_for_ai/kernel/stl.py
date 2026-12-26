@@ -57,14 +57,15 @@ def parse_stl(data: bytes) -> tuple[np.ndarray, bool]:
 
 def read_stl(src: Path | bytes, *, scale: float = 1.0) -> MeshModel | SurfaceModel:
     """Read a binary or ASCII STL file or its bytes, coordinates multiplied by `scale`: a MeshModel when the welded
-    triangles form a valid closed manifold, else a SurfaceModel. Triangles are unlabelled (0); io.read restores
-    names from a sidecar or segments them (kernel.segment)."""
-    from cad_for_ai.kernel.mesh import MeshModel
+    triangles form a closed manifold (its bodies put right: SurfaceModel.to_mesh), else a SurfaceModel. Triangles are
+    unlabelled (0); io.read restores names from a sidecar or segments them (kernel.segment)."""
     from cad_for_ai.kernel.surface import SurfaceModel
 
+    name = "the STL"
     if isinstance(src, (bytes, bytearray, memoryview)):
         data = bytes(src)
     else:
+        name = Path(src).name
         try:
             data = Path(src).read_bytes()
         except OSError as exc:
@@ -78,12 +79,13 @@ def read_stl(src: Path | bytes, *, scale: float = 1.0) -> MeshModel | SurfaceMod
     verts, inv = np.unique(pts, axis=0, return_inverse=True)
     tris = inv.reshape(-1, 3).astype(np.uint32)
     meta = {"format": "stl", "stl_binary": binary, "scale_applied": float(scale)}
+    surface = SurfaceModel(verts=verts, tris=tris, meta=meta)
     try:
-        return MeshModel.from_arrays(verts, tris).evolve(meta=meta)  # type: ignore[return-value]
+        return surface.to_mesh(name=name)
     except CadError as exc:
         if exc.code not in ("E_MODEL_INVALID", "E_GEOM_EMPTY"):
             raise
-    return SurfaceModel(verts=verts, tris=tris, meta=meta)
+    return surface
 
 
 def write_stl(

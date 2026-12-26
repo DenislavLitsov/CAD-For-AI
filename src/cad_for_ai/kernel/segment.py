@@ -94,10 +94,9 @@ def segment(model: MeshModel | SurfaceModel, *, angle_deg: float = 15.0, feature
     tri_mat = mat_of[lab_inv.reshape(-1)] if len(labels) else np.zeros(0, dtype=np.int64)
     seg = segment_labels(verts, tris, tri_mat, angle_deg=angle_deg)
     names = NameTable()
-    for k in np.unique(seg):
-        idx = np.flatnonzero(seg == k)
-        m = int(tri_mat[idx[0]]) if len(idx) else -1
-        names.add(f"{feature}.f{int(k)}", [int(k)], material=None if m < 0 else m)
+    for k, first in zip(*(x.tolist() for x in np.unique(seg, return_index=True))):
+        m = int(tri_mat[first])
+        names.add(f"{feature}.f{k}", [k], material=None if m < 0 else m)
     if isinstance(model, MeshModel):
         return model.relabel(seg, names)
     out = model.evolve(labels=seg, names=names)

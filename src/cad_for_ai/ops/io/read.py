@@ -160,19 +160,24 @@ def _heal_parts(ctx: Ctx, asm: Any, healed: _Healed) -> Any:
         "faces": Metric("count", "faces, or closed 2D profiles"),
         "tris": Metric("count", "triangles"),
         "points": Metric("count", "points of a cloud"),
-        "volume_mm3": Metric("mm3", "enclosed volume", priority=0),
+        "volume_mm3": Metric("mm3", "enclosed volume, overlapping bodies once", priority=0),
         "area_mm2": Metric("mm2", "2D profile area, exact for arcs", priority=0),
         "bbox_min_mm": Metric("mm", "bounding box min", shape="vec3"),
         "bbox_max_mm": Metric("mm", "bounding box max", shape="vec3"),
-        "watertight": Metric("bool", "a valid closed solid"),
+        "watertight": Metric("bool", "a valid closed solid: no gaps, bodies face outwards and do not overlap"),
         "names": Metric("count", "distinct entity names"),
         "restored": Metric("enum", "names/tags/intents from: embedded, sidecar, none"),
         "healed": Metric("bool", "heal=true: mesh.repair closed the model (see method and accuracy)"),
+        "helpers": Metric(
+            "table",
+            "bodies of a slicer project that are no material: name, role, object, left or cut out",
+            shape="table",
+        ),
     },
     cost="slow",
     stability="stable",
     exclusive=[("path", "content")],
-    errors=("E_TOO_LARGE", "W_UNITS_ASSUMED", "W_NOT_SOLID"),
+    errors=("E_TOO_LARGE", "W_UNITS_ASSUMED", "W_NOT_SOLID", "W_BODIES_FAULTY"),
     keywords=("import", "open", "load", "file", "stl", "3mf", "obj", "ply", "gltf", "step", "dxf", "svg", "scad"),
     validated_by=(
         "tests/ops/io/test_read.py::test_xyz_cloud",
@@ -187,6 +192,9 @@ def _heal_parts(ctx: Ctx, asm: Any, healed: _Healed) -> Any:
         "tests/ops/io/test_read.py::test_names_tags_intents_round_trip",
         "tests/ops/io/test_read.py::test_textured_glb_keeps_uvs_and_materials",
         "tests/ops/io/test_read.py::test_dxf_reads_as_sketch_with_exact_area",
+        "tests/ops/io/test_bodies.py::test_faulty_bodies_are_put_right_in_every_format",
+        "tests/ops/io/test_bodies.py::test_scaled_and_mirrored_copies_on_a_plate",
+        "tests/ops/io/test_bodies.py::test_helper_bodies_of_a_project_are_no_material",
     ),
     examples=[
         Example(
@@ -233,8 +241,11 @@ def read(
         as_kind: kind wanted.
         heal: run mesh.repair.
         params: OpenSCAD -D.
+
+    Notes:
+        Bodies that are inside out are turned round and overlapping ones united (W_BODIES_FAULTY names them).
     """
-    from cad_for_ai.lib.formats import meshfmt, sidecar
+    from cad_for_ai.lib.formats import meshfmt, sidecar, threemf
 
     if path is None and content is None:
         raise CadError(
@@ -279,7 +290,10 @@ def read(
         tol = float(getattr(ctx.settings, "tess_tol_mm", 0.01))
         angle = float(getattr(ctx.settings, "tess_angle_deg", 2.0))
         tessellated = model.kind == "brep" or meshfmt.asm_has_brep(model)
+        several = model.kind in ("brep", "asm")
         model = meshfmt.convert_kind(model, as_kind, ctx=ctx, tol_mm=tol, angle_deg=angle)
+        if several:
+            model = meshfmt.judged(model, ctx=ctx)
         if tessellated and model.kind in ("mesh", "surface", "pointcloud"):
             tess = getattr(model.provenance, "tess", None) or {}
             method, accuracy = "tess", {"abs_mm": float(tess.get("tol_mm", tol))}
@@ -295,10 +309,13 @@ def read(
         **stats,
         "restored": meta.get("restored", "none"),
         "healed": True if healed.parts else None,
+        "helpers": threemf.helper_table(meta.get("helpers")),
     }
     name = ctx.save_as or (_stem_name(source_name) if source_name else None)
     produced: Any = ctx.save(model, "out", name=name) if name else model
     summary = _summary(model.kind, spec.fmt, source_name, stats)
+    if meta.get("helpers"):
+        summary += "; " + threemf.helper_words(meta["helpers"])
     if healed.parts:
         summary += "; " + healed.summary()
     return Result(

@@ -52,7 +52,7 @@ def to_mesh(
     if kind == "mesh":
         return model  # type: ignore[return-value]
     if kind == "surface":
-        return model.to_mesh()  # type: ignore[attr-defined,no-any-return]
+        return model.to_mesh(ctx=ctx)  # type: ignore[attr-defined,no-any-return]
     if kind != "brep":
         raise CadError(
             "E_KERNEL_MISMATCH",
@@ -149,7 +149,7 @@ def to_brep(
     if kind == "brep":
         return model  # type: ignore[return-value]
     if kind == "surface":
-        model = model.to_mesh()  # type: ignore[attr-defined]
+        model = model.to_mesh(ctx=ctx)  # type: ignore[attr-defined]
     elif kind != "mesh":
         raise CadError(
             "E_KERNEL_MISMATCH",

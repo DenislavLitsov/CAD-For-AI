@@ -1,5 +1,8 @@
 """Read bounded local USD geometry with the optional OpenUSD bindings.
 
+The closed prims of a scene are judged together by the one rule of kernel.bodies: a body that is inside out is turned
+round, and the volume is that of the material, with W_BODIES_FAULTY. Prims that overlap stay prims of their own.
+
 Each layer is opened anonymously and its composition arcs are rebound to
 validated in-memory layers before stage composition. Shader assets are never
 fetched. Package names are looked up in the archive and never extracted as paths.
@@ -239,8 +242,41 @@ def _geometry(prim, time, budget: int):
     return pts, tris, attrs
 
 
-def _scene(ctx: Ctx, path: Path, units: str | None, feature: str, time_code: float | None):
+def _put_right(
+    ctx: Ctx,
+    name: str,
+    vertices: list[np.ndarray],
+    triangles: list[np.ndarray],
+    attrs: list[dict],
+    closed: list[int],
+    *,
+    turn: bool,
+) -> float | None:
+    """The volume of the material in the closed prims, None when there are none. Their bodies that are inside out are
+    turned round, with the values at their corners (turn=False: they are only named)."""
+    from cad_for_ai.kernel.bodies import judge_arrays, warn_faults
+
+    if not closed:
+        return None
+    found, turned = judge_arrays(np.vstack(vertices), np.vstack([triangles[i] for i in closed]), ctx=ctx)
+    ends = np.cumsum([len(triangles[i]) for i in closed])[:-1]
+    for i, rows in zip(closed, np.split(turned, ends)):
+        if turn and rows.any():
+            triangles[i][rows] = triangles[i][rows][:, ::-1]
+            for key, values in attrs[i].items():
+                corners = np.array(values).reshape(len(rows), 3, -1)
+                corners[rows] = corners[rows][:, ::-1]
+                attrs[i][key] = corners.reshape(3 * len(rows), -1)
+    warn_faults(found, name, ctx=ctx, solid=False, turned=turn)
+    return found.volume_mm3
+
+
+def _scene(
+    ctx: Ctx, path: Path, units: str | None, feature: str, time_code: float | None, *, put_right: bool, turn: bool
+):
     from pxr import Usd, UsdGeom
+
+    from cad_for_ai.kernel.bodies import judge_arrays
 
     if path.stat().st_size > _BYTES:
         raise CadError("E_TOO_LARGE", "USD file exceeds 256 MiB", "reduce or split the stage")
@@ -305,8 +341,10 @@ def _scene(ctx: Ctx, path: Path, units: str | None, feature: str, time_code: flo
         closed = stats["watertight"] and stats["oriented"] and not stats["degenerate_tris"]
         volume = None
         if closed:
-            a, b, c = (coords[t] - coords.mean(axis=0)).transpose(1, 0, 2)
-            volume = abs(float(np.einsum("ij,ij->", a, np.cross(b, c)))) / 6
+            try:
+                volume = judge_arrays(coords, t, ctx=ctx)[0].volume_mm3
+            except CadError:
+                closed = False
         label = len(parts) + 1
         ref = f"{feature}.prim[{label - 1}]"
         names.add(ref, [label])
@@ -332,6 +370,10 @@ def _scene(ctx: Ctx, path: Path, units: str | None, feature: str, time_code: flo
             "W_ESTIMATE",
             "USD subdivision meshes use the stored polygon cage. Export evaluated surfaces for measurements.",
         )
+    total = None
+    if put_right:
+        solid = [i for i, part in enumerate(parts) if part[4]]
+        total = _put_right(ctx, path.name, vertices, triangles, attrs, solid, turn=turn)
     data = {}
     for key, width in (("uv", 2), ("color", 4)):
         if any(key in fields for fields in attrs):
@@ -354,6 +396,7 @@ def _scene(ctx: Ctx, path: Path, units: str | None, feature: str, time_code: flo
         "up_axis": up,
         "time_code": time.GetValue(),
         "prims": parts,
+        "volume_mm3": total,
     }
     if meta["units_source"] == "usd_default":
         ctx.warn("W_UNITS_ASSUMED", "unmarked USD stage uses the OpenUSD centimetre fallback. Verify the size.")
@@ -381,7 +424,10 @@ def read_usd(
     if not path.is_file():
         raise CadError("E_REF_NOT_FOUND", "USD stage is missing", "check path", param="path")
     try:
-        return _scene(ctx, path, units, feature, time_code)
+        # what makes a solid of the scene afterwards puts its bodies right itself, and says so
+        kind = opts.get("as_kind")
+        solid = kind == "mesh" or bool(opts.get("heal"))
+        return _scene(ctx, path, units, feature, time_code, put_right=not solid, turn=kind != "surface")
     except CadError:
         raise
     except ImportError as err:

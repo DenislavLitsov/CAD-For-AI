@@ -78,9 +78,13 @@ element. The `parts` table retains part keys, original global identifiers,
 types, element names, storey names, triangle counts and enclosed volumes.
 
 Inspect the `skipped` table and the verdict. Missing bodies and unsupported
-geometry can produce an incomplete assembly. The summed volumes count
-overlapping elements individually. Verify the unit scale and storey placement
-against a known dimension. Use `asm.bom` with an explicit material only
+geometry can produce an incomplete assembly. Each element is a valid solid:
+a mirrored copy counts like any other, bodies of one element that overlap are
+united, and one that is written inside out is turned round.
+`W_BODIES_FAULTY` names such elements
+([the rule for bodies](io.md#files-with-several-bodies)). The summed volumes
+still count elements that overlap each other individually. Verify the unit
+scale and storey placement against a known dimension. Use `asm.bom` with an explicit material only
 when it is appropriate for the elements. Material assignments, spaces,
 semantic relationships and drawing annotations are outside this geometry
 import. For scale printing, work in subsets of up to 256 components.

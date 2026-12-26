@@ -28,6 +28,7 @@ Choose at most one of `path`, `content`.
 | `entities` | count | scalar | entities (STEP records, DXF and SVG shapes, IGES directory entries) |
 | `points` | count | scalar | points (point clouds, PLY without faces) |
 | `version` | str | scalar | format version or variant (binary/ascii, schema, $ACADVER, application) |
+| `helpers` | table | table | 3MF: bodies of a slicer project that io.read leaves out or cuts out: name, role, object |
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_PARAM_RANGE`, `E_PARAM_MISSING`, `E_TOO_LARGE`, `E_MODEL_LOAD`.
 
