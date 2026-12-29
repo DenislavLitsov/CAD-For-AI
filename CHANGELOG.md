@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+- Sections in the plane of a face are right on exact parts. Cut at the top of a plate under a boss, at the floor of a
+  pocket or a blind hole, at a shaft shoulder or a counterbore, `measure.section` gave too much perimeter, a second
+  region and a false hole. `sketch.from_section` and `draw.section` stated the full area, but the outline they saved
+  had a hole under the boss and could not be extruded. `check.laser` failed a plate with a pocket of half its depth for
+  duplicate lines. The outline is whole now and the inner step leaves no line in it, as on meshes.
+
+- Sections of an exact part with several bodies, as in many STEP files, count every body and every contact once. Two
+  equal blocks on top of each other gave twice the area where they touch, a small block on a large one the small
+  outline, two that overlap `E_GEOM_EMPTY`, and a bolt that fills its hole became a hole in the plate. Bodies of a mesh
+  file that touch count once, too. The rounding of an STL, OBJ or 3MF file left slits between them once they were turned,
+  which counted as dozens of holes around a bolt.
+
+- Sections of parts from STEP and IGES files are complete, however the part is turned. The kernel left out pieces or
+  everything without a word. In the plane of a face where a round begins, a hole was filled or a boss left out in one
+  position out of eight. With few decimals in the file, the answer straight across a round bar was "misses the solid" in
+  one position out of five, and of the end of a tube or a plate there could be half. A few thousandths of a millimetre
+  below the top of a countersunk plate there was no section, or its hole was filled, and a disc with a rounded groove
+  could have more area than without it, because two pieces lay on each other. Now and then that happened to parts
+  that never were in a file, as through the axis of a round notch in a wedge (12 instead of 27 mm2). A lost piece is
+  noticed now and found in another way. Where that fails, there is `E_GEOM_OP_FAILED` instead of a number, and the
+  section of the mesh is the way on.
+
+- A turned part from an STL, PLY or glTF file can be cut in the plane of one of its faces. These files round every
+  corner, and the section came out in shreds: 1068 mm2 with 26 holes instead of 2280 mm2 with one. `plane:z=4.1` also
+  finds a top that the file holds at 4.0999999 mm. The accuracy states what the rounding may change.
+
+- `sketch.from_section` and `draw.section` state the area of the outline that they save. For curves other than arcs it
+  consists of chords, and `accuracy.abs_mm2` states what they may miss. The chords follow every wave of a spline: across a
+  rosette with nine waves they had lost 7 % of its area. In a turned part from a STEP file with seven decimals or fewer
+  the arcs and lines did not quite meet, and of a plate of 2269 mm2 an outline with 302 mm2 was left. It is closed now.
+  An outline that does not hold the section is refused instead of saved, and so is an inside-out solid, whose section was
+  the whole plane with a hole.
+
+- A section leaves an exact part as it is. It could widen the tolerances of the part in memory, so that a later
+  operation in the same process made a slightly different file. `measure.section` of an exact part cuts once instead of
+  twice.
+
 - `mesh.boolean_exact` is right for stepped and tilted parts. It refused clean unions and cuts, or said that two parts
   have nothing in common although they overlap, when faces of one part lie in one plane and look in opposite
   directions. For many tilted parts, and for a round hole in the middle of a square plate, it returned a mesh that

@@ -35,10 +35,12 @@ Output model kind is `flat`.
 
 ## Interpretation
 
-kernel.sections.planar_section is the one section; a face lying in the plane belongs to it. B-rep moments
-come from the exact section faces (BRepGProp: ellipses, splines), mesh moments from Green's theorem; i1 <=
-i2. A plane missing the solid is E_GEOM_EMPTY. models.section is a flat model (layer SECTION, plane
-coordinates; export with io.write).
+A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+plate under a boss), bodies that meet count once. B-rep moments come from the exact section faces (ellipses,
+splines), mesh moments from the polygons; i1 <= i2. A plane missing the solid is E_GEOM_EMPTY. models.section
+is a flat model (layer SECTION, plane coordinates; export with io.write).
+
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`.
 
 ## Example 1
 
@@ -104,5 +106,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/measure/test_section.py::test_mesh_polygon_exact_and_flat`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 - [`tests/ops/measure/test_section.py::test_tilted_cylinder_ellipse_exact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 - [`tests/ops/measure/test_section.py::test_width_band_and_empty_or_open`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
+- [`tests/ops/measure/test_section.py::test_at_an_inner_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
+- [`tests/ops/measure/test_section.py::test_two_blocks_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 
 [Related operations](../capabilities.md#measure) · [Agent guide](../agent-guide.md) · `cadforai describe measure.section --format json`

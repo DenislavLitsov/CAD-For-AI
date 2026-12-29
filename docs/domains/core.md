@@ -55,7 +55,14 @@ Conventions both kernels share:
   every facet normal is within 20 deg of the fitted surface (12-gon and finer walls are `cyl`, an 8-gon wall
   `other`).
 - Planar sections cut the closed solid: a face lying in the plane is part of the section (`xy`, `plane:z=5`,
-  `plane(<planar face>)`); B-rep sections keep true arcs.
+  `plane(<planar face>)`), whichever side its material is on. So at a step the outlines of both sides are united, and
+  bodies that touch or overlap count once; walls up to 0.0001 mm apart touch. In a coarse B-rep, such as one from a file
+  with few decimals, a face up to 0.005 mm beside the plane lies in it. B-rep sections keep true arcs. Mesh sections are
+  exact for the polyhedron. The corners of a mesh from a file are rounded, and its faces lie in the plane within that
+  rounding: that of float32 numbers, or 0.01 mm for `plane(<face>)` when the file has fewer digits. `accuracy.abs_mm2`
+  states what that may change, up to a few percent beside rounds in a file with three decimals.
+  A section that the B-rep kernel cannot complete is `E_GEOM_OP_FAILED`: section the mesh then (`model.convert to=mesh`).
+  In a damaged part, for which `check.solid` fails, a section may be wrong without an error.
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
 - On an op that works on `bracket`, `bracket::plate.end` is `plate.end`; without a version it means the version of the
   call. A face, edge, vertex or body of another part or version is `E_PARAM_CONFLICT`, its number would be another face

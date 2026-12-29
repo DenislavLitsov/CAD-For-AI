@@ -28,6 +28,7 @@ from cad_for_ai.core.types import PlaneSpec, SolidIn
     },
     accepts=("brep", "mesh"),
     produces="flat",
+    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_KERNEL_MISMATCH", "E_MODEL_INVALID"),
     cost="fast",
     stability="stable",
     keywords=("cross section", "slice", "second moment of area", "moment of inertia", "beam section", "profile"),
@@ -38,6 +39,8 @@ from cad_for_ai.core.types import PlaneSpec, SolidIn
         "tests/ops/measure/test_section.py::test_mesh_polygon_exact_and_flat",
         "tests/ops/measure/test_section.py::test_tilted_cylinder_ellipse_exact",
         "tests/ops/measure/test_section.py::test_width_band_and_empty_or_open",
+        "tests/ops/measure/test_section.py::test_at_an_inner_step",
+        "tests/ops/measure/test_section.py::test_two_blocks_in_contact",
     ),
     examples=[
         Example(
@@ -55,10 +58,10 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
             plane:x=c world y, z; xz and plane:y=c world x, z (normal -y); plane(face) the face frame.
 
     Notes:
-        kernel.sections.planar_section is the one section; a face lying in the plane belongs to it. B-rep moments
-        come from the exact section faces (BRepGProp: ellipses, splines), mesh moments from Green's theorem; i1 <=
-        i2. A plane missing the solid is E_GEOM_EMPTY. models.section is a flat model (layer SECTION, plane
-        coordinates; export with io.write).
+        A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+        plate under a boss), bodies that meet count once. B-rep moments come from the exact section faces (ellipses,
+        splines), mesh moments from the polygons; i1 <= i2. A plane missing the solid is E_GEOM_EMPTY. models.section
+        is a flat model (layer SECTION, plane coordinates; export with io.write).
     """
     import numpy as np
 
@@ -72,7 +75,7 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
     sel = ctx.entities(plane, m)
     sec = planar_section(m, sel, ctx=ctx)
     o, x_dir, normal = sec.plane
-    exact = sections.brep_section_exact(m, sec.plane) if m.kind == "brep" and sec.loops else None
+    exact = sections.brep_section_exact(sec) if m.kind == "brep" else None
     if not sec.loops or (m.kind == "brep" and exact is None):
         raise _empty(m, plane, sec.plane)
     props = sections.section_props(sec, exact)
@@ -99,8 +102,11 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
     }
     if m.kind == "brep":
         accuracy = {**accuracy, "min_width_mm": sections.WIDTH_ABS_MM}
+    elif sec.tol_mm2:  # the rounded corners of a face from a file, set onto the plane
+        accuracy = {**accuracy, "abs_mm2": sec.tol_mm2}
     # second moments share one scale: an error relative to ixx + iyy (a small product moment is not more exact)
-    accuracy = {**accuracy, "abs_mm4": float(accuracy.get("rel", 1e-9)) * (abs(props.ixx_mm4) + abs(props.iyy_mm4))}
+    rel = float(accuracy.get("rel", 1e-9)) + 2 * float(accuracy.get("abs_mm2", 0.0)) / props.area_mm2
+    accuracy = {**accuracy, "abs_mm4": rel * (abs(props.ixx_mm4) + abs(props.iyy_mm4))}
     text = (
         f"section {topology.fmt('area_mm2', props.area_mm2, accuracy)} mm2 in {props.regions} region"
         f"{'' if props.regions == 1 else 's'}"

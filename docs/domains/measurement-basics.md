@@ -73,6 +73,11 @@ cadforai measure.distance a="arm_asm::arm/all" b="arm_asm::base/all" pose='{"hin
 - Angles: planar faces by outward normal (0..180), lines and axes unsigned (0..90); a curved face has an angle only
   against its axis (else E_PARAM_TYPE).
 - `search_mm` limits a distance search: a larger gap returns `search_mm` with W_ESTIMATE (method `estimate`).
+- Sections: a face lying in the plane belongs to the section, on B-reps and meshes. At the top of a plate under a boss,
+  or at the floor of a pocket, the section is the full plate. Cut 0.01 mm beside the face to see the boss alone, or the
+  plate with the pocket as a hole. A turned part from a STEP file with only four decimals needs 0.05 mm, one with three
+  0.3 mm: rounding tilts its faces, and one that is closer still counts as lying in the plane. Name the face
+  (`plane(plate.top)`) instead of typing its height: a height rounded to six digits lies above or below it.
 
 ## Limits
 

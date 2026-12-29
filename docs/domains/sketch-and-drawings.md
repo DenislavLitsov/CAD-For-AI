@@ -89,6 +89,11 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
 
 - Exact lines and arcs (1e-9 mm); SVG Bezier and elliptical arcs are splines within `tess_tol_mm` (method tess).
   Solver residuals <= 1e-6 mm. Sections exact on B-reps, polygon-exact on meshes; mesh views 0.5 mm.
+- `from_section` and `draw.section` state the area of the outline they save. Where a section has a curve that is no arc,
+  such as the ellipse of a leaning rod, the outline holds chords within 0.01 mm, and `accuracy.abs_mm2` states what they
+  may miss. A face lying in the plane belongs to the section, so at a step the outlines of both sides are united. What
+  touches in a point, like two holes side by side, is `E_GEOM_OP_FAILED` on a B-rep when the sketch cannot hold it:
+  `measure.section` has the numbers then, and the mesh an outline.
 - `from_image`: marching squares, max(`simplify_mm`, `mm_per_px` / 2); bottom-left at (0, 0), +y up.
 - An offset whose parts pinch off falls back to polylines (`W_SKETCH_POLYLINE`); a fillet too large is
   `E_GEOM_OP_FAILED` with `retry {radius_mm}`.

@@ -142,6 +142,40 @@ def test_round_section_uses_curves_and_keeps_void(tmp_path):
         assert np.allclose(r, r[0]) and round(r[0]) in {4, 6}
 
 
+@pytest.mark.brep
+@pytest.mark.parametrize("kernel", ["mesh", "brep"])
+@pytest.mark.parametrize("axis,level,area,perimeter", [("z", 4, 2400, 200), ("y", 11, 480, 136)])
+def test_section_in_the_plane_of_a_face_or_touching_a_wall(tmp_path, kernel, axis, level, area, perimeter):
+    """Plate 60 x 40 x 8 with a boss at x 5..15, y -8..8, z 4..20 and a blind hole r 5 at (-15, 6), z 0..4. The slider
+    stops at the plate's top and at the side of the hole: one contour each, the plate's own."""
+    from build123d import Box, Cylinder, Pos
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    part = Box(60, 40, 8) + Pos(10, 0, 12) * Box(10, 16, 16) - Pos(-15, 6, 2) * Cylinder(5, 4)
+    if axis == "z":  # the mouth of the hole lies in this plane too, so leave the hole out
+        part = Box(60, 40, 8) + Pos(10, 0, 12) * Box(10, 16, 16)
+    model = BrepModel.from_shape(part, feature="plate")
+    cut = inspect(model if kernel == "brep" else model.tessellate(0.01, 2.0), tmp_path, axis=axis, level_mm=level)
+    assert cut["area_mm2"] == pytest.approx(area) and cut["perimeter_mm"] == pytest.approx(perimeter)
+    assert (cut["regions"], cut["holes"], len(cut["loops_mm"])) == (1, 0, 1)
+
+
+@pytest.mark.brep
+def test_section_of_pipes_at_the_ends_of_the_slider(tmp_path):
+    """Two pipes d 20 side by side on z = 0. At the lowest and highest stop the plane only touches them: nothing is cut."""
+    from build123d import Compound, Cylinder, Pos, Rot
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    pipe = Cylinder(10, 60) - Cylinder(8, 60)
+    lying = Compound([(Pos(x, 0, 10) * Rot(90, 0, 0) * pipe).solids()[0] for x in (0, 20)])
+    model = BrepModel.from_shape(lying, feature="pipes")
+    for level, area, regions in ((0, 0, 0), (20, 0, 0), (10, 480, 3)):
+        cut = inspect(model, tmp_path, axis="z", level_mm=level)
+        assert cut["area_mm2"] == pytest.approx(area) and cut["regions"] == regions and len(cut["loops_mm"]) == regions
+
+
 @pytest.mark.parametrize("kernel", KERNELS)
 def test_pair_and_section_at_rotated_pose(tmp_path, kernel):
     box, _ = fixture_model("cube", kernel=kernel)

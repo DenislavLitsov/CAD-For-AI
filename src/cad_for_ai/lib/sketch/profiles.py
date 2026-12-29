@@ -66,6 +66,7 @@ __all__ = [
     "region_polygons",
     "regions_from_polygons",
     "regions_of",
+    "section_outline",
     "self_intersections",
     "vanishes",
 ]
@@ -1533,6 +1534,22 @@ def section_entities(loops: Sequence[np.ndarray], arcs: Sequence[Mapping[str, An
                 add({**body, "a0_deg": lo, "a1_deg": hi})
         _flush(run, pts, add)
     return out
+
+
+def section_outline(sec: Any) -> tuple[list[dict[str, Any]], Summary]:
+    """The entities of a planar section (kernel.sections.Section2D) with their summary. A reply takes its numbers from
+    here, because these entities are what is saved and extruded; they have to enclose the area of the section."""
+    ents = section_entities(sec.loops, sec.arcs)
+    s = summarise(ents)
+    whole = sec.outline_area_mm2()
+    if abs(s.area_mm2 - whole) > JOIN_MM * (whole + s.perimeter_mm):
+        raise CadError(
+            "E_GEOM_OP_FAILED",
+            f"the outline of the section encloses {s.area_mm2:.6g} mm2, the section has {whole:.6g} mm2",
+            "measure.section has its numbers; for an outline, section the mesh (model.convert to=mesh), or part what touches "
+            "in a point, like two holes side by side",
+        )
+    return ents, s
 
 
 def _flush(segs: list[int], pts: np.ndarray, add: Any) -> None:

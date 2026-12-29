@@ -107,6 +107,30 @@ def test_true_arcs_and_bends() -> None:
     assert result.data["cut_length_mm"] == pytest.approx(2 * (10 + 46.71239), abs=1e-4)
 
 
+def test_a_round_foil() -> None:
+    """A foil d 20, 0.05 mm thick, as a mesh: its default plane is half way through, and the cut path is its rim."""
+    foil = call("mesh.primitive", shape="cylinder", r_mm=10, h_mm=0.05, center=False).models["out"]
+    report = call("check.laser", target=foil)
+    assert report.verdict == "pass" and report.data["pierces"] == 1
+    assert report.data["cut_length_mm"] == pytest.approx(20 * math.pi, rel=1e-3)
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("kernel", ["brep", "mesh"])
+def test_a_plate_with_a_pocket_of_half_its_depth(kernel: str) -> None:
+    """The default plane is the middle of the plate, which is the floor of this pocket. The cut path is the plate's
+    outline, one contour of 200 mm, without lines that lie on each other."""
+    from build123d import Box, Pos
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    plate = BrepModel.from_shape(Box(60, 40, 3) - Pos(5, -3, 0.75) * Box(20, 14, 1.5), feature="plate")
+    report = call("check.laser", target=plate if kernel == "brep" else plate.tessellate(0.01, 2.0))
+    assert report.verdict == "pass" and report.findings == []
+    assert report.data["duplicate_segments"] == 0 and report.data["pierces"] == 1
+    assert report.data["cut_length_mm"] == pytest.approx(200)
+
+
 def test_web_and_holes() -> None:
     target = flat(
         {"type": "polyline", "pts": [[0, 0], [20, 0], [20, 20], [0, 20]], "closed": True},

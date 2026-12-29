@@ -61,7 +61,15 @@ register_finding("LASER_STOCK_MARGIN", unit="mm", doc="the cut envelope with ker
     },
     accepts=("flat", "sketch", "brep", "mesh"),
     stability="stable",
-    errors=("E_GEOM_EMPTY", "E_PROFILE_INVALID", "E_PARAM_CONFLICT", "E_PARAM_RANGE", "W_ESTIMATE"),
+    errors=(
+        "E_GEOM_EMPTY",
+        "E_GEOM_OP_FAILED",
+        "E_MODEL_INVALID",
+        "E_PROFILE_INVALID",
+        "E_PARAM_CONFLICT",
+        "E_PARAM_RANGE",
+        "W_ESTIMATE",
+    ),
     findings=(
         *[code for code, hint in _RULES.values()],
         "LASER_BED_FIT",

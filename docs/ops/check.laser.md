@@ -56,7 +56,7 @@ Read the measurements and findings in the result.
 Bed limits use path centre lines. Stock size adds one maximum kerf and two margins per axis.
 Web assumes symmetric material removal without further path compensation. Check clamps separately.
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`, `LASER_WEB_CONSUMED`, `LASER_WEB_MARGIN`, `LASER_STOCK_MARGIN`.
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_MODEL_INVALID`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`, `LASER_WEB_CONSUMED`, `LASER_WEB_MARGIN`, `LASER_STOCK_MARGIN`.
 
 ## Example 1
 

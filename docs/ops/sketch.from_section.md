@@ -20,11 +20,17 @@ Output model kind is `sketch`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | section area (exact on B-rep, polygon-exact on meshes) |
+| `area_mm2` | mm2 | scalar | area of the saved outline (true arcs on B-rep, polygons on meshes) |
 | `regions` | count | scalar | separate regions of the section |
 | `holes` | count | scalar | holes inside the regions |
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_KERNEL_MISMATCH`.
+## Interpretation
+
+A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+plate at its top under a boss, or at the floor of a pocket), bodies that meet count once. Curves other than arcs
+are chords within 0.01 mm; accuracy.abs_mm2 states what they may miss.
+
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`.
 
 ## Example 1
 
@@ -74,5 +80,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/sketch/test_from_section.py::test_box_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 - [`tests/ops/sketch/test_from_section.py::test_plate_holes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 - [`tests/ops/sketch/test_from_section.py::test_brep_arcs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
+- [`tests/ops/sketch/test_from_section.py::test_at_a_step_the_saved_outline_is_whole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
+- [`tests/ops/sketch/test_from_section.py::test_bodies_that_meet_count_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 
 [Related operations](../capabilities.md#sketch) · [Agent guide](../agent-guide.md) · `cadforai describe sketch.from_section --format json`

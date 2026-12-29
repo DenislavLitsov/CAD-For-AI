@@ -8,10 +8,10 @@ polygon loops of mesh sections. Polyline loops with exact arcs (section_props wi
 adds the circular segment between chord and arc, i.e. the signed integrals of the sector (centre, P, Q) minus those of
 the triangle (centre, P, Q), so circles and arcs are exact too (a tube 12/8 gives 20 pi); other curves stay
 polylines at the section's 0.01 mm sagitta (an ellipse loses 2e-3 of its area). B-rep sections therefore take their
-integrals from the exact section faces (brep_section_exact: BRepGProp surface properties, exact for ellipses and
-B-splines too, edge lengths by GCPnts_AbscissaPoint), the same common of solid() and the plane that
-kernel.sections.planar_section builds. Second moments: ixx = int y'^2 dA, iyy = int x'^2 dA, ixy = int x' y' dA
-about the centroid (x', y' along the plane's x and y), principal i1 <= i2 (section 2.5: ascending), j = ixx + iyy.
+integrals from the exact section faces that kernel.sections.planar_section returns with the loops (brep_section_exact:
+BRepGProp surface properties, exact for ellipses and B-splines too, edge lengths by GCPnts_AbscissaPoint). Second
+moments: ixx = int y'^2 dA, iyy = int x'^2 dA, ixy = int x' y' dA about the centroid (x', y' along the plane's x and
+y), principal i1 <= i2 (section 2.5: ascending), j = ixx + iyy.
 The width is the smallest distance between two parallel lines enclosing the section (rotating calipers on its convex
 hull; curves sampled at 1e-5 mm sagitta, so the width is good to 2e-5 mm).
 """
@@ -137,47 +137,28 @@ class ExactSection:
     boundary: np.ndarray
 
 
-def brep_section_exact(model: Any, frame: Any) -> ExactSection | None:
-    """The exact integrals of the planar section of a B-rep on `frame` (origin, x_dir, normal): the common of
-    solid() and a planar face covering the model (as kernel.sections builds it), then BRepGProp surface properties
-    of its faces (area, centre and inertia about it, turned into plane coordinates), edge lengths by
-    GCPnts_AbscissaPoint to 1e-10 and edges sampled at 1e-5 mm sagitta. None when the section is empty."""
+def brep_section_exact(sec: Any) -> ExactSection | None:
+    """The exact integrals of a B-rep section (kernel.sections.Section2D) from its faces: BRepGProp surface properties
+    (area, centre and inertia about it, turned into plane coordinates), edge lengths by GCPnts_AbscissaPoint to 1e-10
+    and edges sampled at 1e-5 mm sagitta. None when the section is empty."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.BRepGProp import BRepGProp
     from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Line
-    from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
     from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
 
-    from cad_for_ai.core.errors import CadError
-
-    o, x, n = (np.asarray(v, dtype=float) for v in frame)
+    o, x, n = (np.asarray(v, dtype=float) for v in sec.plane)
     y = np.cross(n, x)
-    lo, hi = (np.asarray(v, dtype=float) for v in model.bbox())
-    half = float(np.linalg.norm(hi - lo)) + float(np.linalg.norm(0.5 * (lo + hi) - o)) + 1.0
-    pln = gp_Pln(gp_Ax3(gp_Pnt(*map(float, o)), gp_Dir(*map(float, n)), gp_Dir(*map(float, x))))
-    big = BRepBuilderAPI_MakeFace(pln, -half, half, -half, half).Face()
-    common = BRepAlgoAPI_Common(model.solid(), big)
-    if not common.IsDone():
-        raise CadError("E_GEOM_OP_FAILED", "the planar section failed", "check the model with part.heal")
-    result = common.Shape()
     total = GProp_GProps()
     perimeter = 0.0
     pts: list[np.ndarray] = []
-    faces = TopExp_Explorer(result, TopAbs_FACE)
-    found = False
-    while faces.More():
-        face = TopoDS.Face(faces.Current())
-        faces.Next()
+    for face in sec.faces:
         props = GProp_GProps()
         BRepGProp.SurfaceProperties_s(face, props, 1e-12)
         total.Add(props)
-        found = True
         edges = TopExp_Explorer(face, TopAbs_EDGE)
         while edges.More():
             ad = BRepAdaptor_Curve(TopoDS.Edge(edges.Current()))
@@ -189,9 +170,9 @@ def brep_section_exact(model: Any, frame: Any) -> ExactSection | None:
             else:
                 disc = GCPnts_QuasiUniformDeflection(ad, _FINE_SAGITTA_MM, u0, u1)
                 params = [disc.Parameter(i) for i in range(1, disc.NbPoints() + 1)] if disc.IsDone() else [u0, u1]
-            p3 = np.array([[ad.Value(t).X(), ad.Value(t).Y(), ad.Value(t).Z()] for t in params]) - o
+            p3 = np.array([(p.X(), p.Y(), p.Z()) for p in map(ad.Value, params)]) - o
             pts.append(np.column_stack([p3 @ x, p3 @ y]))
-    area = float(total.Mass()) if found else 0.0
+    area = float(total.Mass()) if sec.faces else 0.0
     if area <= 0.0:
         return None
     c3 = total.CentreOfMass()

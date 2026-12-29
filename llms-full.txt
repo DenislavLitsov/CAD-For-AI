@@ -5087,7 +5087,14 @@ Conventions both kernels share:
   every facet normal is within 20 deg of the fitted surface (12-gon and finer walls are `cyl`, an 8-gon wall
   `other`).
 - Planar sections cut the closed solid: a face lying in the plane is part of the section (`xy`, `plane:z=5`,
-  `plane(<planar face>)`); B-rep sections keep true arcs.
+  `plane(<planar face>)`), whichever side its material is on. So at a step the outlines of both sides are united, and
+  bodies that touch or overlap count once; walls up to 0.0001 mm apart touch. In a coarse B-rep, such as one from a file
+  with few decimals, a face up to 0.005 mm beside the plane lies in it. B-rep sections keep true arcs. Mesh sections are
+  exact for the polyhedron. The corners of a mesh from a file are rounded, and its faces lie in the plane within that
+  rounding: that of float32 numbers, or 0.01 mm for `plane(<face>)` when the file has fewer digits. `accuracy.abs_mm2`
+  states what that may change, up to a few percent beside rounds in a file with three decimals.
+  A section that the B-rep kernel cannot complete is `E_GEOM_OP_FAILED`: section the mesh then (`model.convert to=mesh`).
+  In a damaged part, for which `check.solid` fails, a section may be wrong without an error.
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
 - On an op that works on `bracket`, `bracket::plate.end` is `plate.end`; without a version it means the version of the
   call. A face, edge, vertex or body of another part or version is `E_PARAM_CONFLICT`, its number would be another face
@@ -7409,6 +7416,11 @@ cadforai measure.distance a="arm_asm::arm/all" b="arm_asm::base/all" pose='{"hin
 - Angles: planar faces by outward normal (0..180), lines and axes unsigned (0..90); a curved face has an angle only
   against its axis (else E_PARAM_TYPE).
 - `search_mm` limits a distance search: a larger gap returns `search_mm` with W_ESTIMATE (method `estimate`).
+- Sections: a face lying in the plane belongs to the section, on B-reps and meshes. At the top of a plate under a boss,
+  or at the floor of a pocket, the section is the full plate. Cut 0.01 mm beside the face to see the boss alone, or the
+  plate with the pocket as a hole. A turned part from a STEP file with only four decimals needs 0.05 mm, one with three
+  0.3 mm: rounding tilts its faces, and one that is closer still counts as lying in the plane. Name the face
+  (`plane(plate.top)`) instead of typing its height: a height rounded to six digits lies above or below it.
 
 ## Limits
 
@@ -8830,6 +8842,11 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
 
 - Exact lines and arcs (1e-9 mm); SVG Bezier and elliptical arcs are splines within `tess_tol_mm` (method tess).
   Solver residuals <= 1e-6 mm. Sections exact on B-reps, polygon-exact on meshes; mesh views 0.5 mm.
+- `from_section` and `draw.section` state the area of the outline they save. Where a section has a curve that is no arc,
+  such as the ellipse of a leaning rod, the outline holds chords within 0.01 mm, and `accuracy.abs_mm2` states what they
+  may miss. A face lying in the plane belongs to the section, so at a step the outlines of both sides are united. What
+  touches in a point, like two holes side by side, is `E_GEOM_OP_FAILED` on a B-rep when the sketch cannot hold it:
+  `measure.section` has the numbers then, and the mesh an outline.
 - `from_image`: marching squares, max(`simplify_mm`, `mm_per_px` / 2); bottom-left at (0, 0), +y up.
 - An offset whose parts pinch off falls back to polylines (`W_SKETCH_POLYLINE`); a fillet too large is
   `E_GEOM_OP_FAILED` with `retry {radius_mm}`.
@@ -19440,7 +19457,7 @@ Read the measurements and findings in the result.
 Bed limits use path centre lines. Stock size adds one maximum kerf and two margins per axis.
 Web assumes symmetric material removal without further path compensation. Check clamps separately.
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`, `LASER_WEB_CONSUMED`, `LASER_WEB_MARGIN`, `LASER_STOCK_MARGIN`.
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_MODEL_INVALID`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`, `LASER_WEB_CONSUMED`, `LASER_WEB_MARGIN`, `LASER_STOCK_MARGIN`.
 
 ## Example 1
 
@@ -23646,10 +23663,16 @@ Output model kind is `flat`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | section area (exact on B-rep, polygon-exact on meshes) |
+| `area_mm2` | mm2 | scalar | area of the drawn outline (true arcs on B-rep, polygons on meshes) |
 | `regions` | count | scalar | separate regions of the section |
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_KERNEL_MISMATCH`.
+## Interpretation
+
+A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+plate under a boss), bodies that meet count once. Curves other than arcs are chords within 0.01 mm;
+accuracy.abs_mm2 states what they may miss.
+
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`.
 
 ## Example 1
 
@@ -23698,6 +23721,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/draw/test_section.py::test_box_section`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_section.py)
 - [`tests/ops/draw/test_section.py::test_hatch_spacing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_section.py)
 - [`tests/ops/draw/test_section.py::test_brep_arcs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_section.py)
+- [`tests/ops/draw/test_section.py::test_at_a_step_the_whole_outline_is_drawn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_section.py)
 
 [Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.section --format json`
 
@@ -31402,10 +31426,12 @@ Output model kind is `flat`.
 
 ## Interpretation
 
-kernel.sections.planar_section is the one section; a face lying in the plane belongs to it. B-rep moments
-come from the exact section faces (BRepGProp: ellipses, splines), mesh moments from Green's theorem; i1 <=
-i2. A plane missing the solid is E_GEOM_EMPTY. models.section is a flat model (layer SECTION, plane
-coordinates; export with io.write).
+A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+plate under a boss), bodies that meet count once. B-rep moments come from the exact section faces (ellipses,
+splines), mesh moments from the polygons; i1 <= i2. A plane missing the solid is E_GEOM_EMPTY. models.section
+is a flat model (layer SECTION, plane coordinates; export with io.write).
+
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`.
 
 ## Example 1
 
@@ -31471,6 +31497,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/measure/test_section.py::test_mesh_polygon_exact_and_flat`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 - [`tests/ops/measure/test_section.py::test_tilted_cylinder_ellipse_exact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 - [`tests/ops/measure/test_section.py::test_width_band_and_empty_or_open`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
+- [`tests/ops/measure/test_section.py::test_at_an_inner_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
+- [`tests/ops/measure/test_section.py::test_two_blocks_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_section.py)
 
 [Related operations](../capabilities.md#measure) · [Agent guide](../agent-guide.md) · `cadforai describe measure.section --format json`
 
@@ -42773,11 +42801,17 @@ Output model kind is `sketch`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | section area (exact on B-rep, polygon-exact on meshes) |
+| `area_mm2` | mm2 | scalar | area of the saved outline (true arcs on B-rep, polygons on meshes) |
 | `regions` | count | scalar | separate regions of the section |
 | `holes` | count | scalar | holes inside the regions |
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_KERNEL_MISMATCH`.
+## Interpretation
+
+A face lying in the plane belongs to the section: at a step the outlines of both sides are united (the whole
+plate at its top under a boss, or at the floor of a pocket), bodies that meet count once. Curves other than arcs
+are chords within 0.01 mm; accuracy.abs_mm2 states what they may miss.
+
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`.
 
 ## Example 1
 
@@ -42827,6 +42861,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/sketch/test_from_section.py::test_box_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 - [`tests/ops/sketch/test_from_section.py::test_plate_holes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 - [`tests/ops/sketch/test_from_section.py::test_brep_arcs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
+- [`tests/ops/sketch/test_from_section.py::test_at_a_step_the_saved_outline_is_whole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
+- [`tests/ops/sketch/test_from_section.py::test_bodies_that_meet_count_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_section.py)
 
 [Related operations](../capabilities.md#sketch) · [Agent guide](../agent-guide.md) · `cadforai describe sketch.from_section --format json`
 
